@@ -137,6 +137,8 @@ Calls outside a scope, after it expires or for unlisted models raise PermissionE
 
 ## Writing from UC
 
+See the [local catalog](../examples/catalog/README.md) for a working Flask or FastAPI application with request-scoped connections and a browser interface.
+
 For a standalone demonstration, repeat the catalog setup above in a new directory using [database_writes.uc](../examples/database_writes.uc) as src/main.uc. Use the current development compiler and regenerate both exports. Run this Python host beside uc.project. It inserts a product, reads the saved value, updates it and deletes it. A successful run ends with an empty product table.
 
 ```python

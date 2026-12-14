@@ -171,6 +171,10 @@ pub fn generate(program: &TypedProgram, trace: &mut crate::source_map::Trace, en
         }
         output.push_str(")\n\n");
     }
+    if database && program.functions.iter().any(|f| f.api_path.is_some()) {
+        output.push_str(&include_str!("database_routes.py").replace("\r\n", "\n"));
+        output.push_str("\n\n");
+    }
     output.push_str(ENTRY);
     output.push_str(&python_function_name(program.functions.iter().find(|f| f.name == entry).map_or(SymbolId(0), |f| f.id), entry));
     output.push_str("()\n");

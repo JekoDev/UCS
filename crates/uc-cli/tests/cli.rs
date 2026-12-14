@@ -5290,3 +5290,31 @@ fn main() {}
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn catalog_serves_persistent_uc_models_over_loopback_on_both_frameworks() {
+    let dir = sandbox();
+    for (fw, env) in [("flask","UC_TEST_FLASK_PYTHON"), ("fastapi","UC_TEST_FASTAPI_PYTHON")] {
+        assert!(invoke(&dir,&["project","init",fw,"--framework",fw,"--source-root","src"]).status.success());
+        let root = dir.join(fw);
+        fs::write(root.join("src/main.uc"),include_str!("../../../examples/catalog/main.uc")).unwrap();
+        for name in ["catalog_host.py", "catalog.html", "catalog.js", "style.css"] {
+            fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/catalog").join(name), root.join(name)).unwrap();
+        }
+        for args in [
+            &["project","build"][..],
+            &["project","sqlite-schema","-o","schema.sql"],
+            &["project","sqlite-python","-o","uc_db.py"],
+        ] {
+            let run = invoke(&root,args);
+            assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+        }
+        let Some(python) = std::env::var_os(env) else { eprintln!("skipped {fw} live SQLite catalog"); continue };
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/catalog_http.py");
+        let run = Command::new(python).args(["-I","-B"]).arg(script).arg(fw)
+            .current_dir(&root).output().unwrap();
+        assert!(run.status.success(), "{fw} {}", String::from_utf8_lossy(&run.stderr));
+        eprintln!("verified {fw} live SQLite catalog");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

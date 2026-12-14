@@ -1,5 +1,7 @@
 # Test plan
 
+Run `cargo test -p uc --test cli catalog_serves -- --nocapture` with both web interpreters. Require both server verification lines. The test checks loopback HTTP, token rejection, static asset handling, duplicate products, four concurrent writes, FastAPI response metadata, persistent rows and foreign keys after shutdown. Local Chrome covered connection, insertion, duplicate handling, refresh and disconnect at 1280 × 880 on Flask and 390 × 844 on FastAPI.
+
 Run the `database_writes` and `framework_root_get` tests with UC_TEST_FLASK_PYTHON configured. Verify snapshot rollback across a writable scope, nested permissions, stale copied contexts, a Flask POST, nominal type mismatches and indirect writes through GET handlers including cycles.
 
 Run `cargo test -p uc --test cli database_reads` with UC_TEST_FLASK_PYTHON configured. Check model and argument errors, target restrictions, missing rows, adapter mismatches, nested and copied contexts, immutable field reads, paging and Flask test client responses.

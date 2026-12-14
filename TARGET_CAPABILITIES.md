@@ -1,5 +1,7 @@
 # Target capabilities
 
+Single-module Python output with database calls and explicit HTTP handlers exposes `uc_bind_database_routes` for per-request context factories. The [catalog example](examples/catalog/README.md) demonstrates both Flask and FastAPI. The implicit greeting is outside this registration mechanism.
+
 [SQLite schema export](docs/sqlite-schema.md) works across Python, JavaScript and Rust project targets in single and function split modes. It generates SQL independently of runtime code. The optional `sqlite-python` export adds Python 3.12 insert, get, page, update and delete operations for UC tuples. Single-module Python supports `dbGet`, `dbPage`, `dbInsert`, `dbUpdate` and `dbDelete` with explicit host binding. JavaScript, Rust and function split output reject these operations with UC3004.
 
 Python single-module GET routes can return a model or an array of models. The Flask and FastAPI starters, /ui, OpenAPI export and TypeScript client support these responses. Int fields travel as decimal strings. POST routes accept a model or model array and validate the JSON body before the handler runs. Standalone codecs, split routes and non-Python HTTP targets remain unsupported.

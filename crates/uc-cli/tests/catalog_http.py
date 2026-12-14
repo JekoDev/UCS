@@ -1,0 +1,115 @@
+"""Exercise the generated UC routes through real loopback sockets on ephemeral ports."""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, contextmanager
+from http.client import HTTPConnection
+from pathlib import Path
+import json
+import secrets
+import socket
+import sqlite3
+import sys
+import threading
+import time
+
+sys.path.insert(0, str(Path.cwd()))
+import catalog_host
+import uc_routes
+
+
+@contextmanager
+def serve(app, framework):
+    if framework == "flask":
+        from werkzeug.serving import make_server
+        server = make_server("127.0.0.1", 0, app, threaded=True)
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            yield server.server_port
+        finally:
+            server.shutdown()
+            server.server_close()
+            worker.join(timeout=10)
+    else:
+        import uvicorn
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            server = uvicorn.Server(uvicorn.Config(app, log_level="error", access_log=False))
+            worker = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+            worker.start()
+            try:
+                deadline = time.monotonic() + 12
+                while not server.started:
+                    assert worker.is_alive() and time.monotonic() < deadline, "Server startup failed"
+                    time.sleep(.025)
+                yield sock.getsockname()[1]
+            finally:
+                server.should_exit = True
+                worker.join(timeout=10)
+    assert not worker.is_alive(), "Server did not stop"
+
+
+def expect(exc, call):
+    try:
+        call()
+    except exc:
+        return
+    raise AssertionError("Expected " + exc.__name__)
+
+
+framework = sys.argv[1]
+database = Path("catalog #1.db")
+token = secrets.token_urlsafe(32)
+expect(FileNotFoundError, lambda: catalog_host.configure(database, token))
+expect(ValueError, lambda: catalog_host.configure(database, ""))
+expect(ValueError, lambda: uc_routes.uc_bind_database_routes({("GET", "/api/products/add"): lambda: None}))
+expect(TypeError, lambda: uc_routes.uc_bind_database_routes({("GET", "/api/products"): 1}))
+catalog_host.initialize(database)
+app = catalog_host.configure(database, token)
+expect(RuntimeError, lambda: uc_routes.uc_bind_database_routes({}))
+product = {"name": "Maple \u2603", "tags": ["green", "green", "leaf"]}
+with serve(app, framework) as port:
+    def request(method="GET", body=None, auth=token, path=None):
+        headers = {"Content-Type": "application/json"}
+        if auth is not None:
+            headers["Authorization"] = "Bearer " + auth
+        url = path or ("/api/products" if method == "GET" else "/api/products/add")
+        with closing(HTTPConnection("127.0.0.1", port, timeout=10)) as client:
+            client.request(method, url, json.dumps(body) if body is not None else None, headers)
+            response = client.getresponse()
+            return response.status, json.loads(response.read())
+
+    for url, mime in [("/catalog","text/html"),("/catalog/catalog.js","text/javascript"),("/catalog/style.css","text/css")]:
+        with closing(HTTPConnection("127.0.0.1", port, timeout=10)) as client:
+            client.request("GET", url)
+            response = client.getresponse()
+            assert response.status == 200 and response.getheader("Content-Type").startswith(mime)
+            assert "frame-ancestors 'none'" in response.getheader("Content-Security-Policy")
+            assert token.encode() not in response.read()
+    with closing(HTTPConnection("127.0.0.1", port, timeout=10)) as client:
+        client.request("GET", "/catalog", headers={"Host": "invalid.example"})
+        assert client.getresponse().status == 400
+    assert request(auth=None,path="/catalog/catalog_host.py")[0] == 401
+    assert request(auth=None)[0] == 401
+    assert request("POST", product, "wrong")[0] == 401
+    assert request("POST", {"name": "Invalid"})[0] == 400
+    assert request() == (200, {"message": []})
+    assert request("POST", product) == (200, {"message": product})
+    assert request("POST", product) == (409, {"error": "Catalog conflict"})
+    assert request() == (200, {"message": [product]})
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(lambda i: request("POST", {"name": str(i), "tags": []}), range(4)))
+    assert all(status == 200 for status, _ in results), results
+    status, page = request()
+    assert status == 200 and len(page["message"]) == 5
+    assert {row["name"] for row in page["message"]} == {product["name"], "0", "1", "2", "3"}
+    if framework == "fastapi":
+        status, spec = request(path="/openapi.json")
+        assert status == 200
+        schema = spec["paths"]["/api/products"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+        assert schema["properties"]["message"]["items"]["properties"]["name"]["type"] == "string"
+
+expect(FileExistsError, lambda: catalog_host.initialize(database))
+with closing(sqlite3.connect(database)) as db:
+    assert db.execute("SELECT COUNT(*) FROM uc_model_Product").fetchone() == (5,)
+    assert db.execute("SELECT COUNT(*) FROM uc_array_7_Product_tags").fetchone() == (3,)
+    assert db.execute("PRAGMA foreign_key_check").fetchall() == []

@@ -1,5 +1,7 @@
 # Create a Flask or FastAPI JSON API
 
+For an end-to-end example with a browser interface, authorized GET and POST requests and persistent data, run [the local SQLite catalog](../examples/catalog/README.md).
+
 ## FastAPI
 
 Choose **New project → Project template → FastAPI** or use these commands on Windows with Python 3.12. On macOS or Linux substitute `.venv/bin/python` after environment creation.

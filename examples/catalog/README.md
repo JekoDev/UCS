@@ -1,0 +1,55 @@
+# Local UC product catalog
+
+Run the same [UC program](main.uc) with Flask or FastAPI. The page lists up to 100 products in SQLite key order and adds products with ordered tags. Names are unique in this example. Use synthetic data on your own machine. This is a local demonstration with one shared access token and no per-user authorization.
+
+## Create a fresh project
+
+Use Python 3.12 with SQLite 3.37+ and the development compiler. The Windows Alpha 1 binaries predate the database calls. Run the following in PowerShell from the repository root. Replace `flask` with `fastapi` for the other starter. Use a separate directory for each.
+
+```powershell
+cargo build --locked --release -p uc
+$uc = (Resolve-Path target/release/uc.exe).Path
+& $uc project init target/catalog-demo --framework flask --source-root src
+Copy-Item examples/catalog/main.uc target/catalog-demo/src/main.uc
+Copy-Item -LiteralPath examples/catalog/catalog_host.py,examples/catalog/catalog.html,examples/catalog/catalog.js,examples/catalog/style.css -Destination target/catalog-demo
+Set-Location target/catalog-demo
+& $uc project build
+& $uc project sqlite-schema -o schema.sql
+& $uc project sqlite-python -o uc_db.py
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Review the generated SQL, Python adapter and route module. The next command creates a new file, applies the schema and adds a unique index on product names. It refuses to open an existing file for initialization. Keep the database and SQLite side files outside version control.
+
+```powershell
+.\.venv\Scripts\python.exe catalog_host.py init demo.db
+```
+
+## Start the demo
+
+Generate a fresh token each time. Copy the printed value privately into the local page. Keep it out of screenshots, logs and URLs. The same token grants read and write access to this demo.
+
+```powershell
+$env:UC_CATALOG_TOKEN = .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(32))"
+Write-Output $env:UC_CATALOG_TOKEN
+try {
+    .\.venv\Scripts\python.exe catalog_host.py serve demo.db
+} finally {
+    Remove-Item Env:UC_CATALOG_TOKEN -ErrorAction SilentlyContinue
+}
+```
+
+Open [the local catalog](http://127.0.0.1:8000/catalog), connect and add Maple with tags green, leaf. Submit the same name again to see the conflict message. Refresh, disconnect and reconnect to check persistence. Disconnect clears the page's in-memory token but does not revoke it at the server. Stop the process with Ctrl+C. Restart with the same database and a fresh token without repeating initialization.
+
+## Request flow
+
+The catalog host serves three static files without credentials. It checks a bearer token before passing requests to the generated application. The browser sends the token in an Authorization header and displays values as text. The generic /ui explorer does not supply this header.
+
+The startup hook `uc_routes.uc_bind_database_routes` accepts a mapping from exact (method, path) pairs to zero-argument context manager factories. Only declared UC GET and POST routes can be configured. Registration happens once before serving traffic. Handlers without factories use the ambient UC scope, which denies database access by default. The implicit root greeting has no entry in this mapping.
+
+- GET /api/products opens an existing database read-only. UC calls dbPage with a limit of 100.
+- POST /api/products/add validates the body, starts a transaction and explicitly allows writes to Product. UC inserts the row and reads it back. The host commits on normal handler return or rolls back on failure. A duplicate name returns HTTP 409.
+- Connections open and close inside the handler thread. Flask and FastAPI share this policy. HTTP delivery happens after commit, so check the catalog before retrying after a network failure.
+
+The handwritten host owns access control, database initialization and transaction policy. The generated OpenAPI document describes UC routes only. It does not describe the host's bearer requirement or additional error responses. Do not expose this development server to the network.

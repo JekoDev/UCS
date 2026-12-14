@@ -2,6 +2,8 @@
 
 ## Flask and FastAPI pilot
 
+Generated Python modules with database calls and explicit routes expose `uc_bind_database_routes(scopes)`. Call once at startup with a nonempty mapping of declared uppercase method and path pairs to callable factories. Unknown pairs and non-callables are rejected before registration. Each factory creates a context manager on the handler thread after request decoding. Its scope includes the handler and UC wire conversion. HTTP serialization and delivery happen afterwards. Unregistered handlers retain their existing context behavior. The [catalog host](examples/catalog/catalog_host.py) demonstrates local authentication and transaction management.
+
 GET routes reject direct and transitive database writes. The implicit root handler `greet` is checked during framework validation. Neither starter binds a database automatically. POST operations require an explicitly authorized [host scope](docs/sqlite-schema.md#writing-from-uc).
 
 The [CLI adapter](crates/uc-cli/src/framework.rs) validates the requested target and layout before creating a new project directory. Studio exposes the same choice under **New project → Project template**. Python 3.12 was tested with Flask 3.1.3 and separately with FastAPI 0.168.0, Uvicorn 0.56.0 and HTTPX 0.29.0. See the [walkthrough](docs/framework-adapter-guide.md).

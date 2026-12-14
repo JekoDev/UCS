@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Product catalog · UC Studio</title>
+<link rel="stylesheet" href="/catalog/style.css">
+<script src="/catalog/catalog.js" defer></script>
+</head>
+<body>
+<header><strong>UC Studio</strong><span>Local SQLite demo</span></header>
+<main>
+<h1>Product catalog</h1>
+<p>Products are stored in the local database. Use sample data only.</p>
+<form id="connect" autocomplete="off">
+<label for="token">Catalog access token</label>
+<div class="row"><input id="token" type="password" required autocomplete="off" spellcheck="false"><button>Connect</button></div>
+</form>
+<p id="status" role="status" aria-live="polite">Enter the token used to start the server.</p>
+<section id="catalog" hidden>
+<form id="create" autocomplete="off">
+<h2>Add a product</h2>
+<label for="name">Name</label>
+<input id="name" required maxlength="120">
+<label for="tags">Tags <small>Separate with commas</small></label>
+<input id="tags" maxlength="500">
+<button>Add product</button>
+</form>
+<div class="row"><h2>Products</h2><button id="refresh" class="quiet">Refresh</button><button id="disconnect" class="quiet">Disconnect</button></div>
+<p id="count"></p>
+<ul id="products"></ul>
+</section>
+</main>
+</body>
+</html>

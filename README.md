@@ -18,6 +18,8 @@ The product page address is reserved for deployment. Until then, open [the local
 
 ## Try UC
 
+Run the [local product catalog](examples/catalog/README.md) with the development compiler, Flask or FastAPI, and SQLite. Add a product in the browser and reload it through a UC route.
+
 Use [SQLite schema export](docs/sqlite-schema.md) to review SQL tables for your models and check a saved schema for changes. The [Python adapter](docs/sqlite-schema.md#python-data-access) stores and retrieves UC model values and checks for conflicting changes before updating or deleting them.
 
 Send a model or an array of models with [typed JSON POST](docs/framework-adapter-guide.md#submit-a-typed-json-request). Use **Update route adapter…** in older Flask and FastAPI starters before serving POST routes.

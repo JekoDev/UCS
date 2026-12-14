@@ -1,5 +1,7 @@
 # UC progress
 
+The [local catalog](examples/catalog/README.md) runs UC model reads and writes through Flask and FastAPI. Both passed live HTTP tests with concurrent inserts and Chrome checks at desktop or phone width. Public deployment and multi-user authorization remain open.
+
 15 December 2026 · LeafyPaw chose the [MIT License](LICENSE) for UC and UC Studio. The [repository](https://github.com/JekoDev/UCS) remains private.
 
 The [UC Studio site](apps/landing/README.md) includes English and German pages, three local test recordings and five Studio screenshots. The GitHub project is private. The support links point to [LeafyPaw on Buy Me a Coffee](https://buymeacoffee.com/leafypaw). Hosting is pending.
