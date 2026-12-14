@@ -74,8 +74,8 @@ for(const lang of ["en","de"]){
 <div class="links"><span>Screenshots</span><a href="live.png">Python ↗</a><a href="targets.png">JavaScript ↗</a><a href="schema.png">SQLite ↗</a><a href="adapter.png">${t("Python adapter","Python-Adapter")} ↗</a></div></section>
 <section id="faq"><div><small>FAQ</small><h2>${t("Good to know.","Gut zu wissen.")}</h2></div>
 <div>${faq.map(([q,a],i)=>`<details${i===faq.length-1?' id="download" open':""}><summary>${q}</summary><p>${a}</p></details>`).join("")}</div></section>
-<section id="support"><div><small>Support</small><h2>${t("Buy me a coffee","Spendier mir einen Kaffee")}</h2><p>${t("If UC Studio helps you, you’ll soon be able to support development with a coffee. Contributions are voluntary.","Wenn dir UC Studio hilft, kannst du die Entwicklung bald mit einem Kaffee unterstützen. Jeder Beitrag ist freiwillig.")}</p></div>
-<div class="coffee">${coffee}<span>Buy me a coffee</span><span>${t("Coming soon","Bald verfügbar")}</span></div></section>
+<section id="support"><div><small>Support</small><h2>${t("Buy me a coffee","Spendier mir einen Kaffee")}</h2><p>${t("If UC Studio helps you, you can support development with a coffee. Every contribution is voluntary.","Wenn dir UC Studio hilft, kannst du die Entwicklung mit einem Kaffee unterstützen. Jeder Beitrag ist freiwillig.")}</p></div>
+<div class="coffee">${coffee}<a href="https://buymeacoffee.com/leafypaw" rel="noopener noreferrer">${t("Buy me a coffee","Kaffee spendieren")} ↗</a><span>LeafyPaw</span></div></section>
 </main><footer>${brand}<a href="license.txt">${t("MIT License","MIT-Lizenz")}</a><a href="https://www.leafy-paw.com/">LeafyPaw ↗</a><a href="#top">${t("Back to top","Nach oben")} ↑</a></footer>
 </body></html>\n`);
 }

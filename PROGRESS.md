@@ -2,7 +2,7 @@
 
 15 December 2026 · LeafyPaw chose the [MIT License](LICENSE) for UC and UC Studio. The [repository](https://github.com/JekoDev/UCS) remains private.
 
-The [UC Studio site](apps/landing/README.md) includes English and German pages, three local test recordings and five Studio screenshots. The GitHub project is private. Hosting and voluntary support are pending.
+The [UC Studio site](apps/landing/README.md) includes English and German pages, three local test recordings and five Studio screenshots. The GitHub project is private. The support links point to [LeafyPaw on Buy Me a Coffee](https://buymeacoffee.com/leafypaw). Hosting is pending.
 
 The [SQLite schema export](docs/sqlite-schema.md) validates all targets and writes reviewed SQL for scalar, nested and array fields. The optional Python adapter supports transactional insertion, checked updates and deletion, key lookup and paginated reads with ordered arrays. Direct UC queries and migrations remain open.
 

@@ -14,7 +14,7 @@ The product page address is reserved for deployment. Until then, open [the local
 
 [Live edits](apps/landing/site/live.mp4) · [Switch targets](apps/landing/site/targets.mp4) · [SQLite export](apps/landing/site/database.mp4)
 
-**☕ Buy me a coffee** · Voluntary support will be available once the profile is confirmed.
+[**☕ Buy me a coffee**](https://buymeacoffee.com/leafypaw) · Support UC Studio development with a voluntary contribution.
 
 ## Try UC
 

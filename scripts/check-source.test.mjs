@@ -45,6 +45,8 @@ test("site media must match the reviewed files and both pages reference real ass
     const html = readFileSync(new URL(page, root), "utf8");
     assert.ok(html.includes('href="https://github.com/JekoDev/UCS"'));
     assert.ok(html.includes('rel="canonical" href="https://www.leafy-paw.com/ucs/'));
+    assert.equal(html.split('href="https://buymeacoffee.com/leafypaw"').length, 2);
+    assert.doesNotMatch(html, /Coming soon|Bald verfügbar/);
     for (const suffix of [".msi", "-portable.zip"]) {
       assert.ok(html.includes('href="https://github.com/JekoDev/UCS/releases/download/v0.1.0-alpha.1/UC-Studio-0.1.0-alpha.1-x64' + suffix + '"'));
     }
