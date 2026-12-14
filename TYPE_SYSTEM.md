@@ -1,4 +1,6 @@
-# UC type system — v0.1 baseline through v0.16 JSON requests
+# UC type system — v0.1 baseline through v0.17 database reads
+
+Database reads use the declared model named by a literal string. `dbGet` returns that nominal type and `dbPage` returns an immutable array of that type. All remaining arguments are Int. See [the language rules](LANGUAGE_SPEC.md#v017-database-reads).
 
 Status: implemented for the subset below. The normative rules are in [LANGUAGE_SPEC.md](LANGUAGE_SPEC.md).
 

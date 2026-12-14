@@ -396,7 +396,7 @@ impl Session {
                 }));
             }
         }
-        for label in ["print", "length", "assert", "model", "fn", "let", "var", "return", "break", "continue", "if", "else", "while", "for", "in", "true", "false"] {
+        for label in ["print", "length", "assert", "dbGet", "dbPage", "model", "fn", "let", "var", "return", "break", "continue", "if", "else", "while", "for", "in", "true", "false"] {
             items.push(json!({"label": label, "kind": 14}));
         }
         items
@@ -503,6 +503,8 @@ impl Session {
         match name.as_str() {
             "assert" => return Some(signature_result("assert", &["condition: Bool".into(), "message?: String".into()], "Unit", active)),
             "print" => return Some(signature_result("print", &["value: Int | Float | Bool | String".into()], "Unit", active)),
+            "dbGet" => return Some(signature_result("dbGet", &["model: String literal".into(), "key: Int".into()], "Model", active)),
+            "dbPage" => return Some(signature_result("dbPage", &["model: String literal".into(), "limit: Int".into(), "after: Int (optional)".into()], "Array<Model>", active)),
             "length" => return Some(signature_result("length", &["value: String | Array<T>".into()], "Int", active)),
             _ => {}
         }

@@ -90,7 +90,7 @@ finally:
 - Enable foreign keys before opening a transaction on each connection. All writes require an active transaction with immediate foreign key checks. Each write uses a savepoint. A validation failure restores the state before that operation. The caller owns commit and rollback. Every nested model occurrence creates a separate row.
 - Read by SQLite key with `get` (missing keys raise KeyError). Read in ascending key order with `page`. Pass the last key as `after` to continue. Pages default to 100 and allow 1 through 1000 root rows. Each call reads at most 100000 model and array rows. Use a surrounding transaction for a consistent snapshot across pages.
 - Treat the model choice as application policy. Check authorization before reading or writing. The adapter exposes all saved models locally and adds no HTTP routes.
-- Review both exports after model edits. The adapter assumes a matching, trusted schema. File checks do not inspect an existing database. Automatic migrations and direct UC query syntax remain unsupported.
+- Review both exports after model edits. The adapter assumes a matching, trusted schema. File checks do not inspect an existing database. Automatic migrations and direct UC writes remain unsupported.
 
 ### Editing and deleting safely
 
@@ -101,3 +101,36 @@ An update retains the root key. Unchanged fields keep their references. Replacin
 Delete removes owned array entries. A model referenced by another row cannot be deleted until its references are removed. SQLite raises `sqlite3.IntegrityError` in this case. Deleting the owner preserves the referenced rows. There is no recursive cleanup.
 
 For an existing export, use **SQLite Python adapter…** to compare it and create `uc_db_v2.py`, then review the change before switching your import. This adapter change requires no schema migration.
+
+## Reading from UC
+
+The current development compiler supports `dbPage("Product", 10)` and `dbGet("Product", key)` in single-module Python output. The Windows Alpha 1 binaries predate these calls. The compiler, editor and generated module never open a database by themselves.
+
+1. Run `uc project init catalog --target python --source-root src`.
+2. Replace catalog/src/main.uc with [the example](../examples/database.uc).
+3. From catalog run `uc project build`, `uc project sqlite-schema -o schema.sql` and `uc project sqlite-python -o uc_db.py`. Review the generated files.
+4. Save this as run_catalog.py beside uc.project and run `python run_catalog.py`. It prints Maple.
+
+```python
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+
+import uc_db
+from build import main
+
+with closing(sqlite3.connect(":memory:")) as db:
+    db.executescript(Path("schema.sql").read_text(encoding="utf-8"))
+    db.execute("BEGIN")
+    uc_db.insert(db, "Product", ("Maple", ("green",)))
+    db.commit()
+    db.execute("PRAGMA query_only = ON")
+    with main.uc_database(db, uc_db, models={"Product"}):
+        main.uc_main()
+```
+
+The Python application provides a trusted adapter, an open connection and a nonempty set of model names. The adapter layout must match every declared model. The set limits direct queries. A permitted model also exposes its nested values. For sensitive data, enforce authorization and row filtering in the application or a dedicated database before binding. Never accept a database path or adapter from an HTTP request.
+
+`dbGet` uses the SQLite primary key and raises KeyError for a missing row. `dbPage` returns model values in ascending key order. Its optional third argument is an exclusive SQLite key, not an offset or a UC field. For pagination that needs the next key, use Python's `page` to obtain key/value pairs. Limits outside 1 through 1000 raise ValueError.
+
+Calls outside a scope, after it expires or for unlisted models raise PermissionError. A missing scope includes running build/main.py directly when main reads the database. For web projects, bind a connection in the same execution context as the authorized handler. The generated web starters do not configure connections or grant access. Keep transactions, connection lifetimes and error handling in the host.

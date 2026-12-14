@@ -1,5 +1,9 @@
 # Architecture decisions
 
+## UC-ADR-039 - Explicit database read contexts
+
+Keep database paths and credentials outside generated UC. Resolve the model at compile time. Require the host to supply an authorized connection and matching adapter in a limited context. Use an expiring context variable to support nested calls without leaving a connection available in copied contexts. Keep direct reads Python-only until other targets have a matching adapter.
+
 ## UC-ADR-038 - Explicit Python data access
 
 Generate a standalone SQLite adapter from ordered model metadata. Bind data as SQL parameters, resolve identifiers from the generated layouts and keep connection ownership with the application. Require a transaction for every write and isolate each operation with a savepoint. Require the previous typed value for updates and deletes to prevent overwriting a different current value without changing the existing schema. Keep referenced models because they may be shared. Use keyset pagination and limit expansion of nested reads. Generation never imports the adapter or opens a database.

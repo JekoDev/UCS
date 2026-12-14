@@ -4999,3 +4999,124 @@ db.close()
     assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn database_reads_are_typed_and_require_an_explicit_python_context() {
+    let dir = sandbox();
+    assert!(invoke(&dir, &["project", "init", "web", "--framework", "flask", "--source-root", "lib"]).status.success());
+    let root = dir.join("web");
+    let source = include_str!("../../../examples/database.uc").to_string() + r#"
+model Internal { note: String }
+fn greet(name: String) -> String { return name; }
+@api("/api/products")
+fn products() -> Array<Product> { return dbPage("Product", 2, 1); }
+@api("/api/first")
+fn first() -> String { return dbGet("Product", 1).tags[0]; }
+@api("/api/missing")
+fn missing() -> String { return dbGet("Product", 99).name; }
+@api("/api/private")
+fn private_data() -> Array<Internal> { return dbPage("Internal", 5); }
+@api("/api/large")
+fn large_page() -> Array<Product> { return dbPage("Product", 1001); }
+"#;
+    fs::write(root.join("lib/main.uc"), source).unwrap();
+    for args in [
+        &["project","build"][..],
+        &["project","sqlite-schema","-o","schema.sql"],
+        &["project","sqlite-python","-o","uc_db.py"],
+        &["project","openapi"],
+    ] {
+        let run = invoke(&root,args);
+        assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+    }
+    let python = test_python::python_command().expect("CPython with sqlite3");
+    let run = Command::new(python).current_dir(&root).args(["-I","-B","-c", r#"
+import sqlite3, contextlib, contextvars, io, pathlib, sys, types
+sys.path.insert(0,str(pathlib.Path.cwd()))
+import uc_db, uc_routes as uc
+routes = {path:handler for path, names, handler in uc._uc_api_routes}
+def reject(error, func):
+    try:
+        func()
+    except error:
+        return
+    raise AssertionError("Expected failure")
+db = sqlite3.connect(":memory:")
+db.executescript(pathlib.Path("schema.sql").read_text(encoding="utf-8"))
+db.execute("BEGIN")
+for name in ("Elm","Pine","Maple","Oak"):
+    uc_db.insert(db,"Product",(name,("green","tall")))
+db.commit()
+db.execute("PRAGMA query_only=ON")
+first = routes["/api/first"]
+reject(PermissionError,first)
+def mismatched():
+    with uc.uc_database(db,types.SimpleNamespace(_models={}),models={"Product"}):
+        raise AssertionError()
+reject(ValueError,mismatched)
+with uc.uc_database(db,uc_db,models={"Product"}):
+    assert first() == "green"
+    assert routes["/api/products"]() == [{"name":n,"tags":["green","tall"]} for n in ("Pine","Maple")]
+    reject(PermissionError,routes["/api/private"])
+    reject(KeyError,routes["/api/missing"])
+    reject(ValueError,routes["/api/large"])
+    with uc.uc_database(db,uc_db,models={"Internal"}):
+        reject(PermissionError,first)
+        assert routes["/api/private"]() == []
+    assert first() == "green"
+    captured = contextvars.copy_context()
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        uc.uc_main()
+    assert out.getvalue().splitlines() == ["Elm","Pine","Maple","Oak"]
+reject(PermissionError,first)
+reject(PermissionError,lambda: captured.run(first))
+assert not db.in_transaction
+db.close()
+"#]).output().unwrap();
+    assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+    if let Some(flask) = std::env::var_os("UC_TEST_FLASK_PYTHON") {
+        let request = r#"
+import sqlite3, pathlib, uc_db, uc_routes
+from app import app
+db = sqlite3.connect(":memory:")
+db.executescript(pathlib.Path("schema.sql").read_text(encoding="utf-8"))
+db.execute("BEGIN")
+uc_db.insert(db,"Product",("Maple",("fresh",)))
+db.commit()
+client = app.test_client()
+with uc_routes.uc_database(db,uc_db,models={"Product"}):
+    assert client.get("/api/first").get_json() == {"message":"fresh"}
+    assert client.get("/api/products").get_json() == {"message":[]}
+db.close()
+"#;
+        let result = Command::new(flask).args(["-E","-s","-B","-c",request]).current_dir(&root).output().unwrap();
+        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    } else { eprintln!("skipped Flask database route check"); }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn database_reads_reject_unsupported_targets_and_invalid_calls_before_writing() {
+    let dir = sandbox();
+    for (name,target,split) in [("js","javascript","single"),("rs","rust","single"),("split","python","function"),("py","python","single")] {
+        assert!(invoke(&dir,&["project","init",name,"--target",target,"--source-root","src","--split",split]).status.success());
+        let root = dir.join(name);
+        let invalid = if name == "py" { vec![
+            (r#"dbPage("Missing", 2)"#, "UC2099"),
+            (r#"dbPage("Prod" + "uct", 2)"#, "UC2099"),
+            (r#"dbGet("Product", false)"#, "UC2098"),
+            (r#"dbPage("Product", 1, "key")"#, "UC2098"),
+            (r#"dbGet("Product")"#, "UC2098"),
+        ] } else { vec![(r#"dbPage("Product", 1)"#, "UC3004")] };
+        for (call, code) in invalid {
+            fs::write(root.join("src/main.uc"), format!("model Product {{ id: Int }} fn main() {{ let rows = {call}; }}")).unwrap();
+            let result = invoke(&root,&["project","build"]);
+            let stderr = String::from_utf8_lossy(&result.stderr);
+            assert!(!result.status.success() && stderr.contains(code), "{name} {call}: {stderr}");
+            assert!(!invoke(&root,&["project","sqlite-schema","-o","schema.sql"]).status.success());
+            assert!(!root.join("schema.sql").exists());
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

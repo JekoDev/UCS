@@ -584,7 +584,7 @@ fn typecheck_sources(
 
     program.functions.retain(|function| function.target.as_deref().is_none_or(|selected| selected == target.name()));
     let (typed, mut semantic_diagnostics) = semantic::check(&program);
-    check_api_target(&typed, target, allow_split_directives, &mut semantic_diagnostics);
+    check_runtime_target(&typed, target, allow_split_directives, &mut semantic_diagnostics);
     for diagnostic in semantic_diagnostics {
         let path = source_path_for_offset(&segments, diagnostic.span.start.offset)
             .unwrap_or_else(|| sources.last().map_or_else(String::new, |source| source.path.clone()));
@@ -813,8 +813,11 @@ fn typecheck(source: &str, target: Target) -> Result<(semantic::TypedProgram, Ve
     typecheck_with_split_directives(source, false, target)
 }
 
-fn check_api_target(program: &semantic::TypedProgram, target: Target, split: bool, diagnostics: &mut Vec<Diagnostic>) {
+fn check_runtime_target(program: &semantic::TypedProgram, target: Target, split: bool, diagnostics: &mut Vec<Diagnostic>) {
     if target == Target::Python && !split { return; }
+    for span in program.functions.iter().flat_map(|f| &f.database_reads) {
+        diagnostics.push(Diagnostic::error("UC3004", "database reads require single-module Python output", *span));
+    }
     for function in program.functions.iter().filter(|f| f.api_path.is_some()) {
         diagnostics.push(Diagnostic::error("UC3003", "HTTP routes require single-module Python output", function.name_span));
     }
@@ -842,7 +845,7 @@ fn typecheck_with_split_directives(
     let mut program = program;
     program.functions.retain(|function| function.target.as_deref().is_none_or(|selected| selected == target.name()));
     let (typed, mut semantic_diagnostics) = semantic::check(&program);
-    check_api_target(&typed, target, allow_split_directives, &mut semantic_diagnostics);
+    check_runtime_target(&typed, target, allow_split_directives, &mut semantic_diagnostics);
     diagnostics.append(&mut semantic_diagnostics);
     if !allow_split_directives {
         let mut reported_directives = BTreeSet::new();

@@ -13,6 +13,7 @@ pub struct TypedProgram { pub functions: Vec<TypedFunction>, pub models: Vec<ast
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TypedFunction {
+    pub database_reads: Vec<Span>,
     pub api_path: Option<String>,
     pub api_post: bool,
     pub is_test: bool,
@@ -71,7 +72,7 @@ pub enum TypedExpressionKind {
 }
 
 pub fn is_builtin(name: &str) -> bool {
-    matches!(name, "print" | "length" | "assert")
+    matches!(name, "print" | "length" | "assert" | "dbGet" | "dbPage")
 }
 
 pub fn check(program: &ast::Program) -> (TypedProgram, Vec<Diagnostic>) { Checker::new(program).run() }
@@ -197,6 +198,7 @@ impl<'a> Checker<'a> {
         }
         let visible_functions = self.visible_functions_for(function);
         let mut context = FunctionChecker {
+            database_reads: Vec::new(),
             signatures: &self.signatures,
             models: &self.models,
             visible_functions,
@@ -227,6 +229,7 @@ impl<'a> Checker<'a> {
             context.diagnostics.push(Diagnostic::error("UC2012", format!("function '{}' can reach its end without returning {}", function.name, return_type.name()), function.span));
         }
         Some(TypedFunction {
+            database_reads: context.database_reads,
             api_path: function.api_path.clone(),
             api_post: function.api_post,
             is_test: function.is_test,
@@ -327,6 +330,7 @@ struct FunctionChecker<'a, 'd> {
     models: &'a HashMap<String, &'a ast::Model>,
     signatures: &'a HashMap<String, Signature>,
     visible_functions: HashSet<String>,
+    database_reads: Vec<Span>,
     diagnostics: &'d mut Vec<Diagnostic>,
     return_type: Type,
     scopes: Vec<HashMap<String, Binding>>,
@@ -680,6 +684,34 @@ impl FunctionChecker<'_, '_> {
                 self.diagnostics.push(Diagnostic::error("UC2041", "print accepts Int, Float, Bool, or String", typed_args[0].span));
             }
             return (TypedExpressionKind::Call { name: name.to_owned(), arguments: typed_args }, Type::Unit);
+        }
+        if matches!(name, "dbGet" | "dbPage") {
+            self.database_reads.push(span);
+            let args: Vec<_> = arguments.iter().map(|arg| self.check_expression(arg)).collect();
+            let valid_count = args.len() == 2 || (name == "dbPage" && args.len() == 3);
+            if !valid_count {
+                let usage = if name == "dbGet" { "dbGet(model, key)" } else { "dbPage(model, limit[, after])" };
+                self.diagnostics.push(Diagnostic::error("UC2098", format!("expected {usage}"), span));
+            }
+            for arg in args.iter().skip(1) {
+                if !matches!(arg.ty, Type::Int | Type::Error) {
+                    self.diagnostics.push(Diagnostic::error("UC2098", format!("{name} expects Int arguments after the model name"), arg.span));
+                }
+            }
+            let result = match args.first().map(|arg| &arg.kind) {
+                Some(TypedExpressionKind::String(model)) if self.models.contains_key(model) => {
+                    let model = std::sync::Arc::<str>::from(model.as_str());
+                    if name == "dbGet" { Type::Model(model) } else { Type::Array(ast::ArrayElementType::Model(model)) }
+                }
+                _ => {
+                    if let Some(first) = args.first() {
+                        self.diagnostics.push(Diagnostic::error("UC2099",
+                            format!("{name} requires a string literal naming a declared model"), first.span));
+                    }
+                    Type::Error
+                }
+            };
+            return (TypedExpressionKind::Call { name: name.to_owned(), arguments: args }, result);
         }
         if name == "length" {
             let typed_args: Vec<_> = arguments.iter().map(|arg| self.check_expression(arg)).collect();

@@ -1,7 +1,7 @@
-# Unified Code (UC) Language Specification — v0.1 Baseline through v0.16 JSON Requests
+# Unified Code (UC) Language Specification — v0.1 Baseline through v0.17 Database Reads
 
-Status: working language specification, 14 December 2026
-This specification retains the v0.1 baseline and defines the implemented v0.2 Float, v0.3 immutable-array, v0.4 Unicode string-length, v0.5 Unicode string-indexing, v0.6 array-iteration, v0.7 loop control, v0.8 string iteration, v0.9 assertions, v0.10 array equality, v0.11 API routes, v0.12 models, v0.13 model arrays, v0.14 model equality, v0.15 model responses and v0.16 JSON requests. It is not a complete specification of every feature in the product request. A feature absent from this document is unsupported until a later version defines its syntax and semantics.
+Status: working language specification, 15 December 2026
+This specification retains the v0.1 baseline and defines the implemented v0.2 Float, v0.3 immutable-array, v0.4 Unicode string-length, v0.5 Unicode string-indexing, v0.6 array-iteration, v0.7 loop control, v0.8 string iteration, v0.9 assertions, v0.10 array equality, v0.11 API routes, v0.12 models, v0.13 model arrays, v0.14 model equality, v0.15 model responses, v0.16 JSON requests and v0.17 database reads. It is not a complete specification of every feature in the product request. A feature absent from this document is unsupported until a later version defines its syntax and semantics.
 
 ## 1. Design goals
 
@@ -135,7 +135,13 @@ No operator is overloaded outside these rules.
 
 `print(value)` accepts exactly one Int, Float, Bool, or String and returns Unit. It writes the value followed by one logical line break to standard output. A target may use its conventional physical line-ending sequence; conformance checks normalize LF and CRLF. Bool formatting is lowercase true or false. Float formatting uses a canonical shortest decimal representation that round-trips to the same binary64 value: fixed notation is used for decimal exponents from -6 through 20, and scientific notation otherwise. Positive zero prints as `0` and negative zero as `-0`. There is no implicit string conversion.
 
-`length(value)` accepts exactly one `Array<T>` or `String` and returns `Int`. For arrays it returns the number of elements; for strings it returns the number of Unicode scalar values, not the number of UTF-8 bytes, UTF-16 code units, or grapheme clusters. All three built-ins are reserved function names and cannot be shadowed by local bindings or user functions.
+`length(value)` accepts exactly one `Array<T>` or `String` and returns `Int`. For arrays it returns the number of elements; for strings it returns the number of Unicode scalar values, not the number of UTF-8 bytes, UTF-16 code units, or grapheme clusters. Built-in names are reserved and cannot be shadowed by local bindings or user functions.
+
+### v0.17 database reads
+
+`dbGet("M", key)` returns a value of model M. `dbPage("M", limit)` and `dbPage("M", limit, after)` return Array<M>. The first argument must be a string literal naming a declared model (UC2099). The remaining arguments must have type Int and the arity must match (UC2098). The names dbGet and dbPage are reserved on every target. A surviving call requires single-module Python output (UC3004). Target filtering happens before this check.
+
+Read the SQLite primary key for dbGet. Read at most limit rows in ascending primary key order for dbPage, starting strictly after the optional key. Limits must be in 1 through 1000. Returned values are immutable. There is no implicit connection. Missing rows, invalid limits, layout mismatches and access failures propagate as host exceptions. See the [host contract](docs/sqlite-schema.md#reading-from-uc).
 
 Indexing a `String` with `string[index]` returns a `String` containing exactly one Unicode scalar value. The index must be an `Int`; indexes are zero-based, and negative or out-of-range values trap. A scalar never splits a UTF-8 encoding or UTF-16 surrogate pair. A grapheme cluster may contain multiple scalars.
 

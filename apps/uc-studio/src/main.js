@@ -5181,7 +5181,7 @@ async function ucCompletions(context) {
   if (!context.explicit && insideStringOrComment(context.state, context.pos)) return null;
   const word = context.matchBefore(/[\w@]*/);
   if (!word || (word.from === word.to && !context.explicit)) return null;
-  const fallback = ["model", "fn", "let", "var", "return", "if", "else", "while", "import", "export", "true", "false", "print", "length", "assert", "Int", "Bool", "String", "@target", "@api", "@post", "@test", "@folder", "@file"];
+  const fallback = ["model", "fn", "let", "var", "return", "if", "else", "while", "import", "export", "true", "false", "print", "length", "assert", "dbGet", "dbPage", "Int", "Bool", "String", "@target", "@api", "@post", "@test", "@folder", "@file"];
   const docEntry = documents.get(activeKey);
   if (!project || docEntry?.kind !== "source") {
     return { from: word.from, options: fallback.map((label) => ({ label, type: "keyword" })) };

@@ -1,6 +1,6 @@
 # Target capabilities
 
-[SQLite schema export](docs/sqlite-schema.md) works across Python, JavaScript and Rust project targets in single and function split modes. It generates SQL independently of runtime code. The optional `sqlite-python` export adds Python 3.12 insert, get, page, update and delete operations for UC tuples. JavaScript and Rust database adapters remain open.
+[SQLite schema export](docs/sqlite-schema.md) works across Python, JavaScript and Rust project targets in single and function split modes. It generates SQL independently of runtime code. The optional `sqlite-python` export adds Python 3.12 insert, get, page, update and delete operations for UC tuples. Single-module Python supports `dbGet` and `dbPage` with explicit host binding. JavaScript, Rust and function split output reject these reads with UC3004.
 
 Python single-module GET routes can return a model or an array of models. The Flask and FastAPI starters, /ui, OpenAPI export and TypeScript client support these responses. Int fields travel as decimal strings. POST routes accept a model or model array and validate the JSON body before the handler runs. Standalone codecs, split routes and non-Python HTTP targets remain unsupported.
 
@@ -70,7 +70,7 @@ The local minimap works in UC source and read-only generated previews independen
 
 UC Studio derives function and control-flow breadcrumbs and nine snippet templates from UC syntax for all targets. The templates insert editable source and do not guarantee semantic validity in the surrounding project.
 
-UC signature help resolves local functions, unambiguous directly imported exports for the selected target, and the built-ins `print` and `length`. It operates on UC source only.
+UC signature help resolves local functions, unambiguous directly imported exports for the selected target, and the built-ins `print`, `length`, `dbGet` and `dbPage`. It operates on UC source only.
 
 UC Studio provides read-only syntax highlighting and folding for Python, JavaScript and Rust output previews. Native compiler validation and native language servers remain separate capabilities.
 

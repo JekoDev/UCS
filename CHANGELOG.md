@@ -2,6 +2,8 @@
 
 ## Unreleased SQLite support
 
+Added `dbGet` and `dbPage` for single-module Python with an explicit database context. See [the example](docs/sqlite-schema.md#reading-from-uc).
+
 Added reviewed Python adapter export with insert, get, page, update and delete operations on UC model tuples. Updates and deletes require the last observed value.
 
 Added [SQLite schema export](docs/sqlite-schema.md) in Studio and the CLI for saved projects with models.

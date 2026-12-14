@@ -117,19 +117,26 @@ pub fn generate(program: &TypedProgram, trace: &mut crate::source_map::Trace, en
         generate_function(trace, function, &functions, &mut output);
         output.push('\n');
     }
-    if program.functions.iter().any(|f| f.api_path.is_some()) {
-        if program.functions.iter().any(|f| f.api_post || (f.api_path.is_some() && f.return_type.model_dependency().is_some())) {
-            output.push_str("_uc_wire_models = {\n");
-            for model in &program.models {
-                output.push_str(&format!("    {}: (", python_string(&model.name)));
-                for field in &model.fields {
-                    output.push_str(&format!("({}, {}),", python_string(&field.name), python_string(&field.ty.name())));
-                }
-                output.push_str("),\n");
+    let database = program.functions.iter().any(|f| !f.database_reads.is_empty());
+    let wire = program.functions.iter().any(|f| f.api_post || (f.api_path.is_some() && f.return_type.model_dependency().is_some()));
+    if wire || database {
+        output.push_str("_uc_wire_models = {\n");
+        for model in &program.models {
+            output.push_str(&format!("    {}: (", python_string(&model.name)));
+            for field in &model.fields {
+                output.push_str(&format!("({}, {}),", python_string(&field.name), python_string(&field.ty.name())));
             }
-            output.push_str("}\n\n");
-            output.push_str(include_str!("api_models.py"));
+            output.push_str("),\n");
         }
+        output.push_str("}\n\n");
+    }
+    if wire { output.push_str(include_str!("api_models.py")); }
+    if database {
+        output.push_str(&include_str!("database.py").replace("\r\n", "\n"));
+        output.push_str("\n\n");
+        output.push_str(&format!("uc_main = {}\n\n", python_function_name(crate::semantic::function_id("main"), "main")));
+    }
+    if program.functions.iter().any(|f| f.api_path.is_some()) {
         output.push_str("_uc_api_routes = (\n");
         for function in &program.functions {
             let Some(path) = &function.api_path else { continue };
@@ -293,6 +300,8 @@ fn generate_expression(expression: &TypedExpression, functions: &HashMap<&str, S
             if name == "print" { output.push_str("_uc_print"); }
             else if name == "assert" { output.push_str("_uc_assert"); }
             else if name == "length" { output.push_str("len"); }
+            else if name == "dbGet" { output.push_str("_uc_db_get"); }
+            else if name == "dbPage" { output.push_str("_uc_db_page"); }
             else if let Some(id) = functions.get(name.as_str()) { output.push_str(&python_function_name(*id, name)); }
             else { output.push_str("_uc_missing_function"); }
             output.push('(');

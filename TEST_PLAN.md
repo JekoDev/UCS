@@ -1,5 +1,7 @@
 # Test plan
 
+Run `cargo test -p uc --test cli database_reads` with UC_TEST_FLASK_PYTHON configured. Check model and argument errors, target restrictions, missing rows, adapter mismatches, nested and copied contexts, immutable field reads, paging and Flask test client responses.
+
 For [the product site](apps/landing/README.md), verify each localized page and all three clips. Local Chrome checks covered widths of 320, 390, 768, 1200 and 1440 pixels. The inventory tests check media hashes and referenced local assets.
 
 The `sqlite_python_adapter_` integration test decodes a generated API body, writes a nested value to a temporary database, reopens it and verifies its wire representation. It checks rollback, pagination, malformed arrays, stale snapshots across two connections, typed equality, preservation of referenced models, failed writes after partial replacement and foreign key integrity after deletion. Both Windows web fixtures request a reviewed adapter file.
