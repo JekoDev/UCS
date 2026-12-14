@@ -211,7 +211,7 @@ Add each capability only with an adapter, truthful availability reporting, and i
 
 ### M12 — Plugin SDK, language expansion, packaging, and release (P2)
 
-GitHub bug-report and feature-request forms plus a pull request template are in place. A release workflow and vulnerability contact remain open pending the license decision, a defined release scope, and verified packaging/security gates.
+GitHub bug-report and feature-request forms plus a pull request template are in place. A release workflow and vulnerability contact remain open pending a defined release scope and verified packaging and security checks.
 
 Create extension points only after at least two built-in targets or adapters establish a stable contract. Audit plugin isolation before community loading. Add additional targets according to demonstrated demand and conformance cost, not by file-extension count. Before release, complete dependency/license inventory, threat review, offline installation check, rollback plan, contribution policy, and platform-specific packaging.
 

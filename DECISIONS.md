@@ -107,11 +107,9 @@ Studio and the CLI share the internal `uc-project` crate for manifest versions 1
 **Reason:** Python is readily available for runtime conformance checks, but its arbitrary-precision integers and division semantics differ from UC, so explicit lowering is necessary.  
 **Revisit when:** Cross-platform conformance and native validation have run; TypeScript is the next candidate.
 
-## UC-ADR-004 — Product license remains undecided
+## UC-ADR-004 — MIT project license
 
-**Status:** open.  
-**Decision:** Do not select or imply a public license in source metadata until LeafyPaw decides.  
-**Reason:** The user explicitly reserves that decision; upstream component and generated-artifact licenses need their own audit.
+LeafyPaw selected the [MIT License](LICENSE) for its own UC and UC Studio code on 15 December 2026. Copyright (c) 2026 LeafyPaw. Keep the GitHub repository private until a separate publication decision. Third-party components retain their own licenses. Review notices and generated artifacts before distribution.
 
 ## UC-ADR-005 — JavaScript before TypeScript
 

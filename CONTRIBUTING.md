@@ -1,6 +1,6 @@
 # Contributing
 
-This project is an early prototype. Its public license and contribution terms have not been selected; do not publish redistributed packages until LeafyPaw records that decision.
+The project is a private alpha. LeafyPaw’s own code uses the [MIT License](LICENSE). Review third-party terms before contributing dependencies or assets.
 
 For local changes:
 

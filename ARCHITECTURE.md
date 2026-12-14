@@ -159,7 +159,7 @@ Untrusted project contents are data. Opening a project must not execute build ho
 | Implementation language | Rust workspace for compiler and CLI | Memory safety, portable native executable, reusable library. Keep dependencies small and audit licenses; the compiler itself has no required UC runtime. |
 | Initial backends | Python 3, JavaScript `BigInt`, and Rust `i64`, limited to LANGUAGE_SPEC.md | Python was first; JavaScript and Rust have local runtime tests. Minimum target versions and full cross-platform conformance remain open. |
 
-Research links and licensing snapshot are preserved in RESEARCH.md. Exact dependency versions, transitive licenses, grammar licenses, fonts/icons, and generated templates must be audited before bundling or public distribution. The project-owner retains the final UC license decision.
+Research links and licensing snapshot are preserved in RESEARCH.md. Exact dependency versions, transitive licenses, grammar licenses, fonts/icons, and generated templates must be audited before bundling or public distribution. LeafyPaw selected the [MIT License](LICENSE) for its own code.
 
 ## 10. Capability status at baseline
 

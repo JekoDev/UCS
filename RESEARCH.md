@@ -112,7 +112,7 @@ These versions are pinned in `apps/uc-studio/package-lock.json` and `apps/uc-stu
 | `@lezer/generator` | 1.8.1 | MIT | Development-time generation from `src/uc.grammar` | [npm](https://www.npmjs.com/package/%40lezer/generator/v/1.8.1) |
 | `vite` | 8.4.1 | MIT | Local frontend dev server and production bundler | [npm](https://www.npmjs.com/package/vite/v/8.4.1) |
 
-This is not a final license recommendation for UC. Before distribution, audit exact versions, transitive dependencies, target-language grammar repositories, templates, icons/fonts, bundled runtimes, and generated-code notices. UC's own open-source license remains a product-owner decision.
+This is not a final license recommendation for UC. Before distribution, audit exact versions, transitive dependencies, target-language grammar repositories, templates, icons/fonts, bundled runtimes, and generated-code notices. LeafyPaw subsequently selected the [MIT License](LICENSE) for its own code.
 
 ### Current Rust runtime dependency snapshot
 

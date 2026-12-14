@@ -1,5 +1,6 @@
-import { writeFile } from "node:fs/promises";
+import { copyFile, writeFile } from "node:fs/promises";
 const out = new URL("./site/",import.meta.url);
+await copyFile(new URL("../../LICENSE",import.meta.url),new URL("license.txt",out));
 const repo = "https://github.com/JekoDev/UCS";
 const url = "https://www.leafy-paw.com/ucs/";
 const github = '<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.9 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6a4.7 4.7 0 0 1 1.3-3.2c-.1-.3-.6-1.5.1-3.2 0 0 1-.3 3.3 1.2a11 11 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.7.2 2.9.1 3.2a4.7 4.7 0 0 1 1.3 3.2c0 4.7-2.9 5.7-5.6 6 .5.4.9 1.1.9 2.2v3.2c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z"/></svg>';
@@ -69,7 +70,7 @@ for(const lang of ["en","de"]){
 <div>${faq.map(([q,a],i)=>`<details${i===0?" open":""}><summary>${q}</summary><p>${a}</p></details>`).join("")}</div></section>
 <section id="support"><div><small>Support</small><h2>${t("Buy me a coffee","Spendier mir einen Kaffee")}</h2><p>${t("If UC Studio helps you, you’ll soon be able to support development with a coffee. Contributions are voluntary.","Wenn dir UC Studio hilft, kannst du die Entwicklung bald mit einem Kaffee unterstützen. Jeder Beitrag ist freiwillig.")}</p></div>
 <div class="coffee">${coffee}<span>Buy me a coffee</span><span>${t("Coming soon","Bald verfügbar")}</span></div></section>
-</main><footer>${brand}<a href="https://www.leafy-paw.com/">LeafyPaw ↗</a><a href="#top">${t("Back to top","Nach oben")} ↑</a></footer>
+</main><footer>${brand}<a href="license.txt">${t("MIT License","MIT-Lizenz")}</a><a href="https://www.leafy-paw.com/">LeafyPaw ↗</a><a href="#top">${t("Back to top","Nach oben")} ↑</a></footer>
 </body></html>\n`);
 }
 await writeFile(new URL("sitemap.xml",out),`<?xml version="1.0" encoding="UTF-8"?>

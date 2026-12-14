@@ -32,7 +32,8 @@ Assessment on 14 December 2026. Package version 0.1.0. Internal Windows alpha. N
 
 - [x] Generate a [draft dependency inventory](THIRD_PARTY_NOTICES.txt) for Windows x64. After both locked Cargo builds and Studio npm ci, run `node scripts/notices.mjs` to check it offline. Use `node scripts/notices.mjs --write` to refresh it and inspect the diff.
 - [x] Add pinned upstream references for the 11 packages without root notices and verify the draft in both Windows artifacts. The [supplemental records](scripts/notice-sources.json) bind each crate version to the repository, revision and declared license. SHA-256 keys identify original UTF-8 texts. For `selectors`, use its `lib.rs` header and the published Mozilla MPL 2.0 text. The generated inventory normalizes line endings and trailing whitespace for shared sections.
-- [ ] LeafyPaw chooses the project license. Review all supplemental evidence, nested assets, toolchains, WebView2, generated templates and source availability. Approve the final notices and rebuild before public distribution. A zero missing-evidence count does not establish legal clearance.
+- [x] LeafyPaw selected the [MIT License](LICENSE) for first-party code on 15 December 2026.
+- [ ] Review all supplemental evidence, nested assets, toolchains, WebView2, generated templates and source availability. Approve the final notices and rebuild before public distribution. A zero missing-evidence count does not establish legal clearance.
 - [ ] Establish a vulnerability reporting channel in [SECURITY.md](SECURITY.md).
 - [ ] Review the exact Git file set for private data, machine paths, build artifacts and credentials. The private [UCS repository](https://github.com/JekoDev/UCS) and its local source checks do not constitute a public release.
 - [ ] Verify builds from a clean checkout, including regenerating the ignored parser files. Run the CI matrix using Rust 1.85, Python 3.12 and Node 24.

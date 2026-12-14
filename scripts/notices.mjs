@@ -127,6 +127,8 @@ export function render(entries) {
   const gaps = [...new Set(missing)];
   const supplemental = [...new Set(entries.filter(e => e.supplemental).map(e => e.id))];
   const lines = ["UC / UC Studio third-party notices (review draft)", "",
+    "UC / UC Studio first-party code", readFileSync(join(root,"LICENSE"),"utf8").replace(/\r\n/g,"\n").trimEnd(), "",
+    "Third-party components retain their own licenses.", "",
     "Windows x64. Includes both Cargo metadata graphs (including build and test dependencies)",
     "and npm dependencies outside the dev-only graph. This is a conservative inventory.",
     "Review nested assets, generated templates, toolchains and the WebView2 installer separately.",

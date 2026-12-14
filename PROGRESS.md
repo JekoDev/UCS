@@ -1,5 +1,7 @@
 # UC progress
 
+15 December 2026 · LeafyPaw chose the [MIT License](LICENSE) for UC and UC Studio. The [repository](https://github.com/JekoDev/UCS) remains private.
+
 The [UC Studio site](apps/landing/README.md) includes English and German pages, three local test recordings and five Studio screenshots. The GitHub project is private. Hosting and voluntary support are pending.
 
 The [SQLite schema export](docs/sqlite-schema.md) validates all targets and writes reviewed SQL for scalar, nested and array fields. The optional Python adapter supports transactional insertion, checked updates and deletion, key lookup and paginated reads with ordered arrays. Direct UC queries and migrations remain open.
@@ -235,7 +237,7 @@ The v0.12 language extension adds immutable models across Python, JavaScript and
 - Added the v0.4 Unicode string-length extension across Python, JavaScript, and Rust. `length(string)` counts Unicode scalar values, including supplementary-plane characters, combining marks, and multi-scalar emoji; semantic diagnostics reject types other than arrays and strings.
 - Added the v0.5 Unicode string-indexing extension. `String[index]` returns one scalar as a string, uses the same zero-based positions on every target, and traps on negative or out-of-range values. Cross-target tests cover supplementary-plane characters, combining marks, and ZWJ emoji sequences.
 - Initialized a local Git repository on `main`, added text-file LF normalization, and excluded the UC Studio build cache. At initialization the repository had no commits or remotes.
-- Added GitHub bug-report and feature-request issue forms plus a pull request checklist. A public release workflow remains deferred until the license, security contact, release scope, and packaging gates are decided.
+- Added GitHub bug-report and feature-request issue forms plus a pull request checklist. A public release workflow remains deferred until the security contact, release scope and packaging checks are settled.
 
 - Added the v0.2 Float working extension on top of the v0.1 baseline: finite IEEE 754 binary64 literals, inference/annotations/parameters/returns, same-type arithmetic and comparisons, checked finite results, zero-division traps, and canonical cross-target formatting. Reverse import now supports Float print literals and mapped local initializer values on Python and JavaScript; local initializers support binary Float arithmetic through the five generated checked helpers. Runtime coverage exercises signed zero, binary64 rounding, remainder sign, formatting thresholds, underflow, the smallest subnormal, the largest finite value, and non-finite traps on Python, JavaScript, and Rust.
 - Added the v0.3 immutable-array language slice across Python, JavaScript, and Rust: homogeneous one-dimensional primitive `Array<T>` literals, contextual typing for empty arrays, zero-based bounds-checked indexing, and `length(array)`. Generated representations are Python tuples, frozen JavaScript arrays, and Rust `Vec<T>` values with value-preserving clones. Nested arrays, element mutation, and array reverse mapping remain unsupported. Cross-target tests cover all four element types, empty arrays, function arguments, rebinding, length, and negative/out-of-bounds traps.

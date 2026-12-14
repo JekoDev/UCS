@@ -8,7 +8,9 @@
 
 [![UC Studio with live Python preview](apps/landing/site/overview.png)](https://www.leafy-paw.com/ucs/)
 
-**Private Windows alpha** · The product page address is reserved for deployment. Until then, open [the local site](apps/landing/README.md) or view the recordings here.
+[**Windows x64 alpha builds**](https://github.com/JekoDev/UCS/releases) · [MIT License](LICENSE) · Private repository
+
+The product page address is reserved for deployment. Until then, open [the local site](apps/landing/README.md) or view the recordings here.
 
 [Live edits](apps/landing/site/live.mp4) · [Switch targets](apps/landing/site/targets.mp4) · [SQLite export](apps/landing/site/database.mp4)
 
@@ -190,4 +192,4 @@ Runtime tests use Python 3, Node.js, and `rustc`. If a runtime is unavailable, i
 
 ## License
 
-The project license has not yet been selected. Do not redistribute a release until LeafyPaw records that decision and audits dependencies and generated artifacts.
+LeafyPaw’s UC and UC Studio code is available under the [MIT License](LICENSE). Copyright (c) 2026 LeafyPaw. Third-party components retain their own licenses. See the [third-party notice inventory](THIRD_PARTY_NOTICES.txt). The GitHub repository remains private.

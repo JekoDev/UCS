@@ -159,7 +159,7 @@ npm run tauri:build
 
 On Windows, run `./tests/hosted-install.ps1 -PackageDir target/packages/0.1.0` from this directory for a read-only check. It verifies checksums, MSI properties and actions, ZIP entries and the notice draft. Run `./tests/msi-layout.ps1 -Msi "target/packages/0.1.0/UC Studio_0.1.0_x64_en-US.msi"` to exercise the rejection cases. The manual Windows workflow uses a separate disposable runner for machine-wide installation, repair and removal. Its installation mode is reserved for that job.
 
-Both packages include the draft `THIRD_PARTY_NOTICES.txt` next to Studio. Packaging runs the offline inventory check from `scripts/notices.mjs` against the installed Cargo and npm packages and compares the embedded copies with the repository file. Before refreshing the inventory, see [release readiness](../../RELEASE_READINESS.md) for supplemental records and outstanding review.
+Both packages include the project's MIT license and a draft dependency inventory in `THIRD_PARTY_NOTICES.txt` next to Studio. Packaging runs the offline inventory check from `scripts/notices.mjs` against the installed Cargo and npm packages and compares the embedded copies with the repository file. Before refreshing the inventory, see [release readiness](../../RELEASE_READINESS.md) for supplemental records and outstanding review.
 
 After packaging, run `./tests/portable.ps1` in PowerShell with Python 3.12 on PATH or pass `-Python` with its executable path. The Windows workflow checks the zipped compiler against the local release build before using it to discover tests, emit passing and failing Python cases and check Rust assertion location support. The test leaves its small sample project under `target/portable-check-*` for inspection.
 

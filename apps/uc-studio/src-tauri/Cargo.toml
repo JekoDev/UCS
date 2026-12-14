@@ -3,6 +3,7 @@ name = "uc-studio"
 version = "0.1.0"
 description = "LeafyPaw Unified Code Studio"
 edition = "2024"
+license = "MIT"
 rust-version = "1.85"
 
 [build-dependencies]
