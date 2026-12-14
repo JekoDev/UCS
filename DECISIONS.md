@@ -1,5 +1,9 @@
 # Architecture decisions
 
+## UC-ADR-040 - Scoped database writes
+
+Keep database scopes read-only by default. Require explicit permission for nested model writes and group the scope under one savepoint inside an existing transaction. Propagate write effects through the typed call graph to protect declared GET handlers and the implicit web root. Preserve the host's responsibility for row-level authorization and commit.
+
 ## UC-ADR-039 - Explicit database read contexts
 
 Keep database paths and credentials outside generated UC. Resolve the model at compile time. Require the host to supply an authorized connection and matching adapter in a limited context. Use an expiring context variable to support nested calls without leaving a connection available in copied contexts. Keep direct reads Python-only until other targets have a matching adapter.

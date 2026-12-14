@@ -1,7 +1,7 @@
-# Unified Code (UC) Language Specification — v0.1 Baseline through v0.17 Database Reads
+# Unified Code (UC) Language Specification — v0.1 Baseline through v0.18 Database Writes
 
 Status: working language specification, 15 December 2026
-This specification retains the v0.1 baseline and defines the implemented v0.2 Float, v0.3 immutable-array, v0.4 Unicode string-length, v0.5 Unicode string-indexing, v0.6 array-iteration, v0.7 loop control, v0.8 string iteration, v0.9 assertions, v0.10 array equality, v0.11 API routes, v0.12 models, v0.13 model arrays, v0.14 model equality, v0.15 model responses, v0.16 JSON requests and v0.17 database reads. It is not a complete specification of every feature in the product request. A feature absent from this document is unsupported until a later version defines its syntax and semantics.
+This specification retains the v0.1 baseline and defines the implemented v0.2 Float, v0.3 immutable-array, v0.4 Unicode string-length, v0.5 Unicode string-indexing, v0.6 array-iteration, v0.7 loop control, v0.8 string iteration, v0.9 assertions, v0.10 array equality, v0.11 API routes, v0.12 models, v0.13 model arrays, v0.14 model equality, v0.15 model responses, v0.16 JSON requests, v0.17 database reads and v0.18 database writes. It is not a complete specification of every feature in the product request. A feature absent from this document is unsupported until a later version defines its syntax and semantics.
 
 ## 1. Design goals
 
@@ -142,6 +142,12 @@ No operator is overloaded outside these rules.
 `dbGet("M", key)` returns a value of model M. `dbPage("M", limit)` and `dbPage("M", limit, after)` return Array<M>. The first argument must be a string literal naming a declared model (UC2099). The remaining arguments must have type Int and the arity must match (UC2098). The names dbGet and dbPage are reserved on every target. A surviving call requires single-module Python output (UC3004). Target filtering happens before this check.
 
 Read the SQLite primary key for dbGet. Read at most limit rows in ascending primary key order for dbPage, starting strictly after the optional key. Limits must be in 1 through 1000. Returned values are immutable. There is no implicit connection. Missing rows, invalid limits, layout mismatches and access failures propagate as host exceptions. See the [host contract](docs/sqlite-schema.md#reading-from-uc).
+
+### v0.18 database writes
+
+The reserved built-ins `dbInsert("M", value)`, `dbUpdate("M", key, expected, replacement)` and `dbDelete("M", key, expected)` require a model name literal (UC2099). The key must be Int. All row arguments must have exactly the declared nominal type M. Wrong types and argument counts produce UC2098. Insert returns an Int SQLite key. Update and delete return Unit and require an exact snapshot of the current row. A stale snapshot raises the adapter's ConflictError at runtime.
+
+Only single-module Python supports these calls (UC3004). A GET handler cannot reach a database write through any statically resolved call path, including cycles and syntactically unreachable branches (UC2100). Both web frameworks also check the implicit GET / handler greet (UC4003). The host must authorize writes and manage the transaction as described in [Writing from UC](docs/sqlite-schema.md#writing-from-uc).
 
 Indexing a `String` with `string[index]` returns a `String` containing exactly one Unicode scalar value. The index must be an `Int`; indexes are zero-based, and negative or out-of-range values trap. A scalar never splits a UTF-8 encoding or UTF-16 surrogate pair. A grapheme cluster may contain multiple scalars.
 

@@ -1,6 +1,6 @@
 # UC / UC Studio Implementation Plan
 
-The first [SQLite export](docs/sqlite-schema.md) covers schema generation and comparison. Python adapter export adds transactional storage, checked updates and deletes, and bounded reads. The UC read pilot covers dbGet and dbPage in single-module Python. Direct writes, migration planning and live server integration remain open.
+The first [SQLite export](docs/sqlite-schema.md) covers schema generation and comparison. Python adapter export adds transactional storage, checked updates and deletes, and bounded reads. The UC read pilot covers dbGet and dbPage in single-module Python. The write extension adds insert, update and delete with optimistic checks and host-managed transactions. Migration planning and live server integration remain open.
 
 The first model implementation covers immutable nominal values with primitive fields, nested models and immutable arrays of primitives or models. Same-type value comparisons include nested models and arrays. HTTP response serialization and output schemas are available on Python web projects. Typed model request bodies are available on explicit POST routes. General codecs and persistence remain future work.
 

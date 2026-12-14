@@ -5120,3 +5120,173 @@ fn database_reads_reject_unsupported_targets_and_invalid_calls_before_writing() 
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn database_writes_require_explicit_grants_and_roll_back_the_scope() {
+    let dir = sandbox();
+    assert!(invoke(&dir,&["project","init","web","--framework","flask","--source-root","src"]).status.success());
+    let root = dir.join("web");
+    let source = include_str!("../../../examples/database_writes.uc").to_string() + r#"
+model Catalog { products: Array<Product> }
+fn greet(name: String) -> String { return name; }
+@post("/api/save")
+fn save(item: Product) -> Product {
+    let key = dbInsert("Product", item);
+    return dbGet("Product", key);
+}
+@post("/api/catalog")
+fn save_catalog(item: Catalog) -> Catalog {
+    let key = dbInsert("Catalog", item);
+    return dbGet("Catalog", key);
+}
+@post("/api/stale")
+fn stale(item: Product) -> Product {
+    let key = dbInsert("Product", item);
+    dbUpdate("Product", key, item, Product("Updated", []));
+    dbDelete("Product", key, item);
+    return item;
+}
+"#;
+    fs::write(root.join("src/main.uc"),source).unwrap();
+    for args in [
+        &["project","build"][..],
+        &["project","sqlite-schema","-o","schema.sql"],
+        &["project","sqlite-python","-o","uc_db.py"],
+    ] {
+        let run = invoke(&root,args);
+        assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+    }
+    let python = test_python::python_command().expect("CPython with sqlite3");
+    let run = Command::new(python).current_dir(&root).args(["-I","-B","-c", r#"
+import sqlite3, contextvars, pathlib, sys
+sys.path.insert(0,str(pathlib.Path.cwd()))
+import uc_db, uc_routes as uc
+db = sqlite3.connect(":memory:")
+db.executescript(pathlib.Path("schema.sql").read_text(encoding="utf-8"))
+handlers = {path:handler for path, kind, handler in uc._uc_post_routes}
+save = handlers["/api/save"]
+item = ("A", ("one","two"))
+allowed = {"Product","Catalog"}
+def scope(*write):
+    return uc.uc_database(db,uc_db,models=allowed,write_models=write)
+def reject(error, func):
+    try:
+        func()
+    except error:
+        return
+    raise AssertionError("Expected failure")
+def enter(*write):
+    with scope(*write):
+        pass
+reject(PermissionError,lambda: save(item))
+reject(ValueError,lambda: enter("Product"))
+db.execute("BEGIN")
+reject(ValueError,lambda: enter("Catalog"))
+reject(ValueError,lambda: enter("Unknown"))
+with scope():
+    reject(PermissionError,lambda: save(item))
+with scope("Product"):
+    uc.uc_main()
+    assert uc_db.page(db,"Product") == ()
+    reject(PermissionError,lambda: handlers["/api/catalog"](((item,),)))
+    with scope():
+        reject(PermissionError,lambda: save(item))
+    assert save(item) == {"name":"A","tags":["one","two"]}
+    old_context = contextvars.copy_context()
+reject(PermissionError,lambda: old_context.run(save,item))
+assert db.in_transaction
+original = uc_db.page(db,"Product")
+assert len(original) == 1
+try:
+    with scope("Product","Catalog"):
+        handlers["/api/catalog"](((item,),))
+        handlers["/api/stale"](item)
+except uc_db.ConflictError:
+    pass
+else:
+    raise AssertionError("Expected conflict")
+assert db.in_transaction and uc_db.page(db,"Product") == original
+assert uc_db.page(db,"Catalog") == ()
+with scope("Product","Catalog"):
+    handlers["/api/catalog"](((item,),))
+assert len(uc_db.page(db,"Catalog")) == 1
+db.rollback()
+assert uc_db.page(db,"Product") == () and uc_db.page(db,"Catalog") == ()
+db.close()
+"#]).output().unwrap();
+    assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+    if let Some(flask) = std::env::var_os("UC_TEST_FLASK_PYTHON") {
+        let request = r#"
+import sqlite3, pathlib, uc_db, uc_routes
+from app import app
+db = sqlite3.connect(":memory:")
+db.executescript(pathlib.Path("schema.sql").read_text(encoding="utf-8"))
+client = app.test_client()
+db.execute("BEGIN")
+with uc_routes.uc_database(db,uc_db,models={"Product"},write_models={"Product"}):
+    value = {"name":"Elm","tags":["new"]}
+    response = client.post("/api/save",json=value)
+    assert response.status_code == 200 and response.get_json() == {"message":value}
+db.commit()
+assert uc_db.get(db,"Product",1) == ("Elm",("new",))
+db.close()
+"#;
+        let result = Command::new(flask).args(["-E","-s","-B","-c",request]).current_dir(&root).output().unwrap();
+        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    } else { eprintln!("skipped Flask database write check"); }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn database_writes_check_nominal_types_and_reject_transitive_get_effects() {
+    let dir = sandbox();
+    assert!(invoke(&dir,&["project","init","py","--target","python","--source-root","src"]).status.success());
+    let root = dir.join("py");
+    for (body,code) in [
+        (r#"fn main() { dbInsert("A", B(1)); }"#,"UC2098"),
+        (r#"fn main() { dbDelete("A", 1); }"#,"UC2098"),
+        (r#"fn main() { dbUpdate("A", 1, A(1), B(1)); }"#,"UC2098"),
+        (r#"fn main() { dbUpdate("A", true, A(1), A(2)); }"#,"UC2098"),
+        (r#"fn main() { dbDelete("A", 1, B(1)); }"#,"UC2098"),
+        (r#"@api("/api/bad") fn bad() -> String { dbInsert("A", A(1)); return "ok"; } fn main() {}"#,"UC2100"),
+        (r#"fn helper() -> Int { return dbInsert("A", A(1)); }
+            fn nested() -> A { return A(helper()); }
+            @api("/api/bad") fn bad() -> A { return nested(); } fn main() {}"#,"UC2100"),
+        (r#"fn write_one() { recurse(); dbDelete("A", 1, A(2)); }
+            fn recurse() { write_one(); }
+            @api("/api/bad") fn bad() -> String { recurse(); return "ok"; } fn main() {}"#,"UC2100"),
+    ] {
+        fs::write(root.join("src/main.uc"),format!("model A {{ id: Int }} model B {{ id: Int }} {body}")).unwrap();
+        let run = invoke(&root,&["project","build"]);
+        let stderr = String::from_utf8_lossy(&run.stderr);
+        assert!(!run.status.success() && stderr.contains(code),"{body} {stderr}");
+        assert!(!root.join("build/main.py").exists());
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn framework_root_get_cannot_reach_a_write_even_without_an_api_annotation() {
+    let dir = sandbox();
+    for fw in ["flask","fastapi"] {
+        assert!(invoke(&dir,&["project","init",fw,"--framework",fw,"--source-root","src"]).status.success());
+        let root = dir.join(fw);
+        fs::write(root.join("src/main.uc"), r#"
+model Visitor { name: String }
+fn save(name: String) { dbInsert("Visitor", Visitor(name)); }
+fn greet(name: String) -> String { save(name); return name; }
+fn main() {}
+"#).unwrap();
+        for args in [
+            &["project","build"][..],
+            &["project","sqlite-schema","-o","schema.sql"],
+            &["project","sqlite-python","-o","uc_db.py"],
+        ] {
+            let result = invoke(&root,args);
+            let stderr = String::from_utf8_lossy(&result.stderr);
+            assert!(!result.status.success() && stderr.contains("UC4003"),"{fw} {args:?} {stderr}");
+        }
+        for file in ["uc_routes.py","schema.sql","uc_db.py"] { assert!(!root.join(file).exists()); }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

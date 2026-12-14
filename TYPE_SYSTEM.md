@@ -1,4 +1,6 @@
-# UC type system — v0.1 baseline through v0.17 database reads
+# UC type system — v0.1 baseline through v0.18 database writes
+
+`dbInsert` returns Int. `dbUpdate` and `dbDelete` return Unit. Every row argument must have the exact model type named in the call, even when two models have identical fields. See [the write rules](LANGUAGE_SPEC.md#v018-database-writes).
 
 Database reads use the declared model named by a literal string. `dbGet` returns that nominal type and `dbPage` returns an immutable array of that type. All remaining arguments are Int. See [the language rules](LANGUAGE_SPEC.md#v017-database-reads).
 

@@ -13,7 +13,8 @@ pub struct TypedProgram { pub functions: Vec<TypedFunction>, pub models: Vec<ast
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TypedFunction {
-    pub database_reads: Vec<Span>,
+    pub database_calls: Vec<Span>,
+    pub writes_database: bool,
     pub api_path: Option<String>,
     pub api_post: bool,
     pub is_test: bool,
@@ -72,7 +73,7 @@ pub enum TypedExpressionKind {
 }
 
 pub fn is_builtin(name: &str) -> bool {
-    matches!(name, "print" | "length" | "assert" | "dbGet" | "dbPage")
+    matches!(name, "print" | "length" | "assert" | "dbGet" | "dbPage" | "dbInsert" | "dbUpdate" | "dbDelete")
 }
 
 pub fn check(program: &ast::Program) -> (TypedProgram, Vec<Diagnostic>) { Checker::new(program).run() }
@@ -82,6 +83,30 @@ struct Signature { parameters: Vec<Type>, return_type: Type }
 
 #[derive(Clone)]
 struct Binding { id: SymbolId, ty: Type, mutable: bool }
+
+// Propagate effects backwards once, including cycles and calls nested in expressions.
+fn check_route_writes(program: &mut TypedProgram, diagnostics: &mut Vec<Diagnostic>) {
+    if !program.functions.iter().any(|f| f.writes_database) {
+        return;
+    }
+    let mut callers = vec![Vec::new(); program.functions.len()];
+    for (caller, edges) in crate::call_graph(program).into_iter().enumerate() {
+        for callee in edges { callers[callee].push(caller); }
+    }
+    let mut pending: Vec<_> = program.functions.iter().enumerate()
+        .filter_map(|(i,f)| f.writes_database.then_some(i)).collect();
+    let mut seen = vec![false; callers.len()];
+    while let Some(i) = pending.pop() {
+        if std::mem::replace(&mut seen[i], true) { continue; }
+        let function = &mut program.functions[i];
+        function.writes_database = true;
+        if function.api_path.is_some() && !function.api_post {
+            diagnostics.push(Diagnostic::error("UC2100",
+                "GET handlers cannot write to a database, including through helper functions", function.name_span));
+        }
+        pending.extend(callers[i].iter().copied());
+    }
+}
 
 struct Checker<'a> {
     program: &'a ast::Program,
@@ -125,7 +150,9 @@ impl<'a> Checker<'a> {
         for function in &self.program.functions {
             if let Some(typed) = self.check_function(function) { functions.push(typed); }
         }
-        (TypedProgram { functions, models: self.program.models.clone() }, self.diagnostics)
+        let mut typed = TypedProgram { functions, models: self.program.models.clone() };
+        check_route_writes(&mut typed, &mut self.diagnostics);
+        (typed, self.diagnostics)
     }
 
     fn collect_signatures(&mut self) {
@@ -198,7 +225,8 @@ impl<'a> Checker<'a> {
         }
         let visible_functions = self.visible_functions_for(function);
         let mut context = FunctionChecker {
-            database_reads: Vec::new(),
+            database_calls: Vec::new(),
+            writes_database: false,
             signatures: &self.signatures,
             models: &self.models,
             visible_functions,
@@ -229,7 +257,8 @@ impl<'a> Checker<'a> {
             context.diagnostics.push(Diagnostic::error("UC2012", format!("function '{}' can reach its end without returning {}", function.name, return_type.name()), function.span));
         }
         Some(TypedFunction {
-            database_reads: context.database_reads,
+            database_calls: context.database_calls,
+            writes_database: context.writes_database,
             api_path: function.api_path.clone(),
             api_post: function.api_post,
             is_test: function.is_test,
@@ -330,7 +359,8 @@ struct FunctionChecker<'a, 'd> {
     models: &'a HashMap<String, &'a ast::Model>,
     signatures: &'a HashMap<String, Signature>,
     visible_functions: HashSet<String>,
-    database_reads: Vec<Span>,
+    database_calls: Vec<Span>,
+    writes_database: bool,
     diagnostics: &'d mut Vec<Diagnostic>,
     return_type: Type,
     scopes: Vec<HashMap<String, Binding>>,
@@ -685,23 +715,39 @@ impl FunctionChecker<'_, '_> {
             }
             return (TypedExpressionKind::Call { name: name.to_owned(), arguments: typed_args }, Type::Unit);
         }
-        if matches!(name, "dbGet" | "dbPage") {
-            self.database_reads.push(span);
+        if matches!(name, "dbGet" | "dbPage" | "dbInsert" | "dbUpdate" | "dbDelete") {
+            self.database_calls.push(span);
+            self.writes_database |= matches!(name, "dbInsert" | "dbUpdate" | "dbDelete");
             let args: Vec<_> = arguments.iter().map(|arg| self.check_expression(arg)).collect();
-            let valid_count = args.len() == 2 || (name == "dbPage" && args.len() == 3);
-            if !valid_count {
-                let usage = if name == "dbGet" { "dbGet(model, key)" } else { "dbPage(model, limit[, after])" };
+            let (usage, count) = match name {
+                "dbGet" => ("dbGet(model, key)", 2),
+                "dbPage" => ("dbPage(model, limit[, after])", 2),
+                "dbInsert" => ("dbInsert(model, value)", 2),
+                "dbUpdate" => ("dbUpdate(model, key, expected, replacement)", 4),
+                _ => ("dbDelete(model, key, expected)", 3),
+            };
+            if args.len() != count && !(name == "dbPage" && args.len() == 3) {
                 self.diagnostics.push(Diagnostic::error("UC2098", format!("expected {usage}"), span));
-            }
-            for arg in args.iter().skip(1) {
-                if !matches!(arg.ty, Type::Int | Type::Error) {
-                    self.diagnostics.push(Diagnostic::error("UC2098", format!("{name} expects Int arguments after the model name"), arg.span));
-                }
             }
             let result = match args.first().map(|arg| &arg.kind) {
                 Some(TypedExpressionKind::String(model)) if self.models.contains_key(model) => {
                     let model = std::sync::Arc::<str>::from(model.as_str());
-                    if name == "dbGet" { Type::Model(model) } else { Type::Array(ast::ArrayElementType::Model(model)) }
+                    let row = Type::Model(model.clone());
+                    for (i, arg) in args.iter().enumerate().skip(1) {
+                        let expected = if name == "dbInsert" || (i >= 2 && matches!(name, "dbUpdate" | "dbDelete")) {
+                            &row
+                        } else { &Type::Int };
+                        if arg.ty != Type::Error && &arg.ty != expected {
+                            self.diagnostics.push(Diagnostic::error("UC2098",
+                                format!("{name} argument {} expects {}, found {}", i + 1, expected.name(), arg.ty.name()), arg.span));
+                        }
+                    }
+                    match name {
+                        "dbGet" => row,
+                        "dbPage" => Type::Array(ast::ArrayElementType::Model(model)),
+                        "dbInsert" => Type::Int,
+                        _ => Type::Unit,
+                    }
                 }
                 _ => {
                     if let Some(first) = args.first() {

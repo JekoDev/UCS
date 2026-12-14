@@ -4,7 +4,7 @@
 
 The [UC Studio site](apps/landing/README.md) includes English and German pages, three local test recordings and five Studio screenshots. The GitHub project is private. The support links point to [LeafyPaw on Buy Me a Coffee](https://buymeacoffee.com/leafypaw). Hosting is pending.
 
-The [SQLite schema export](docs/sqlite-schema.md) validates all targets and writes reviewed SQL for scalar, nested and array fields. The optional Python adapter supports transactional insertion, checked updates and deletion, key lookup and paginated reads with ordered arrays. The v0.17 development compiler adds [direct model reads](docs/sqlite-schema.md#reading-from-uc) for single-module Python. UC writes and migrations remain open.
+The [SQLite schema export](docs/sqlite-schema.md) validates all targets and writes reviewed SQL for scalar, nested and array fields. The optional Python adapter supports transactional insertion, checked updates and deletion, key lookup and paginated reads with ordered arrays. The v0.17 development compiler adds [direct model reads](docs/sqlite-schema.md#reading-from-uc) for single-module Python. The v0.18 extension adds [transactional writes](docs/sqlite-schema.md#writing-from-uc), an explicit write grant and static checks on GET handlers. Automatic migrations remain open.
 
 The v0.16 extension adds explicit POST routes with validated model and model-array bodies, generated TypeScript calls, OpenAPI request schemas and JSON submission in /ui. Both adapters retain GET behavior and reviewed updates for prior templates.
 

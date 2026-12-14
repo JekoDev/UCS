@@ -31,6 +31,8 @@ impl Framework {
             Self::Flask | Self::FastApi => {
                 let signature = format!("{} GET / requires fn greet(name: String) -> String in the Python target", self.name());
                 match program.functions.iter().find(|f| f.name == "greet") {
+                    Some(f) if f.writes_database => Some(Diagnostic::error("UC4003",
+                        "GET / requires a greet function that cannot write to a database", f.name_span)),
                     Some(f) if !f.is_test && f.return_type == Type::String &&
                         matches!(f.parameters.as_slice(), [param] if param.ty == Type::String) => None,
                     Some(f) => Some(Diagnostic::error("UC4002", signature, f.name_span)),

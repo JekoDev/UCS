@@ -90,7 +90,7 @@ finally:
 - Enable foreign keys before opening a transaction on each connection. All writes require an active transaction with immediate foreign key checks. Each write uses a savepoint. A validation failure restores the state before that operation. The caller owns commit and rollback. Every nested model occurrence creates a separate row.
 - Read by SQLite key with `get` (missing keys raise KeyError). Read in ascending key order with `page`. Pass the last key as `after` to continue. Pages default to 100 and allow 1 through 1000 root rows. Each call reads at most 100000 model and array rows. Use a surrounding transaction for a consistent snapshot across pages.
 - Treat the model choice as application policy. Check authorization before reading or writing. The adapter exposes all saved models locally and adds no HTTP routes.
-- Review both exports after model edits. The adapter assumes a matching, trusted schema. File checks do not inspect an existing database. Automatic migrations and direct UC writes remain unsupported.
+- Review both exports after model edits. The adapter assumes a matching, trusted schema. File checks do not inspect an existing database. Automatic migrations remain unsupported.
 
 ### Editing and deleting safely
 
@@ -134,3 +134,36 @@ The Python application provides a trusted adapter, an open connection and a none
 `dbGet` uses the SQLite primary key and raises KeyError for a missing row. `dbPage` returns model values in ascending key order. Its optional third argument is an exclusive SQLite key, not an offset or a UC field. For pagination that needs the next key, use Python's `page` to obtain key/value pairs. Limits outside 1 through 1000 raise ValueError.
 
 Calls outside a scope, after it expires or for unlisted models raise PermissionError. A missing scope includes running build/main.py directly when main reads the database. For web projects, bind a connection in the same execution context as the authorized handler. The generated web starters do not configure connections or grant access. Keep transactions, connection lifetimes and error handling in the host.
+
+## Writing from UC
+
+For a standalone demonstration, repeat the catalog setup above in a new directory using [database_writes.uc](../examples/database_writes.uc) as src/main.uc. Use the current development compiler and regenerate both exports. Run this Python host beside uc.project. It inserts a product, reads the saved value, updates it and deletes it. A successful run ends with an empty product table.
+
+```python
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+
+import uc_db
+from build import main
+
+with closing(sqlite3.connect(":memory:")) as db:
+    db.executescript(Path("schema.sql").read_text(encoding="utf-8"))
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        with main.uc_database(db, uc_db, models={"Product"}, write_models={"Product"}):
+            main.uc_main()
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+    assert uc_db.page(db, "Product") == ()
+```
+
+- `dbInsert("Product", product)` returns the new SQLite key.
+- `dbUpdate("Product", key, original, revised)` keeps the key and checks the original tuple before replacing it.
+- `dbDelete("Product", key, original)` performs the same check before deleting. Existing references still prevent deletion.
+
+The default scope only allows reads. A writable scope needs an existing transaction, immediate foreign keys and an explicit write grant for each model, including nested model types. Every writable type must also be readable. An exception leaving the scope rolls its writes back to the scope's savepoint. Only the host can commit. If a framework catches an exception inside the scope, roll back on an unsuccessful response. Keep bindings inside the authenticated operation and propagate failures out of them.
+
+A grant covers all rows of that type. Authorize the requested action and specific records before binding. Never grant a whole server write access by default. The compiler rejects paths from GET handlers to writes, including the framework root route. POST handlers require the same explicit host permissions as any other function. The examples use synthetic data.

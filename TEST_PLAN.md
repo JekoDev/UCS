@@ -1,5 +1,7 @@
 # Test plan
 
+Run the `database_writes` and `framework_root_get` tests with UC_TEST_FLASK_PYTHON configured. Verify snapshot rollback across a writable scope, nested permissions, stale copied contexts, a Flask POST, nominal type mismatches and indirect writes through GET handlers including cycles.
+
 Run `cargo test -p uc --test cli database_reads` with UC_TEST_FLASK_PYTHON configured. Check model and argument errors, target restrictions, missing rows, adapter mismatches, nested and copied contexts, immutable field reads, paging and Flask test client responses.
 
 For [the product site](apps/landing/README.md), verify each localized page and all three clips. Local Chrome checks covered widths of 320, 390, 768, 1200 and 1440 pixels. The inventory tests check media hashes and referenced local assets.

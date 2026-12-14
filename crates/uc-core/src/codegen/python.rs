@@ -117,7 +117,7 @@ pub fn generate(program: &TypedProgram, trace: &mut crate::source_map::Trace, en
         generate_function(trace, function, &functions, &mut output);
         output.push('\n');
     }
-    let database = program.functions.iter().any(|f| !f.database_reads.is_empty());
+    let database = program.functions.iter().any(|f| !f.database_calls.is_empty());
     let wire = program.functions.iter().any(|f| f.api_post || (f.api_path.is_some() && f.return_type.model_dependency().is_some()));
     if wire || database {
         output.push_str("_uc_wire_models = {\n");
@@ -302,6 +302,9 @@ fn generate_expression(expression: &TypedExpression, functions: &HashMap<&str, S
             else if name == "length" { output.push_str("len"); }
             else if name == "dbGet" { output.push_str("_uc_db_get"); }
             else if name == "dbPage" { output.push_str("_uc_db_page"); }
+            else if name == "dbInsert" { output.push_str("_uc_db_insert"); }
+            else if name == "dbUpdate" { output.push_str("_uc_db_update"); }
+            else if name == "dbDelete" { output.push_str("_uc_db_delete"); }
             else if let Some(id) = functions.get(name.as_str()) { output.push_str(&python_function_name(*id, name)); }
             else { output.push_str("_uc_missing_function"); }
             output.push('(');

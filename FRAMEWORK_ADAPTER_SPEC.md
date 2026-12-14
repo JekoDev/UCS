@@ -2,6 +2,8 @@
 
 ## Flask and FastAPI pilot
 
+GET routes reject direct and transitive database writes. The implicit root handler `greet` is checked during framework validation. Neither starter binds a database automatically. POST operations require an explicitly authorized [host scope](docs/sqlite-schema.md#writing-from-uc).
+
 The [CLI adapter](crates/uc-cli/src/framework.rs) validates the requested target and layout before creating a new project directory. Studio exposes the same choice under **New project → Project template**. Python 3.12 was tested with Flask 3.1.3 and separately with FastAPI 0.168.0, Uvicorn 0.56.0 and HTTPX 0.29.0. See the [walkthrough](docs/framework-adapter-guide.md).
 
 The template creates a regular Python project using one generated module, `uc_routes.py`. The compiler derives the native binding for `greet` using the same function ID and name renderer as the Python generator. Importing the module leaves the UC application entry point inactive. The native GET handler passes a string to UC and returns JSON. The handler, dependencies, tests, README and ignore rules become user-owned files at creation. Only the UC-generated module and adjacent metadata participate in subsequent generation. Edits to those outputs use ordinary project conflict checks.
