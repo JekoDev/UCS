@@ -139,9 +139,9 @@ No operator is overloaded outside these rules.
 
 ### v0.17 database reads
 
-`dbGet("M", key)` returns a value of model M. `dbPage("M", limit)` and `dbPage("M", limit, after)` return Array<M>. The first argument must be a string literal naming a declared model (UC2099). The remaining arguments must have type Int and the arity must match (UC2098). The names dbGet and dbPage are reserved on every target. A surviving call requires single-module Python output (UC3004). Target filtering happens before this check.
+`dbGet("M", key)` returns a value of model M. `dbPage("M", limit)` and `dbPage("M", limit, after)` return Array<M>. `dbKeys("M", limit)` and `dbKeys("M", limit, after)` return Array<Int> containing only primary keys. The first argument must be a string literal naming a declared model (UC2099). The remaining arguments must have type Int and the arity must match (UC2098). The names dbGet, dbPage and dbKeys are reserved on every target. A surviving call requires single-module Python output (UC3004). Target filtering happens before this check.
 
-Read the SQLite primary key for dbGet. Read at most limit rows in ascending primary key order for dbPage, starting strictly after the optional key. Limits must be in 1 through 1000. Returned values are immutable. There is no implicit connection. Missing rows, invalid limits, layout mismatches and access failures propagate as host exceptions. See the [host contract](docs/sqlite-schema.md#reading-from-uc).
+Read the SQLite primary key for dbGet. Read at most limit rows in ascending primary key order for dbPage and dbKeys, starting strictly after the optional key. Limits must be in 1 through 1000. Returned values are immutable. There is no implicit connection. Missing rows, invalid limits, layout mismatches and access failures propagate as host exceptions. See the [host contract](docs/sqlite-schema.md#reading-from-uc).
 
 ### v0.18 database writes
 

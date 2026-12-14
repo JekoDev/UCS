@@ -19,7 +19,11 @@ button:hover{background:#c9e6b2}
 :focus-visible{outline:3px solid #dbb878;outline-offset:3px}
 #status{color:#b6d59d}
 #status.error{color:#ffb397}
-#count{font-size:14px}
+nav.row{justify-content:space-between;gap:6px;margin-top:12px}
+nav .quiet{padding:9px 10px}
+nav .quiet:disabled{cursor:default}
+#count{font-size:14px;margin:0;text-align:center;flex:1}
+@media(max-width:480px){#count{order:-1;flex-basis:100%}nav .quiet{flex:1}}
 #products{list-style:none;padding:0}
 li{padding:18px 0;border-top:1px solid #35443e;overflow-wrap:anywhere}
 li span{color:#b6d59d;font-size:14px;display:inline-block;padding:3px 10px;background:#233329;border-radius:6px;margin:8px 8px 0 0;max-width:100%}

@@ -1,6 +1,6 @@
 # Local UC product catalog
 
-Run the same [UC program](main.uc) with Flask or FastAPI. The page lists up to 100 products in SQLite key order and adds products with ordered tags. Names are unique in this example. Use synthetic data on your own machine. This is a local demonstration with one shared access token and no per-user authorization.
+Run the same [UC program](main.uc) with Flask or FastAPI. The page shows 20 products per page in SQLite key order and adds products with ordered tags. Names are unique in this example. Use synthetic data on your own machine. This is a local demonstration with one shared access token and no per-user authorization.
 
 ## Create a fresh project
 
@@ -54,6 +54,8 @@ The catalog host serves three static files without credentials. It checks a bear
 
 The startup hook `uc_routes.uc_bind_database_routes` accepts a mapping from exact (method, path) pairs to zero-argument context manager factories. Only declared UC GET and POST routes can be configured. Registration happens once before serving traffic. Handlers without factories use the ambient UC scope, which denies database access by default. The implicit root greeting has no entry in this mapping.
 
+- POST /api/products/page reads a page with no write grant. The browser sends the first-page flag and a decimal string cursor. The host opens one read transaction for dbKeys and dbPage. Next continues after the last visible key. Previous uses the prior cursor. Refresh reads the current page again. Newly added products normally appear on the last page. Disconnect clears navigation history.
+- The PageRequest and ProductPage models also appear in generated SQL. This example only stores Product rows. Use a fresh project and database when trying this version.
 - GET /api/products opens an existing database read-only. UC calls dbPage with a limit of 100.
 - POST /api/products/add validates the body, starts a transaction and explicitly allows writes to Product. UC inserts the row and reads it back. The host commits on normal handler return or rolls back on failure. A duplicate name returns HTTP 409.
 - Connections open and close inside the handler thread. Flask and FastAPI share this policy. HTTP delivery happens after commit, so check the catalog before retrying after a network failure.

@@ -27,7 +27,11 @@
 <button>Add product</button>
 </form>
 <div class="row"><h2>Products</h2><button id="refresh" class="quiet">Refresh</button><button id="disconnect" class="quiet">Disconnect</button></div>
-<p id="count"></p>
+<nav class="row" aria-label="Catalog pages">
+<button id="previous" class="quiet" disabled>Previous</button>
+<p id="count" aria-live="polite"></p>
+<button id="next" class="quiet" disabled>Next</button>
+</nav>
 <ul id="products"></ul>
 </section>
 </main>

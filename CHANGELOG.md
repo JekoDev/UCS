@@ -2,6 +2,8 @@
 
 ## Unreleased SQLite support
 
+Added dbKeys for ordered SQLite key reads and Previous and Next buttons in the catalog starter.
+
 Studio now offers both SQLite product catalogs under New project with a reminder to open CATALOG.md in the project folder.
 
 Added `uc project init <directory> --framework flask|fastapi --template catalog` with local setup instructions and starter files.

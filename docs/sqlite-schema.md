@@ -104,7 +104,7 @@ For an existing export, use **SQLite Python adapter…** to compare it and creat
 
 ## Reading from UC
 
-The current development compiler supports `dbPage("Product", 10)` and `dbGet("Product", key)` in single-module Python output. The Windows Alpha 1 binaries predate these calls. The compiler, editor and generated module never open a database by themselves.
+The current development compiler supports `dbKeys("Product", 10)`, `dbPage("Product", 10)` and `dbGet("Product", key)` in single-module Python output. The Windows Alpha 1 binaries predate these calls. The compiler, editor and generated module never open a database by themselves.
 
 1. Run `uc project init catalog --target python --source-root src`.
 2. Replace catalog/src/main.uc with [the example](../examples/database.uc).
@@ -130,6 +130,10 @@ with closing(sqlite3.connect(":memory:")) as db:
 ```
 
 The Python application provides a trusted adapter, an open connection and a nonempty set of model names. The adapter layout must match every declared model. The set limits direct queries. A permitted model also exposes its nested values. For sensitive data, enforce authorization and row filtering in the application or a dedicated database before binding. Never accept a database path or adapter from an HTTP request.
+
+Use `dbKeys("Product", 21, lastKey)` to look ahead by one key when displaying 20 products. Start without the third argument. If there are 21 keys, pass element 19 as the next exclusive cursor. Keep both reads in the same SQLite transaction to align keys and values. The next request sees a fresh snapshot. Deleting the cursor row does not invalidate the query. Changes to earlier rows can affect backward navigation.
+
+The Python adapter exposes `keys(db, model, *, after=None, limit=100)`. It reads only key columns and returns a tuple. Regenerate uc_db.py from the same compiler before using dbKeys. The same read grants and limits apply as for dbPage.
 
 `dbGet` uses the SQLite primary key and raises KeyError for a missing row. `dbPage` returns model values in ascending key order. Its optional third argument is an exclusive SQLite key, not an offset or a UC field. For pagination that needs the next key, use Python's `page` to obtain key/value pairs. Limits outside 1 through 1000 raise ValueError.
 

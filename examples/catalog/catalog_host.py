@@ -91,6 +91,7 @@ def configure(database, token):
 
     uc_routes.uc_bind_database_routes({
         ("GET", "/api/products"): scope,
+        ("POST", "/api/products/page"): scope,
         ("POST", "/api/products/add"): lambda: scope(write=True),
     })
     return app

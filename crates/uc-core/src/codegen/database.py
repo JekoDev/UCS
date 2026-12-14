@@ -51,6 +51,11 @@ def _uc_db_get(model, key):
     return adapter.get(connection, model, key)
 
 
+def _uc_db_keys(model, limit, after=None):
+    connection, adapter = _uc_db_access(model)
+    return adapter.keys(connection, model, limit=limit, after=after)
+
+
 def _uc_db_page(model, limit, after=None):
     connection, adapter = _uc_db_access(model)
     rows = adapter.page(connection, model, limit=limit, after=after)

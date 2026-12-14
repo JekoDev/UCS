@@ -305,6 +305,7 @@ fn generate_expression(expression: &TypedExpression, functions: &HashMap<&str, S
             else if name == "assert" { output.push_str("_uc_assert"); }
             else if name == "length" { output.push_str("len"); }
             else if name == "dbGet" { output.push_str("_uc_db_get"); }
+            else if name == "dbKeys" { output.push_str("_uc_db_keys"); }
             else if name == "dbPage" { output.push_str("_uc_db_page"); }
             else if name == "dbInsert" { output.push_str("_uc_db_insert"); }
             else if name == "dbUpdate" { output.push_str("_uc_db_update"); }

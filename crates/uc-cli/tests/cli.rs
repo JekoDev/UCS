@@ -5010,6 +5010,16 @@ model Internal { note: String }
 fn greet(name: String) -> String { return name; }
 @api("/api/products")
 fn products() -> Array<Product> { return dbPage("Product", 2, 1); }
+@api("/api/keyed")
+fn keyed() -> String {
+    let ids = dbKeys("Product", 2, 1);
+    return dbGet("Product", ids[1]).name;
+}
+@api("/api/private_keys")
+fn private_keys() -> String {
+    let ids = dbKeys("Internal", 4);
+    return "private";
+}
 @api("/api/first")
 fn first() -> String { return dbGet("Product", 1).tags[0]; }
 @api("/api/missing")
@@ -5056,6 +5066,12 @@ def mismatched():
 reject(ValueError,mismatched)
 with uc.uc_database(db,uc_db,models={"Product"}):
     assert first() == "green"
+    assert routes["/api/keyed"]() == "Maple"
+    reject(PermissionError,routes["/api/private_keys"])
+    assert uc_db.keys(db, "Product", limit=2) == (1, 2)
+    assert uc_db.keys(db, "Product", after=4) == ()
+    reject(ValueError, lambda: uc_db.keys(db, "Product", limit=0))
+    reject(ValueError, lambda: uc_db.keys(db, "Product", limit=1001))
     assert routes["/api/products"]() == [{"name":n,"tags":["green","tall"]} for n in ("Pine","Maple")]
     reject(PermissionError,routes["/api/private"])
     reject(KeyError,routes["/api/missing"])
@@ -5103,12 +5119,16 @@ fn database_reads_reject_unsupported_targets_and_invalid_calls_before_writing() 
         assert!(invoke(&dir,&["project","init",name,"--target",target,"--source-root","src","--split",split]).status.success());
         let root = dir.join(name);
         let invalid = if name == "py" { vec![
+            (r#"dbKeys("Missing", 2)"#, "UC2099"),
+            (r#"dbKeys("Product", true)"#, "UC2098"),
+            (r#"dbKeys("Product", 1, "key")"#, "UC2098"),
+            (r#"dbKeys("Product")"#, "UC2098"),
             (r#"dbPage("Missing", 2)"#, "UC2099"),
             (r#"dbPage("Prod" + "uct", 2)"#, "UC2099"),
             (r#"dbGet("Product", false)"#, "UC2098"),
             (r#"dbPage("Product", 1, "key")"#, "UC2098"),
             (r#"dbGet("Product")"#, "UC2098"),
-        ] } else { vec![(r#"dbPage("Product", 1)"#, "UC3004")] };
+        ] } else { vec![(r#"dbPage("Product", 1)"#, "UC3004"), (r#"dbKeys("Product", 1)"#, "UC3004")] };
         for (call, code) in invalid {
             fs::write(root.join("src/main.uc"), format!("model Product {{ id: Int }} fn main() {{ let rows = {call}; }}")).unwrap();
             let result = invoke(&root,&["project","build"]);

@@ -396,7 +396,7 @@ impl Session {
                 }));
             }
         }
-        for label in ["print", "length", "assert", "dbGet", "dbPage", "dbInsert", "dbUpdate", "dbDelete", "model", "fn", "let", "var", "return", "break", "continue", "if", "else", "while", "for", "in", "true", "false"] {
+        for label in ["print", "length", "assert", "dbGet", "dbPage", "dbKeys", "dbInsert", "dbUpdate", "dbDelete", "model", "fn", "let", "var", "return", "break", "continue", "if", "else", "while", "for", "in", "true", "false"] {
             items.push(json!({"label": label, "kind": 14}));
         }
         items
@@ -508,6 +508,7 @@ impl Session {
             "dbDelete" => return Some(signature_result("dbDelete", &["model: String literal".into(), "key: Int".into(), "expected: Model".into()], "Unit", active)),
             "dbGet" => return Some(signature_result("dbGet", &["model: String literal".into(), "key: Int".into()], "Model", active)),
             "dbPage" => return Some(signature_result("dbPage", &["model: String literal".into(), "limit: Int".into(), "after: Int (optional)".into()], "Array<Model>", active)),
+            "dbKeys" => return Some(signature_result("dbKeys", &["model: String literal".into(), "limit: Int".into(), "after: Int (optional)".into()], "Array<Int>", active)),
             "length" => return Some(signature_result("length", &["value: String | Array<T>".into()], "Int", active)),
             _ => {}
         }

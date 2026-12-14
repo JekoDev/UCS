@@ -73,7 +73,7 @@ pub enum TypedExpressionKind {
 }
 
 pub fn is_builtin(name: &str) -> bool {
-    matches!(name, "print" | "length" | "assert" | "dbGet" | "dbPage" | "dbInsert" | "dbUpdate" | "dbDelete")
+    matches!(name, "print" | "length" | "assert" | "dbGet" | "dbPage" | "dbKeys" | "dbInsert" | "dbUpdate" | "dbDelete")
 }
 
 pub fn check(program: &ast::Program) -> (TypedProgram, Vec<Diagnostic>) { Checker::new(program).run() }
@@ -715,18 +715,19 @@ impl FunctionChecker<'_, '_> {
             }
             return (TypedExpressionKind::Call { name: name.to_owned(), arguments: typed_args }, Type::Unit);
         }
-        if matches!(name, "dbGet" | "dbPage" | "dbInsert" | "dbUpdate" | "dbDelete") {
+        if matches!(name, "dbGet" | "dbPage" | "dbKeys" | "dbInsert" | "dbUpdate" | "dbDelete") {
             self.database_calls.push(span);
             self.writes_database |= matches!(name, "dbInsert" | "dbUpdate" | "dbDelete");
             let args: Vec<_> = arguments.iter().map(|arg| self.check_expression(arg)).collect();
             let (usage, count) = match name {
                 "dbGet" => ("dbGet(model, key)", 2),
+                "dbKeys" => ("dbKeys(model, limit[, after])", 2),
                 "dbPage" => ("dbPage(model, limit[, after])", 2),
                 "dbInsert" => ("dbInsert(model, value)", 2),
                 "dbUpdate" => ("dbUpdate(model, key, expected, replacement)", 4),
                 _ => ("dbDelete(model, key, expected)", 3),
             };
-            if args.len() != count && !(name == "dbPage" && args.len() == 3) {
+            if args.len() != count && !(matches!(name, "dbPage" | "dbKeys") && args.len() == 3) {
                 self.diagnostics.push(Diagnostic::error("UC2098", format!("expected {usage}"), span));
             }
             let result = match args.first().map(|arg| &arg.kind) {
@@ -744,6 +745,7 @@ impl FunctionChecker<'_, '_> {
                     }
                     match name {
                         "dbGet" => row,
+                        "dbKeys" => Type::Array(ast::ArrayElementType::Int),
                         "dbPage" => Type::Array(ast::ArrayElementType::Model(model)),
                         "dbInsert" => Type::Int,
                         _ => Type::Unit,

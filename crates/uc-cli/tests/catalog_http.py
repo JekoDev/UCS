@@ -92,6 +92,14 @@ with serve(app, framework) as port:
     assert request(auth=None)[0] == 401
     assert request("POST", product, "wrong")[0] == 401
     assert request("POST", {"name": "Invalid"})[0] == 400
+    def paged(after=None):
+        status, response = request("POST", {"first": after is None, "after": after or "0"}, path="/api/products/page")
+        assert status == 200, (status, response)
+        return response["message"]
+
+    assert request("POST", {"first": True, "after": "0"}, None, "/api/products/page")[0] == 401
+    assert request("POST", {"first": False, "after": "9223372036854775808"}, path="/api/products/page")[0] == 400
+    assert paged() == {"items": [], "more": False, "cursor": "0"}
     assert request() == (200, {"message": []})
     assert request("POST", product) == (200, {"message": product})
     assert request("POST", product) == (409, {"error": "Catalog conflict"})
@@ -102,6 +110,29 @@ with serve(app, framework) as port:
     status, page = request()
     assert status == 200 and len(page["message"]) == 5
     assert {row["name"] for row in page["message"]} == {product["name"], "0", "1", "2", "3"}
+    # Sparse keys beyond the JavaScript safe integer range must survive the round trip.
+    base = 2**53 + 1
+    with closing(sqlite3.connect(database)) as db:
+        db.executemany('INSERT INTO uc_model_Product ("uc$key", name) VALUES (?, ?)',
+                       [(base + i * 2, "extra-" + str(i)) for i in range(116)])
+        db.commit()
+        first_page = paged()
+        assert first_page["items"][:5] == page["message"]
+        assert first_page["more"] and first_page["cursor"] == str(base + 28)
+        db.execute('DELETE FROM uc_model_Product WHERE "uc$key" = ?', (base + 28,))
+        db.commit()
+        seen = list(first_page["items"])
+        current = first_page
+        for _ in range(6):
+            current = paged(current["cursor"])
+            seen.extend(current["items"])
+        assert not current["more"] and len(current["items"]) == 1
+        assert [item["name"] for item in seen[5:]] == ["extra-" + str(i) for i in range(116)]
+        exact = paged(str(base + 190))
+        assert len(exact["items"]) == 20 and not exact["more"]
+        assert not paged(str(2**63 - 1))["items"]
+        db.execute('DELETE FROM uc_model_Product WHERE "uc$key" >= ?', (base,))
+        db.commit()
     if framework == "fastapi":
         status, spec = request(path="/openapi.json")
         assert status == 200

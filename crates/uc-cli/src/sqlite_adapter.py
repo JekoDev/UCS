@@ -193,16 +193,26 @@ def get(db, model, key):
         return _load(db, model, _scalar("Int", key, False), [100000])
 
 
-def page(db, model, *, after=None, limit=100):
-    """Return up to 1000 (SQLite key, UC tuple) pairs in key order."""
+def _page_keys(db, model, after, limit):
     table = _table(model)
     if type(limit) is not int or not 1 <= limit <= 1000:
         raise ValueError("Expected limit from 1 through 1000")
     if after is not None:
         _scalar("Int", after, False)
+    where = "" if after is None else 'WHERE "uc$key" > ?'
+    params = (limit,) if after is None else (after, limit)
+    rows = db.execute(f'SELECT m."uc$key" FROM {table} AS m {where} ORDER BY "uc$key" LIMIT ?', params)
+    return tuple(key for key, in rows)
+
+
+def keys(db, model, *, after=None, limit=100):
+    """Return up to 1000 ordered keys without loading model fields."""
     with _scope(db):
-        where = "" if after is None else 'WHERE "uc$key" > ?'
-        params = (limit,) if after is None else (after, limit)
-        keys = db.execute(f'SELECT m."uc$key" FROM {table} AS m {where} ORDER BY "uc$key" LIMIT ?', params)
+        return _page_keys(db, model, after, limit)
+
+
+def page(db, model, *, after=None, limit=100):
+    """Return up to 1000 (SQLite key, UC tuple) pairs in key order."""
+    with _scope(db):
         budget = [100000]
-        return tuple((key, _load(db, model, key, budget)) for key, in keys)
+        return tuple((key, _load(db, model, key, budget)) for key in _page_keys(db, model, after, limit))

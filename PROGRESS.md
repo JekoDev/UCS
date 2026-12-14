@@ -1,5 +1,7 @@
 # UC progress
 
+The local catalog now pages through SQLite products using dbKeys. The browser keeps cursors as decimal strings and can navigate past the first 100 rows.
+
 The development CLI now creates a working local catalog with `uc project init demo --framework flask --template catalog` or the equivalent FastAPI command. Follow CATALOG.md in the new directory. In Studio, choose either SQLite product catalog in New project.
 
 The [local catalog](examples/catalog/README.md) runs UC model reads and writes through Flask and FastAPI. Both passed live HTTP tests with concurrent inserts and Chrome checks at desktop or phone width. Public deployment and multi-user authorization remain open.

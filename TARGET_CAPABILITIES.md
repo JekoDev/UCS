@@ -1,5 +1,7 @@
 # Target capabilities
 
+Single-module Python supports ordered primary key pages via dbKeys. JavaScript, Rust and function-split outputs reject database calls with UC3004.
+
 Studio and CLI project creation support the SQLite catalog (`--template catalog`) for Flask and FastAPI with the single-file Python target. The browser assets and host are starter files owned by the project. Database creation, dependency installation and execution remain explicit.
 
 Single-module Python output with database calls and explicit HTTP handlers exposes `uc_bind_database_routes` for per-request context factories. The [catalog example](examples/catalog/README.md) demonstrates both Flask and FastAPI. The implicit greeting is outside this registration mechanism.

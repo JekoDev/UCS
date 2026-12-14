@@ -2,7 +2,7 @@
 
 `dbInsert` returns Int. `dbUpdate` and `dbDelete` return Unit. Every row argument must have the exact model type named in the call, even when two models have identical fields. See [the write rules](LANGUAGE_SPEC.md#v018-database-writes).
 
-Database reads use the declared model named by a literal string. `dbGet` returns that nominal type and `dbPage` returns an immutable array of that type. All remaining arguments are Int. See [the language rules](LANGUAGE_SPEC.md#v017-database-reads).
+Database reads use the declared model named by a literal string. `dbGet` returns that nominal type and `dbPage` returns an immutable array of that type. `dbKeys` returns Array<Int> for every declared model. All remaining arguments are Int. See [the language rules](LANGUAGE_SPEC.md#v017-database-reads).
 
 Status: implemented for the subset below. The normative rules are in [LANGUAGE_SPEC.md](LANGUAGE_SPEC.md).
 
