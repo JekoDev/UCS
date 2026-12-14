@@ -2,6 +2,9 @@ import { copyFile, writeFile } from "node:fs/promises";
 const out = new URL("./site/",import.meta.url);
 await copyFile(new URL("../../LICENSE",import.meta.url),new URL("license.txt",out));
 const repo = "https://github.com/JekoDev/UCS";
+const release = repo + "/releases";
+const tag = "v0.1.0-alpha.1";
+const download = release + "/download/" + tag + "/UC-Studio-0.1.0-alpha.1-x64";
 const url = "https://www.leafy-paw.com/ucs/";
 const github = '<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.9 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6a4.7 4.7 0 0 1 1.3-3.2c-.1-.3-.6-1.5.1-3.2 0 0 1-.3 3.3 1.2a11 11 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.7.2 2.9.1 3.2a4.7 4.7 0 0 1 1.3 3.2c0 4.7-2.9 5.7-5.6 6 .5.4.9 1.1.9 2.2v3.2c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z"/></svg>';
 const coffee = '<svg aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 17h28v11a14 14 0 0 1-28 0zM34 19h4a6 6 0 0 1 0 12h-4M13 11c-4-4 3-5 0-9M22 11c-4-4 3-5 0-9M3 43h36"/></svg>';
@@ -40,7 +43,10 @@ for(const lang of ["en","de"]){
  [t("What is Unified Code?","Was ist Unified Code?"),t("UC is a statically typed programming language. UC Studio puts your source and generated code side by side. The compiler runs locally.","UC ist eine statisch typisierte Programmiersprache. UC Studio zeigt deinen Quelltext und die Ausgabe nebeneinander. Der Compiler läuft lokal.")],
  [t("Does editing change my files?","Werden meine Dateien sofort geändert?"),t("Live split previews unsaved edits. Generate files writes the output. Automatic generation is optional.","Live split zeigt auch ungespeicherte Änderungen. Generate files schreibt die Ausgabe. Die automatische Generierung ist optional.")],
  [t("Which projects can I build?","Welche Projekte kann ich erstellen?"),t("Generate Python, JavaScript and Rust programs. Python projects also support Flask and FastAPI starters, a debugger and an optional SQLite adapter.","Du kannst Programme für Python, JavaScript und Rust erzeugen. Für Python gibt es zusätzlich Flask- und FastAPI-Vorlagen, einen Debugger und einen optionalen SQLite-Adapter.")],
- [t("Can I download UC Studio?","Kann ich UC Studio herunterladen?"),t("The Windows alpha is private. The GitHub link requires repository access. You can watch all three test recordings here without an account.","Die Windows-Alpha ist privat. Für den GitHub-Link brauchst du Zugriff auf das Repository. Alle drei Testaufnahmen kannst du hier ohne Konto ansehen.")]];
+ [t("Can I download UC Studio?","Kann ich UC Studio herunterladen?"),`${t("Yes. UC Studio 0.1.0 Alpha 1 is available for Windows x64. Sign in with a GitHub account that has access to JekoDev/UCS.","Ja. UC Studio 0.1.0 Alpha 1 gibt es für Windows x64. Melde dich mit einem GitHub-Konto an, das Zugriff auf JekoDev/UCS hat.")}</p>
+<div class="downloads"><a href="${download}.msi">${t("Windows installer","Windows-Installer")} ↓</a><a href="${download}-portable.zip">${t("Portable ZIP","Portables ZIP")} ↓</a></div>
+<p>${t("Both builds are unsigned. For the portable version, extract the entire ZIP and run","Beide Pakete sind unsigniert. Für die portable Version entpacke das gesamte ZIP und starte")} <code>uc-studio.exe</code>.</p>
+<p><a href="${release}/tag/${tag}">${t("Release notes and checksums","Versionshinweise und Prüfsummen")} ↗</a>`]];
  const canonical=url+(de?"de.html":"");
  await writeFile(new URL(de?"de.html":"index.html",out),`<!doctype html>
 <html lang="${lang}"><head>
@@ -67,7 +73,7 @@ for(const lang of ["en","de"]){
 <figure><video src="live.mp4" poster="live.png" controls playsinline preload="none" aria-label="${clips[0][3]}"></video></figure></div>
 <div class="links"><span>Screenshots</span><a href="live.png">Python ↗</a><a href="targets.png">JavaScript ↗</a><a href="schema.png">SQLite ↗</a><a href="adapter.png">${t("Python adapter","Python-Adapter")} ↗</a></div></section>
 <section id="faq"><div><small>FAQ</small><h2>${t("Good to know.","Gut zu wissen.")}</h2></div>
-<div>${faq.map(([q,a],i)=>`<details${i===0?" open":""}><summary>${q}</summary><p>${a}</p></details>`).join("")}</div></section>
+<div>${faq.map(([q,a],i)=>`<details${i===faq.length-1?' id="download" open':""}><summary>${q}</summary><p>${a}</p></details>`).join("")}</div></section>
 <section id="support"><div><small>Support</small><h2>${t("Buy me a coffee","Spendier mir einen Kaffee")}</h2><p>${t("If UC Studio helps you, you’ll soon be able to support development with a coffee. Contributions are voluntary.","Wenn dir UC Studio hilft, kannst du die Entwicklung bald mit einem Kaffee unterstützen. Jeder Beitrag ist freiwillig.")}</p></div>
 <div class="coffee">${coffee}<span>Buy me a coffee</span><span>${t("Coming soon","Bald verfügbar")}</span></div></section>
 </main><footer>${brand}<a href="license.txt">${t("MIT License","MIT-Lizenz")}</a><a href="https://www.leafy-paw.com/">LeafyPaw ↗</a><a href="#top">${t("Back to top","Nach oben")} ↑</a></footer>
