@@ -2,6 +2,8 @@
 
 ## Unreleased SQLite support
 
+Studio now offers both SQLite product catalogs under New project with a reminder to open CATALOG.md in the project folder.
+
 Added `uc project init <directory> --framework flask|fastapi --template catalog` with local setup instructions and starter files.
 
 Added per-route Python database context factories and a local [product catalog](examples/catalog/README.md) with a browser UI and HTTP integration tests for both web starters.

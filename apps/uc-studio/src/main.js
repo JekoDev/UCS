@@ -307,8 +307,11 @@ root.innerHTML = `
       <label class="field-label" for="new-name">Project name</label>
       <input id="new-name" name="name" value="my-uc-project" autocomplete="off" required />
       <label class="field-label" for="new-framework">Project template</label>
-      <select id="new-framework" name="framework"><option value="">Plain UC</option><option value="flask">Flask 3.1 · Python JSON API</option><option value="fastapi">FastAPI · Python JSON API</option></select>
-      <p class="modal-note" id="framework-note" hidden>Python only, single module. Generate first, then follow README.md to install dependencies and run the local API.</p>
+      <select id="new-framework" name="framework"><option value="">Plain UC</option><option value="flask">Flask 3.1 · Python JSON API</option><option value="fastapi">FastAPI · Python JSON API</option>
+        <option value="flask-catalog">Flask · SQLite product catalog</option>
+        <option value="fastapi-catalog">FastAPI · SQLite product catalog</option>
+      </select>
+      <p class="modal-note" id="framework-note" aria-live="polite" hidden></p>
       <label class="field-label" for="new-target">Default/editor target</label>
       <select id="new-target" name="target"><option value="python">Python</option><option value="javascript">JavaScript</option><option value="rust">Rust</option></select>
       <span id="additional-targets-label" class="field-label">Also build for</span>
@@ -5628,8 +5631,13 @@ function openCreateDialog() {
 }
 
 function refreshCreateTargetChoices() {
-  const web = $("#new-framework").value !== "";
-  $("#framework-note").hidden = !web;
+  const template = $("#new-framework").value;
+  const web = template !== "";
+  const note = $("#framework-note");
+  note.hidden = !web;
+  note.textContent = template.endsWith("-catalog")
+    ? "Python only, single module. Follow CATALOG.md to create the SQLite database and run the local catalog."
+    : "Python only, single module. Generate first, then follow README.md to install dependencies and run the local API.";
   for (const [selector, value] of [["#new-target", "python"], ["#new-split-mode", "single"]]) {
     const field = $(selector);
     if (web && !field.disabled) field.dataset.previous = field.value;
@@ -6046,7 +6054,7 @@ async function submitCreateProject(event) {
     collapsedTreeFolders.clear();
     renderProject(snapshot);
     if (snapshot.files.length) await openSource(snapshot.files[0]);
-    showToast(`Created ${snapshot.name}`, "success");
+    showToast(framework?.endsWith("-catalog") ? `Created ${snapshot.name}. See CATALOG.md for setup.` : `Created ${snapshot.name}`, "success");
   } catch (error) {
     showToast(String(error), "error");
   } finally {

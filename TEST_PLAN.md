@@ -1,5 +1,7 @@
 # Test plan
 
+For the isolated Windows WebView2 catalog checks, set UC_PREVIEW_CATALOG=1 for `npm run test:preview:windows` in apps/uc-studio. The default suite also exercises the catalog choices after the API wizard scenarios. Check generated routes, a clean session on exit and absence of an implicit database.
+
 Create catalog projects with default and custom source layouts. Check invalid options, name collisions, existing files and absence of generated outputs. Switch both frameworks and back with explicit review, verify unchanged catalog assets and run live HTTP tests on the resulting builds.
 
 Run `cargo test -p uc --test cli catalog_serves -- --nocapture` with both web interpreters. Require both server verification lines. The test checks loopback HTTP, token rejection, static asset handling, duplicate products, four concurrent writes, FastAPI response metadata, persistent rows and foreign keys after shutdown. Local Chrome covered connection, insertion, duplicate handling, refresh and disconnect at 1280 × 880 on Flask and 390 × 844 on FastAPI.

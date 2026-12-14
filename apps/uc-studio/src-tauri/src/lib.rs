@@ -1453,15 +1453,7 @@ fn create_project(
         &split_mode,
         source_root.as_deref(),
     )?;
-    if let Some(adapter) = framework {
-        uc_project::Framework::parse(&adapter)?;
-        if target != "python" || split_mode != "single"
-            || additional_targets.as_ref().is_some_and(|targets| !targets.is_empty())
-        {
-            return Err("The web templates require Python only and a single output module.".into());
-        }
-        arguments.extend(["--framework".to_owned(), adapter]);
-    }
+    append_web_template(&mut arguments, framework.as_deref(), &target, &split_mode, additional_targets.as_deref())?;
     let parent = fs::canonicalize(parent).map_err(|error| format!("cannot resolve project folder: {error}"))?;
     if !parent.is_dir() {
         return Err("project parent must be a directory".to_owned());
@@ -1487,6 +1479,30 @@ fn create_project(
     set_project_source_context(&state, &root, &snapshot)?;
     save_last_workspace(&app, &root)?;
     Ok(snapshot)
+}
+
+fn append_web_template(
+    args: &mut Vec<String>,
+    selection: Option<&str>,
+    target: &str,
+    split: &str,
+    additional: Option<&[String]>,
+) -> Result<(), String> {
+    let Some(selection) = selection else { return Ok(()) };
+    let (adapter, catalog) = match selection {
+        "flask-catalog" => ("flask", true),
+        "fastapi-catalog" => ("fastapi", true),
+        other => (other, false),
+    };
+    uc_project::Framework::parse(adapter)?;
+    if target != "python" || split != "single" || additional.is_some_and(|targets| !targets.is_empty()) {
+        return Err("The web templates require Python only and a single output module.".into());
+    }
+    args.extend(["--framework".to_owned(), adapter.to_owned()]);
+    if catalog {
+        args.extend(["--template".to_owned(), "catalog".to_owned()]);
+    }
+    Ok(())
 }
 
 fn project_init_arguments(
@@ -6246,6 +6262,47 @@ mod tests {
     fn compiler_name_is_portable_across_windows_and_unix() {
         assert_eq!(compiler_executable_name("exe"), "uc.exe");
         assert_eq!(compiler_executable_name(""), "uc");
+    }
+
+    #[test]
+    fn project_wizard_creates_catalogs_with_the_real_compiler() {
+        let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let parent = std::env::temp_dir().join(format!("uc-studio-catalog-{}-{unique}", std::process::id()));
+        fs::create_dir(&parent).unwrap();
+        let compiler = test_compiler();
+        for adapter in ["flask", "fastapi"] {
+            let mut plain = Vec::new();
+            super::append_web_template(&mut plain, Some(adapter), "python", "single", None).unwrap();
+            assert_eq!(plain, ["--framework", adapter]);
+            let mut args = project_init_arguments(adapter, "python", None, "single", Some("sources")).unwrap();
+            let template = format!("{adapter}-catalog");
+            super::append_web_template(&mut args, Some(&template), "python", "single", None).unwrap();
+            let run = Command::new(&compiler).current_dir(&parent).args(&args).output().unwrap();
+            assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+            let root = parent.join(adapter);
+            let config = fs::read_to_string(root.join("uc.project")).unwrap();
+            assert!(config.contains(&format!("framework={adapter}\n")));
+            assert!(root.join("sources/main.uc").is_file() && root.join("CATALOG.md").is_file());
+            assert!(root.join("catalog_host.py").is_file() && !root.join("demo.db").exists());
+            let build = Command::new(&compiler).current_dir(&root).args(["project", "build"]).output().unwrap();
+            assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+            assert!(fs::read_to_string(root.join("uc_routes.py")).unwrap().contains("/api/products"));
+        }
+        fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn project_wizard_rejects_incompatible_catalog_choices() {
+        for (name, target, split, extras) in [
+            ("flask-catalog", "rust", "single", vec![]),
+            ("fastapi-catalog", "python", "function", vec![]),
+            ("flask-catalog", "python", "single", vec!["javascript".to_owned()]),
+            ("other-catalog", "python", "single", vec![]),
+        ] {
+            let mut args = Vec::new();
+            assert!(super::append_web_template(&mut args, Some(name), target, split, Some(&extras)).is_err());
+            assert!(args.is_empty());
+        }
     }
 
     #[test]

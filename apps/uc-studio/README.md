@@ -1,5 +1,12 @@
 # UC Studio
 
+## Create a local product catalog
+
+1. Choose **New project**, then **Flask · SQLite product catalog** or **FastAPI · SQLite product catalog**. Both use a single Python output module. You can choose a custom UC source folder.
+2. Select a parent folder and a new project name. Create the project and inspect the Product model and routes in the editor.
+3. Open CATALOG.md in the project folder for the build, SQLite exports and local startup commands. The generic README describes the bare API. The catalog requires catalog_host.py.
+4. Use synthetic data. The local demo uses a single shared token. Creating the project installs no dependencies and creates no database.
+
 ## External output changes
 
 With a valid saved plan, Studio checks planned and obsolete outputs, their manifests and the project reverse checkpoint every 1.5 seconds and on focus. Each pass samples up to 96 paths, so large projects need several passes. Dialogs and busy operations defer polling. A metadata change triggers a read-only compiler plan. Confirmed conflicts disable generation and cancel pending Auto Generate. Restoring an output refreshes its status without replacing tabs, drafts or live preview text. Import always requires manual review.

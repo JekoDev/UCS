@@ -35,9 +35,10 @@ async function runPreview() {
   await run(["build", "--no-bundle", "--config", "benchmarks/preview.conf.json"]);
   const config = join(process.env.APPDATA, "com.leafypaw.ucstudio.previewtest");
   let fixtureSnapshot;
-  for (const stage of ["save", "discard", "interrupt", "recover", "retain", "discardHeld", "clean", "busy", "blockedCleanup",
+  const catalogs = ["flask-catalog", "fastapi-catalog"];
+  for (const stage of process.env.UC_PREVIEW_CATALOG === "1" ? catalogs : ["save", "discard", "interrupt", "recover", "retain", "discardHeld", "clean", "busy", "blockedCleanup",
     "versionExit", "validationExit", "baseline", "reverse", "reverseUndo", "finish", "watch", "sourceWatch", "missingSource",
-    "moveDraft", "moveRestart", "testsPanel", "testHistory", "flask", "fastapi"]) {
+    "moveDraft", "moveRestart", "testsPanel", "testHistory", "flask", "fastapi", ...catalogs]) {
     if (stage === "reverse") {
       const native = join(root, "build/main.py");
       writeFileSync(native, readFileSync(native, "utf8").replace("xD queued", "xD imported"));
@@ -175,6 +176,17 @@ async function runPreview() {
       console.log(scroll);
     }
     const state = JSON.parse(readFileSync(join(config, "state.json"), "utf8"));
+    if (catalogs.includes(stage)) {
+      const project = join(root, stage);
+      assert.equal(basename(state.last_workspace), stage);
+      assert.deepEqual(state.dirty_sources, []);
+      assert.ok(readFileSync(join(project, "uc.project"), "utf8").includes("framework=" + stage.split("-")[0] + "\n"));
+      assert.match(readFileSync(join(project, "uc_routes.py"), "utf8"), /\/api\/products/);
+      assert.ok(existsSync(join(project, "CATALOG.md")));
+      assert.ok(!existsSync(join(project, "demo.db")));
+      console.log("Verified project wizard, generation and clean exit for", stage);
+      continue;
+    }
     if (stage === "flask" || stage === "fastapi") {
       const child = stage + "-api";
       assert.equal(basename(state.last_workspace), child);

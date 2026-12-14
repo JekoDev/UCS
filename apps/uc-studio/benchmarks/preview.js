@@ -201,7 +201,13 @@ async function checkPreview(view, lastBuild, report) {
       !extraTarget.disabled || extraTarget.checked || document.querySelector("#framework-note").hidden) {
     throw new Error("Flask compatibility constraints missing");
   }
+  for (const template of ["flask-catalog", "fastapi-catalog"]) {
+    select("#new-framework", template);
+    if (!document.querySelector("#framework-note").textContent.includes("CATALOG.md") ||
+        !extraTarget.disabled || extraTarget.checked) throw Error("Missing catalog setup or target constraints");
+  }
   select("#new-framework", "fastapi");
+  if (!document.querySelector("#framework-note").textContent.includes("README.md")) throw Error("Stale catalog instructions");
   if (!extraTarget.disabled || extraTarget.checked) throw Error("FastAPI allowed extra targets");
   select("#new-framework", "");
   if (document.querySelector("#new-target").value !== "rust" ||
@@ -472,7 +478,7 @@ async function checkDiagnosticJump(view, openOrigin) {
 }
 
 export async function checkDesktop(id, view, lastBuild, report, openOrigin, chooseFixtureFolder) {
-  const stage = localStorage.getItem(id) || "save";
+  const stage = localStorage.getItem(id) || (import.meta.env.UC_PREVIEW_CATALOG ? "flask-catalog" : "save");
   const close = () => getCurrentWindow().close();
   const dialog = document.querySelector("#unsaved-workspace-dialog");
   const saved = () => invoke("read_source", {relativePath: "src/main.uc"});
@@ -566,6 +572,27 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
     await until("discard moved draft", () => !find("#recovery-dialog").open && !find("#draft-save").onclick);
     if ((await invoke("get_recovery_snapshot")).unavailable.length) throw Error("Moved draft survived discard");
     localStorage.setItem(id, "testsPanel");
+    await report(stage);
+    await close();
+    return;
+  }
+  if (stage === "flask-catalog" || stage === "fastapi-catalog") {
+    const find = selector => document.querySelector(selector);
+    find("#new-project").click();
+    find("#new-name").value = stage;
+    find("#new-framework").value = stage;
+    find("#new-framework").dispatchEvent(new Event("change"));
+    if (!find("#framework-note").textContent.includes("CATALOG.md") ||
+        !find("#new-target").disabled || !find("#new-split-mode").disabled) throw Error("Catalog template unavailable");
+    chooseFixtureFolder();
+    find("#create-submit").click();
+    await until("catalog source", () => view()?.state.doc.toString().includes("model Product") &&
+      !view().state.readOnly && !find("#build-project").disabled);
+    const previous = lastBuild();
+    find("#build-project").click();
+    await until("catalog generation", () => lastBuild() !== previous);
+    if (lastBuild().severity === "error") throw Error(lastBuild().message);
+    if (stage === "flask-catalog") localStorage.setItem(id, "fastapi-catalog");
     await report(stage);
     await close();
     return;
@@ -730,7 +757,7 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
     const next = stage === "flask" ? "FastAPI" : "Flask";
     await until("switched to " + next, () => find("#footer-target").textContent.includes(next) && !view().state.readOnly);
     if (await saved() !== updated || view().state.doc.toString() !== updated) throw Error("Switch changed source");
-    if (stage === "flask") localStorage.setItem(id, "fastapi");
+    localStorage.setItem(id, stage === "flask" ? "fastapi" : "flask-catalog");
     await report(stage);
     await close();
     return;
