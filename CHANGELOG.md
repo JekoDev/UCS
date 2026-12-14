@@ -2,6 +2,8 @@
 
 ## Unreleased SQLite support
 
+Added `uc project init <directory> --framework flask|fastapi --template catalog` with local setup instructions and starter files.
+
 Added per-route Python database context factories and a local [product catalog](examples/catalog/README.md) with a browser UI and HTTP integration tests for both web starters.
 
 Added `dbInsert`, `dbUpdate` and `dbDelete` to single-module Python output. The host must explicitly authorize each writable model in an existing transaction. The compiler rejects writes from GET handlers.

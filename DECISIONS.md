@@ -117,7 +117,7 @@ Studio and the CLI share the internal `uc-project` crate for manifest versions 1
 
 ## UC-ADR-004 — MIT project license
 
-LeafyPaw selected the [MIT License](LICENSE) for its own UC and UC Studio code on 15 December 2026. Copyright (c) 2026 LeafyPaw. Keep the GitHub repository private until a separate publication decision. Third-party components retain their own licenses. Review notices and generated artifacts before distribution.
+LeafyPaw selected the [MIT License](LICENSE) for its own UC and UC Studio code on 15 December 2026. Copyright (c) 2026 LeafyPaw. LeafyPaw subsequently authorized public access to the GitHub repository. The Windows packages remain a draft pending distribution review. Third-party components retain their own licenses. Review notices and generated artifacts before distribution.
 
 ## UC-ADR-005 — JavaScript before TypeScript
 

@@ -1,5 +1,7 @@
 # Create a Flask or FastAPI JSON API
 
+For a SQLite starter, run `uc project init shop --framework flask --template catalog` or substitute `fastapi`. Open shop/CATALOG.md for the database setup and startup steps. The regular app.py entry point alone does not configure the database.
+
 For an end-to-end example with a browser interface, authorized GET and POST requests and persistent data, run [the local SQLite catalog](../examples/catalog/README.md).
 
 ## FastAPI

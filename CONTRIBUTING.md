@@ -1,6 +1,6 @@
 # Contributing
 
-The project is a private alpha. LeafyPaw’s own code uses the [MIT License](LICENSE). Review third-party terms before contributing dependencies or assets.
+UC Studio is an open-source project in alpha. LeafyPaw’s own code uses the [MIT License](LICENSE). Review third-party terms before contributing dependencies or assets.
 
 For local changes:
 

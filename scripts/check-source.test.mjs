@@ -47,9 +47,9 @@ test("site media must match the reviewed files and both pages reference real ass
     assert.ok(html.includes('rel="canonical" href="https://www.leafy-paw.com/ucs/'));
     assert.equal(html.split('href="https://buymeacoffee.com/leafypaw"').length, 2);
     assert.doesNotMatch(html, /Coming soon|Bald verfügbar/);
-    for (const suffix of [".msi", "-portable.zip"]) {
-      assert.ok(html.includes('href="https://github.com/JekoDev/UCS/releases/download/v0.1.0-alpha.1/UC-Studio-0.1.0-alpha.1-x64' + suffix + '"'));
-    }
+    assert.ok(html.includes('href="https://github.com/JekoDev/UCS/archive/refs/heads/main.zip"'));
+    assert.ok(html.includes('href="https://github.com/JekoDev/UCS/blob/main/apps/uc-studio/README.md#development"'));
+    assert.doesNotMatch(html, /private alpha|privates repository|releases\/download|sign in with a github account/i);
     for (const [,file] of html.matchAll(/(?:href|src|poster)="([^"#:/]+)"/g)) {
       const bytes = readFileSync(new URL(file, root));
       assert.equal(checkContents("apps/landing/site/" + file, bytes), undefined, file);

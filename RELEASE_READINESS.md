@@ -35,7 +35,7 @@ Assessment on 14 December 2026. Package version 0.1.0. Internal Windows alpha. N
 - [x] LeafyPaw selected the [MIT License](LICENSE) for first-party code on 15 December 2026.
 - [ ] Review all supplemental evidence, nested assets, toolchains, WebView2, generated templates and source availability. Approve the final notices and rebuild before public distribution. A zero missing-evidence count does not establish legal clearance.
 - [ ] Establish a vulnerability reporting channel in [SECURITY.md](SECURITY.md).
-- [ ] Review the exact Git file set for private data, machine paths, build artifacts and credentials. The private [UCS repository](https://github.com/JekoDev/UCS) and its local source checks do not constitute a public release.
+- [ ] Review the exact Git file set for private data, machine paths, build artifacts and credentials. The public [UCS repository](https://github.com/JekoDev/UCS) and its local source checks do not constitute a public release.
 - [ ] Verify builds from a clean checkout, including regenerating the ignored parser files. Run the CI matrix using Rust 1.85, Python 3.12 and Node 24.
 - [ ] Run the manual workflow on a reviewed commit, verify its artifacts, and prepare approved release notes. Publishing requires explicit approval.
 

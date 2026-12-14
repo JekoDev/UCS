@@ -1,5 +1,7 @@
 # Framework adapter system
 
+The optional init argument `--template catalog` requires exactly one supported web framework. Preserve the regular adapter scaffold and project format. Replace the initial UC source, add catalog_host.py, catalog.html, catalog.js, style.css and CATALOG.md, and extend Git exclusions. Reject layout conflicts before directory creation. Framework switches preserve these project-owned assets. Do not initialize a database, run Python or install dependencies during init.
+
 ## Flask and FastAPI pilot
 
 Generated Python modules with database calls and explicit routes expose `uc_bind_database_routes(scopes)`. Call once at startup with a nonempty mapping of declared uppercase method and path pairs to callable factories. Unknown pairs and non-callables are rejected before registration. Each factory creates a context manager on the handler thread after request decoding. Its scope includes the handler and UC wire conversion. HTTP serialization and delivery happen afterwards. Unregistered handlers retain their existing context behavior. The [catalog host](examples/catalog/catalog_host.py) demonstrates local authentication and transaction management.

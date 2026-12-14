@@ -1,5 +1,7 @@
 # Target capabilities
 
+CLI project creation supports `--template catalog` for Flask and FastAPI with the single-file Python target. The browser assets and host are starter files owned by the project. Database creation, dependency installation and execution remain explicit.
+
 Single-module Python output with database calls and explicit HTTP handlers exposes `uc_bind_database_routes` for per-request context factories. The [catalog example](examples/catalog/README.md) demonstrates both Flask and FastAPI. The implicit greeting is outside this registration mechanism.
 
 [SQLite schema export](docs/sqlite-schema.md) works across Python, JavaScript and Rust project targets in single and function split modes. It generates SQL independently of runtime code. The optional `sqlite-python` export adds Python 3.12 insert, get, page, update and delete operations for UC tuples. Single-module Python supports `dbGet`, `dbPage`, `dbInsert`, `dbUpdate` and `dbDelete` with explicit host binding. JavaScript, Rust and function split output reject these operations with UC3004.

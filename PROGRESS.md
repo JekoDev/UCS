@@ -1,10 +1,12 @@
 # UC progress
 
+The development CLI now creates a working local catalog with `uc project init demo --framework flask --template catalog` or the equivalent FastAPI command. Follow CATALOG.md in the new directory. Studio does not yet expose the template picker.
+
 The [local catalog](examples/catalog/README.md) runs UC model reads and writes through Flask and FastAPI. Both passed live HTTP tests with concurrent inserts and Chrome checks at desktop or phone width. Public deployment and multi-user authorization remain open.
 
-15 December 2026 · LeafyPaw chose the [MIT License](LICENSE) for UC and UC Studio. The [repository](https://github.com/JekoDev/UCS) remains private.
+15 December 2026 · LeafyPaw chose the [MIT License](LICENSE) for UC and UC Studio. The [repository](https://github.com/JekoDev/UCS) is public. The Windows alpha packages remain a draft.
 
-The [UC Studio site](apps/landing/README.md) includes English and German pages, three local test recordings and five Studio screenshots. The GitHub project is private. The support links point to [LeafyPaw on Buy Me a Coffee](https://buymeacoffee.com/leafypaw). Hosting is pending.
+The [UC Studio site](apps/landing/README.md) includes English and German pages, three local test recordings and five Studio screenshots. The download section links to the public source archive. The support links point to [LeafyPaw on Buy Me a Coffee](https://buymeacoffee.com/leafypaw). Hosting is pending.
 
 The [SQLite schema export](docs/sqlite-schema.md) validates all targets and writes reviewed SQL for scalar, nested and array fields. The optional Python adapter supports transactional insertion, checked updates and deletion, key lookup and paginated reads with ordered arrays. The v0.17 development compiler adds [direct model reads](docs/sqlite-schema.md#reading-from-uc) for single-module Python. The v0.18 extension adds [transactional writes](docs/sqlite-schema.md#writing-from-uc), an explicit write grant and static checks on GET handlers. Automatic migrations remain open.
 

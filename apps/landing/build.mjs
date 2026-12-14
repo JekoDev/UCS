@@ -2,9 +2,6 @@ import { copyFile, writeFile } from "node:fs/promises";
 const out = new URL("./site/",import.meta.url);
 await copyFile(new URL("../../LICENSE",import.meta.url),new URL("license.txt",out));
 const repo = "https://github.com/JekoDev/UCS";
-const release = repo + "/releases";
-const tag = "v0.1.0-alpha.1";
-const download = release + "/download/" + tag + "/UC-Studio-0.1.0-alpha.1-x64";
 const url = "https://www.leafy-paw.com/ucs/";
 const github = '<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.9 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6a4.7 4.7 0 0 1 1.3-3.2c-.1-.3-.6-1.5.1-3.2 0 0 1-.3 3.3 1.2a11 11 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.7.2 2.9.1 3.2a4.7 4.7 0 0 1 1.3 3.2c0 4.7-2.9 5.7-5.6 6 .5.4.9 1.1.9 2.2v3.2c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z"/></svg>';
 const coffee = '<svg aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 17h28v11a14 14 0 0 1-28 0zM34 19h4a6 6 0 0 1 0 12h-4M13 11c-4-4 3-5 0-9M22 11c-4-4 3-5 0-9M3 43h36"/></svg>';
@@ -43,10 +40,9 @@ for(const lang of ["en","de"]){
  [t("What is Unified Code?","Was ist Unified Code?"),t("UC is a statically typed programming language. UC Studio puts your source and generated code side by side. The compiler runs locally.","UC ist eine statisch typisierte Programmiersprache. UC Studio zeigt deinen Quelltext und die Ausgabe nebeneinander. Der Compiler läuft lokal.")],
  [t("Does editing change my files?","Werden meine Dateien sofort geändert?"),t("Live split previews unsaved edits. Generate files writes the output. Automatic generation is optional.","Live split zeigt auch ungespeicherte Änderungen. Generate files schreibt die Ausgabe. Die automatische Generierung ist optional.")],
  [t("Which projects can I build?","Welche Projekte kann ich erstellen?"),t("Generate Python, JavaScript and Rust programs. Python projects also support Flask and FastAPI starters, a debugger and an optional SQLite adapter.","Du kannst Programme für Python, JavaScript und Rust erzeugen. Für Python gibt es zusätzlich Flask- und FastAPI-Vorlagen, einen Debugger und einen optionalen SQLite-Adapter.")],
- [t("Can I download UC Studio?","Kann ich UC Studio herunterladen?"),`${t("Yes. UC Studio 0.1.0 Alpha 1 is available for Windows x64. Sign in with a GitHub account that has access to JekoDev/UCS.","Ja. UC Studio 0.1.0 Alpha 1 gibt es für Windows x64. Melde dich mit einem GitHub-Konto an, das Zugriff auf JekoDev/UCS hat.")}</p>
-<div class="downloads"><a href="${download}.msi">${t("Windows installer","Windows-Installer")} ↓</a><a href="${download}-portable.zip">${t("Portable ZIP","Portables ZIP")} ↓</a></div>
-<p>${t("Both builds are unsigned. For the portable version, extract the entire ZIP and run","Beide Pakete sind unsigniert. Für die portable Version entpacke das gesamte ZIP und starte")} <code>uc-studio.exe</code>.</p>
-<p><a href="${release}/tag/${tag}">${t("Release notes and checksums","Versionshinweise und Prüfsummen")} ↗</a>`]];
+ [t("Can I download UC Studio?","Kann ich UC Studio herunterladen?"),`${t("You can download the source code and build UC Studio locally. The Windows alpha is still in testing. No public installer is available yet.","Du kannst den Quellcode herunterladen und UC Studio lokal bauen. Die Windows-Alpha wird noch getestet. Einen öffentlichen Installer gibt es noch nicht.")}</p>
+<div class="downloads"><a href="${repo}/archive/refs/heads/main.zip">${t("Source code (ZIP)","Quellcode (ZIP)")} ↓</a><a href="${repo}/blob/main/apps/uc-studio/README.md#development">${t("Build instructions","Bauanleitung")} ↗</a></div>
+<p>${t("LeafyPaw publishes UC and UC Studio under the MIT License.","LeafyPaw veröffentlicht UC und UC Studio unter der MIT-Lizenz.")}`]];
  const canonical=url+(de?"de.html":"");
  await writeFile(new URL(de?"de.html":"index.html",out),`<!doctype html>
 <html lang="${lang}"><head>
@@ -59,9 +55,9 @@ for(const lang of ["en","de"]){
 <div class="board" aria-hidden="true">${circuit("left")}${circuit("right")}</div>
 <header>${brand}<nav><a href="#overview">${t("Overview","Überblick")}</a><a href="#demo">Demos</a><a href="#faq">FAQ</a><a href="#support">Support</a></nav>
 <div class="tools"><a class="lang" lang="${t("de","en")}" href="${t("de.html","index.html")}">${t("DE","EN")}</a>
-<a class="git" href="${repo}" title="${t("Private repository","Privates Repository")}">${github} GitHub ↗</a></div></header>
+<a class="git" href="${repo}" title="${t("Public repository","Öffentliches Repository")}">${github} GitHub ↗</a></div></header>
 <main><section class="intro">
-<div class="eyebrow"><b></b>${t("Private alpha","Private Alpha")} · Windows x64</div>
+<div class="eyebrow"><b></b>${t("Open source","Open Source")} · Windows x64</div>
 <h1>${t("One source.","Ein Code.")}<br><em>${t("Three languages.","Drei Zielsprachen.")}</em></h1>
 <p>${description}</p>
 <div class="actions"><a class="primary" href="#demo"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M5 2v16l13-8z"/></svg>${t("Watch demos","Demos ansehen")}</a>

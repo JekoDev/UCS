@@ -5292,14 +5292,61 @@ fn main() {}
 }
 
 #[test]
+fn catalog_init_rejects_bad_options_before_creating_projects() {
+    let dir = sandbox();
+    for extra in [
+        &["--template", "catalog"][..],
+        &["--framework", "flask", "--template"],
+        &["--framework", "flask", "--template", "unknown"],
+        &["--framework", "flask", "--template", "catalog", "--template", "catalog"],
+        &["--framework", "fastapi", "--template", "catalog", "--target", "rust"],
+        &["--framework", "flask", "--template", "catalog", "--source-root", "Catalog.HTML/src"],
+        &["--framework", "fastapi", "--template", "catalog", "--source-root", "uc_db.py"],
+    ] {
+        let mut args = vec!["project", "init", "bad"];
+        args.extend_from_slice(extra);
+        assert!(!invoke(&dir, &args).status.success(), "{args:?}");
+        assert!(!dir.join("bad").exists());
+    }
+    fs::create_dir(dir.join("existing")).unwrap();
+    let host = dir.join("existing/catalog_host.py");
+    fs::write(&host, "# mine").unwrap();
+    assert!(!invoke(&dir, &["project", "init", "existing", "--template", "catalog", "--framework", "flask"]).status.success());
+    assert_eq!(fs::read_to_string(host).unwrap(), "# mine");
+    assert!(!dir.join("existing/uc.project").exists());
+}
+
+#[test]
 fn catalog_serves_persistent_uc_models_over_loopback_on_both_frameworks() {
     let dir = sandbox();
     for (fw, env) in [("flask","UC_TEST_FLASK_PYTHON"), ("fastapi","UC_TEST_FASTAPI_PYTHON")] {
-        assert!(invoke(&dir,&["project","init",fw,"--framework",fw,"--source-root","src"]).status.success());
+        let mut init = vec!["project", "init", fw, "--framework", fw, "--template", "catalog"];
+        if fw == "fastapi" { init.extend(["--source-root", "lib"]); }
+        assert!(invoke(&dir, &init).status.success());
         let root = dir.join(fw);
-        fs::write(root.join("src/main.uc"),include_str!("../../../examples/catalog/main.uc")).unwrap();
-        for name in ["catalog_host.py", "catalog.html", "catalog.js", "style.css"] {
-            fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/catalog").join(name), root.join(name)).unwrap();
+        let guide = fs::read_to_string(root.join("CATALOG.md")).unwrap();
+        assert!(guide.contains("catalog_host.py serve demo.db") && !guide.contains("project init"));
+        assert!(fs::read_to_string(root.join(".gitignore")).unwrap().contains("*.db-*"));
+        for name in ["demo.db", "uc_db.py", "schema.sql", "uc_routes.py"] {
+            assert!(!root.join(name).exists());
+        }
+        let other = if fw == "flask" { "fastapi" } else { "flask" };
+        let assets = || ["catalog_host.py", "catalog.html", "catalog.js", "style.css", "CATALOG.md", ".gitignore"]
+            .map(|name| fs::read(root.join(name)).unwrap());
+        let before = assets();
+        for adapter in [other, fw] {
+            let plan = invoke(&root, &["project", "framework-plan", adapter, "--json", "--review"]);
+            assert!(plan.status.success(), "{}", String::from_utf8_lossy(&plan.stderr));
+            let mut cmd = Command::new(env!("CARGO_BIN_EXE_uc"));
+            cmd.current_dir(&root).args(["project", "framework-switch", adapter, "--reviewed-stdin", "--json"]);
+            for name in ["app.py", "requirements.txt", "test_app.py", "README.md", "uc.project"] {
+                cmd.args(["--accept", name]);
+            }
+            let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+            child.stdin.take().unwrap().write_all(&plan.stdout).unwrap();
+            let switched = child.wait_with_output().unwrap();
+            assert!(switched.status.success(), "{}", String::from_utf8_lossy(&switched.stderr));
+            assert_eq!(assets(), before);
         }
         for args in [
             &["project","build"][..],

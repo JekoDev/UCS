@@ -60,6 +60,37 @@ impl Adapter for uc_project::Framework {
     }
 }
 
+const CATALOG_FILES: &[(&str, &str)] = &[
+    ("catalog_host.py", include_str!("../../../examples/catalog/catalog_host.py")),
+    ("catalog.html", include_str!("../../../examples/catalog/catalog.html")),
+    ("catalog.js", include_str!("../../../examples/catalog/catalog.js")),
+    ("style.css", include_str!("../../../examples/catalog/style.css")),
+];
+
+pub fn catalog_scaffold(adapter: uc_project::Framework, root: &Path) -> Result<Scaffold, String> {
+    let first = root.iter().next().and_then(|part| part.to_str()).unwrap_or_default();
+    if CATALOG_FILES.iter().map(|(name, _)| *name)
+        .chain(["CATALOG.md", "uc_db.py", "schema.sql", "uc_db.py.ucmanifest", "schema.sql.ucmanifest", "demo.db",
+            "demo.db-journal", "demo.db-wal", "demo.db-shm"])
+        .any(|name| first.eq_ignore_ascii_case(name))
+    {
+        return Err("source root conflicts with the catalog layout".into());
+    }
+    let mut scaffold = adapter.scaffold();
+    scaffold.source = include_str!("../../../examples/catalog/main.uc");
+    for (name, body) in &mut scaffold.files {
+        if *name == ".gitignore" {
+            body.push_str("*.db\n*.db-*\nuc_db.py\nuc_db.py.ucmanifest\nschema.sql\nschema.sql.ucmanifest\n");
+        }
+    }
+    scaffold.files.extend(CATALOG_FILES.iter().map(|&(name, body)| (name, body.to_owned())));
+    let (_, guide) = include_str!("../../../examples/catalog/README.md")
+        .split_once("## Run from the project directory")
+        .ok_or("missing catalog instructions")?;
+    scaffold.files.push(("CATALOG.md", format!("# Local UC product catalog\n\nFor local use only. Use synthetic data with one shared token.\n{guide}")));
+    Ok(scaffold)
+}
+
 pub fn legacy_forms_app(framework: uc_project::Framework) -> String {
     render_app(framework, routes_app(framework), include_str!("web_ui_v2.py"), include_str!("web_ui_v1.js"))
 }

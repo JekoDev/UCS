@@ -1,5 +1,7 @@
 # Test plan
 
+Create catalog projects with default and custom source layouts. Check invalid options, name collisions, existing files and absence of generated outputs. Switch both frameworks and back with explicit review, verify unchanged catalog assets and run live HTTP tests on the resulting builds.
+
 Run `cargo test -p uc --test cli catalog_serves -- --nocapture` with both web interpreters. Require both server verification lines. The test checks loopback HTTP, token rejection, static asset handling, duplicate products, four concurrent writes, FastAPI response metadata, persistent rows and foreign keys after shutdown. Local Chrome covered connection, insertion, duplicate handling, refresh and disconnect at 1280 × 880 on Flask and 390 × 844 on FastAPI.
 
 Run the `database_writes` and `framework_root_get` tests with UC_TEST_FLASK_PYTHON configured. Verify snapshot rollback across a writable scope, nested permissions, stale copied contexts, a Flask POST, nominal type mismatches and indirect writes through GET handlers including cycles.

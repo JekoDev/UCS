@@ -9,10 +9,16 @@ Use Python 3.12 with SQLite 3.37+ and the development compiler. The Windows Alph
 ```powershell
 cargo build --locked --release -p uc
 $uc = (Resolve-Path target/release/uc.exe).Path
-& $uc project init target/catalog-demo --framework flask --source-root src
-Copy-Item examples/catalog/main.uc target/catalog-demo/src/main.uc
-Copy-Item -LiteralPath examples/catalog/catalog_host.py,examples/catalog/catalog.html,examples/catalog/catalog.js,examples/catalog/style.css -Destination target/catalog-demo
+& $uc project init target/catalog-demo --framework flask --template catalog
 Set-Location target/catalog-demo
+```
+
+## Run from the project directory
+
+Use the development compiler on PATH or set $uc to its absolute path. The default README describes the bare framework. Use catalog_host.py for database access.
+
+```powershell
+if (-not $uc) { $uc = 'uc' }
 & $uc project build
 & $uc project sqlite-schema -o schema.sql
 & $uc project sqlite-python -o uc_db.py

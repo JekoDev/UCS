@@ -2521,6 +2521,7 @@ fn ensure_agent_project_limits(resolved: &ResolvedProject) -> Result<(), String>
 
 fn init(args: &[OsString]) -> Result<i32, String> {
     let mut framework = None;
+    let mut catalog = false;
     let mut directory: Option<&OsString> = None;
     let mut target = Target::Python;
     let mut target_explicit = false;
@@ -2531,6 +2532,16 @@ fn init(args: &[OsString]) -> Result<i32, String> {
     let mut index = 0;
     while index < args.len() {
         match args[index].to_string_lossy().as_ref() {
+            "--template" => {
+                if catalog {
+                    return Err("--template may be specified only once".into());
+                }
+                index += 1;
+                if args.get(index).and_then(|s| s.to_str()) != Some("catalog") {
+                    return Err("--template requires catalog".into());
+                }
+                catalog = true;
+            }
             "--framework" => {
                 if framework.is_some() {
                     return Err("--framework may be specified only once".to_owned());
@@ -2587,7 +2598,7 @@ fn init(args: &[OsString]) -> Result<i32, String> {
         index += 1;
     }
 
-    let directory = directory.ok_or("usage: uc project init <directory> [--framework flask|fastapi] [--target python|javascript|rust] [--targets python,javascript,...] [--split single|function] [--source-root path] [--exclude source.uc ...]")?;
+    let directory = directory.ok_or("usage: uc project init <directory> [--framework flask|fastapi [--template catalog]] [--target python|javascript|rust] [--targets python,javascript,...] [--split single|function] [--source-root path] [--exclude source.uc ...]")?;
     let targets = targets.unwrap_or_else(|| vec![target]);
     if target_explicit && !targets.contains(&target) {
         return Err(format!("default target '{}' must appear in --targets", target.name()));
@@ -2610,12 +2621,21 @@ fn init(args: &[OsString]) -> Result<i32, String> {
     }
     validate_exclusions(&source_root, &excluded_sources)?;
     excluded_sources.sort();
-    if let Some(adapter) = framework {
+    if catalog && framework.is_none() {
+        return Err("--template catalog requires --framework flask or fastapi".into());
+    }
+    let scaffold = if let Some(adapter) = framework {
         adapter.check(&targets, split, &source_root, &excluded_sources)?;
+        let template = if catalog {
+            crate::framework::catalog_scaffold(adapter, &source_root)?
+        } else {
+            adapter.scaffold()
+        };
         let parent = ensure_directories(&root, relative_root.parent().ok_or("missing project parent")?)?;
         let path = parent.join(relative_root.file_name().ok_or("missing project name")?);
         fs::create_dir(&path).map_err(|error| format!("framework requires a new directory {}: {error}", path.display()))?;
-    }
+        Some(template)
+    } else { None };
     let project_root = ensure_directories(&root, &relative_root)?;
 
     let manifest_path = project_root.join(PROJECT_FILE);
@@ -2625,7 +2645,7 @@ fn init(args: &[OsString]) -> Result<i32, String> {
     }
     ensure_directories(&project_root, &source_root)?;
 
-    let scaffold = framework.map(Adapter::scaffold);
+
     let output = match &scaffold {
         Some(template) => template.output.to_owned(),
         None if split == SplitMode::Function => "build".to_owned(),
@@ -2699,6 +2719,7 @@ fn init(args: &[OsString]) -> Result<i32, String> {
         return Err(error);
     }
     println!("Created UC project at {}", project_root.display());
+    if catalog { println!("See CATALOG.md for database setup and local startup."); }
     Ok(0)
 }
 
