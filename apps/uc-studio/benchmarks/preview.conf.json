@@ -1,0 +1,16 @@
+{
+  "identifier": "com.leafypaw.ucstudio.previewtest",
+  "app": {
+    "security": {
+      "capabilities": [
+        "main-capability",
+        { "identifier": "preview-close", "windows": ["main"], "permissions": ["core:window:allow-close"] }
+      ]
+    },
+    "windows": [{ "label": "main", "title": "UC Preview Test", "visible": false, "width": 1440, "height": 920 }]
+  },
+  "build": {
+    "beforeBuildCommand": "npm run build:compiler:release -- --target-dir ../../target && npm run generate:parser && vite build --config benchmarks/preview.config.js",
+    "frontendDist": "../target/preview-dist"
+  }
+}

@@ -1,0 +1,19 @@
+# Source mapping
+
+The [debug snapshot](DEBUGGING.md#snapshot-format-and-checks) pairs a standalone program with its complete ordered input texts and exact byte marks from the same emission. The Python adapter indexes generated line starts, maps joined source offsets to files and converts columns to UTF-16. Executable stops require an exact mark and a Python line table entry inside a generated UC function. The adapter exposes the original snapshots through DAP source references.
+
+Standalone test programs use a temporary statement map on assertion failure. For Python, Studio checks the UC frame immediately before the assertion helper. For Node.js, it checks the first UC caller after the helper. Rust tests use `#[track_caller]` to report the panic site. Studio checks the staged program path and line, regenerates the selected test and requires byte equality. The reported line must be an assertion call with its own statement mark. The resulting UC position uses a source-relative zero-based line and UTF-16 column. Studio never opens a path supplied by stderr.
+
+For UC-to-output navigation the editor sends the current source path and zero-based UTF-16 position to the live compiler. The selected target tracks the innermost function or statement span containing that position during emission. When several generated lines implement a single statement, the first is used. This mode retains only the best match. The result carries the configured output path, one-based line and content hash. A failed compilation clears the result.
+
+Preview navigation requests a map on demand for the selected target, including dirty sources. The resolver translates the configured single-file path or split output directory to its corresponding in-memory file. The editor sends a one-based line and a hash of the displayed output. The backend checks that hash before resolving the line. The editor checks the returned UC hash against the destination buffer before opening it. Project, target, request and document changes invalidate pending lookups.
+
+Studio's native validation uses an in-memory line map for Python, JavaScript and Rust in single-file and function-split mode. The normal compiler output stays byte-identical. No sidecar files are written.
+
+The emitters record pairs of generated line-start byte offsets and UC byte offsets for function declarations and statement starts. The map belongs to the immutable generated texts and their input snapshot. Rust iterable setup and iteration headers share the UC loop location. A lookup needs an exact generated path and one-based line. It converts the original byte offset to a project-relative source path, zero-based line and UTF-16 column. Blank lines, runtime helpers and synthetic closing braces have no implicit fallback.
+
+Studio reads the first recognized primary diagnostic location from the selected checker's stderr. It must refer to a file in that check's staging directory. A missing, unsupported or unmapped location leaves the diagnostic as text. The editor checks the workspace, UC path and source content hash before moving the cursor. This maps an error to its UC statement start. Expression-level columns, persistent maps and runtime stack traces remain open.
+
+Future maps must distinguish navigation from semantic synchronization. A standard generated-to-original map may support stack traces and editor navigation, but reverse changes need symbol mappings, stored baselines, AST diffs, and conflict rules. Mapping records should include UC and generated file identity, compiler and mapping versions, ranges, and symbol IDs. Line/column positions alone are insufficient after code moves or splits.
+
+The Python adapter uses exact marked Python line events for UC stepping and breakpoints. [Protocol tests](DEBUGGING.md#snapshot-format-and-checks) cover imported helpers, stack frames and conditional breakpoints. Additional targets require their own runtime adapter and stepping tests.

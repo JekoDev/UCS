@@ -1,0 +1,69 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { graphPage, layout } from "../src/architecture.js";
+
+const project = {sources:["main.uc","lib.uc"],target:"python",split:"function"};
+const files = [
+  {path:"out/py/main.py",symbol:"entry-point",source:"main.uc",dependencies:["app/start.py"]},
+  {path:"out/py/app/start.py",source:"main.uc",symbol:"fn:main:123",dependencies:["lib.py","missing.py"]},
+  {path:"out/py/lib.py",source:"lib.uc",symbol:"fn:helper:321"},
+  {path:"out/py/uc_manifest.py",symbol:"generated-file-manifest"},
+  {path:"out/js/main.cjs",target:"javascript",source:"main.uc",symbol:"entry-point"},
+];
+
+test("split graph uses compiler owners and target-relative paths only", () => {
+  const owners = graphPage(project,files,"python","generation");
+  assert.equal(owners.total,3);
+  const graph = layout(owners.rows);
+  assert.equal(graph.nodes.length,5);
+  assert.equal(graph.edges.length,3);
+  const deps = graphPage(project,files,"python","dependencies");
+  assert.equal(deps.missing,1);
+  assert.deepEqual(deps.rows,[[files[0],files[1]],[files[1],files[2]]]);
+  assert.equal(graphPage(project,files,"python","dependencies","HELPER").total,1);
+  assert.equal(graphPage(project,files.slice(1),"python","dependencies").total,0);
+});
+
+test("call nodes distinguish functions in one source and module imports stay independent", () => {
+  const graph = {
+    functions:[{path:"main.uc",name:"main"},{path:"main.uc",name:"next"},{path:"lib.uc",name:"helper"}],
+    calls:[[1,2],[1,2],[]], imports:[["main.uc","lib.uc"]],
+  };
+  const page = (mode, filter = "") => graphPage(project, [], "python", mode, filter, 0, graph);
+  const calls = layout(page("calls").rows);
+  assert.equal(calls.nodes.length,4);
+  assert.equal(calls.edges.length,4);
+  assert.equal(page("calls","helper").total,2);
+  assert.equal(page("calls","NEXT").total,3);
+  assert.deepEqual(page("imports").rows,[[{input:true,path:"main.uc"},{input:true,path:"lib.uc"}]]);
+  graph.calls = [[],[],[]];
+  assert.equal(page("imports").total,1);
+  assert.equal(page("calls").total,0);
+});
+
+test("workflow shows both exits of a branch with distinct source links", () => {
+  const graph = {functions:[{name:"main",path:"main.uc",hash:"abc"}],flow:{index:0,nodes:[
+    {label:"if",line:2,column:3,edges:[["true",1],["false",2]]},
+    {label:"call print",line:3,column:5,edges:[["next",2]]},
+    {label:"exit",line:1,column:4,edges:[]},
+  ]}};
+  const data = graphPage(project, [], "python","workflow","",0,graph);
+  assert.equal(data.total,3);
+  const {edges} = layout(data.rows);
+  assert.equal(edges[0][0].file.condition,"true");
+  assert.equal(edges[1][0].file.condition,"false");
+  assert.equal(edges[0][1].file.line,3);
+  assert.equal(edges[0][1].file.hash,"abc");
+  assert.equal(edges[1][1],edges[2][1]);
+  assert.equal(graphPage(project, [], "python","workflow","print",0,graph).total,2);
+});
+
+test("single output groups inputs and paginates without dropping links", () => {
+  const single = {...project, split:"single",sources:Array.from({length:49},(_,i) => i+".uc")};
+  const output = [{path:"main.py"}];
+  const first = graphPage(single,output,"python","generation");
+  assert.equal(first.pages,2);
+  assert.equal(layout(first.rows).nodes.length,49);
+  assert.equal(graphPage(single,output,"python","generation","",1).rows[0][0].path,"48.uc");
+  assert.equal(graphPage(single,output,"python","generation","48.uc",1).page,0);
+});

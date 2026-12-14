@@ -1,0 +1,7 @@
+{
+  "identifier": "com.leafypaw.ucstudio.benchmark",
+  "build": {
+    "beforeBuildCommand": "npm run build:compiler:release -- --target-dir ../../target && npm run generate:parser && vite build --config benchmarks/desktop.config.js",
+    "frontendDist": "../target/benchmark-dist"
+  }
+}

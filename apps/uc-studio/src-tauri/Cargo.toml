@@ -1,0 +1,19 @@
+[package]
+name = "uc-studio"
+version = "0.1.0"
+description = "LeafyPaw Unified Code Studio"
+edition = "2024"
+rust-version = "1.85"
+
+[build-dependencies]
+tauri-build = { version = "=2.6.3", features = [] }
+
+[dependencies]
+tauri = { version = "=2.11.6", features = [] }
+tauri-plugin-dialog = "=2.7.3"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+uc-core = { path = "../../../crates/uc-core" }
+uc-project = { path = "../../../crates/uc-project" }
+
+[workspace]

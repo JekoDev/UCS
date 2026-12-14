@@ -1,0 +1,278 @@
+// Dependency paths are relative to the selected target's output directory.
+// Its entry point is always at the root of a function-split layout.
+export function graphPage(project, outputs, target, mode, search = "", page = 0, graph) {
+  const files = outputs.filter(f => (f.target ?? project.target) === target &&
+    f.symbol !== "generated-file-manifest");
+  const byPath = new Map(files.map(f => [f.path, f]));
+  const main = files.find(f => f.symbol === "entry-point");
+  const base = main?.path.slice(0, main.path.lastIndexOf("/") + 1);
+  const sources = new Set(project.sources);
+  const needle = search.trim().toLowerCase();
+  const matches = file => !needle || [file.path, file.symbol, file.name, file.step].some(v => v?.toLowerCase().includes(needle));
+  const size = 48;
+  const rows = [];
+  let total = 0, missing = 0;
+  function link(left, right) {
+    if (!matches(left) && !matches(right)) return;
+    if (Math.floor(total / size) === page) rows.push([left,right]);
+    total++;
+  }
+  if (mode === "workflow") {
+    const fn = graph.functions[graph.flow.index];
+    const nodes = graph.flow.nodes.map((node,id) => ({...fn,input:true,id,step:node.label,
+      line:node.line,column:node.column}));
+    graph.flow.nodes.forEach(({edges},i) => {
+      for (const [condition,to] of edges) {
+        link({...nodes[i],id:i+"-"+condition,number:i+1,condition}, {...nodes[to],number:to+1});
+      }
+    });
+  } else if (mode === "calls") {
+    const nodes = graph.functions.map((fn,index) => ({...fn, input:true, id:index}));
+    graph.calls.forEach((callees, caller) => {
+      for (const callee of callees) link(nodes[caller],nodes[callee]);
+    });
+  } else if (mode === "imports") {
+    for (const [from,to] of graph.imports) link({input:true,path:from},{input:true,path:to});
+  } else if (mode === "dependencies") {
+    for (const file of files) {
+      for (const dependency of file.dependencies ?? []) {
+        const to = base !== undefined && byPath.get(base + dependency);
+        if (to) link(file, to);
+        else missing++;
+      }
+    }
+  } else if (project.split === "function") {
+    for (const file of files) {
+      if (!file.source) continue;
+      if (sources.has(file.source)) link({path:file.source, input:true}, file);
+      else missing++;
+    }
+  } else {
+    for (const path of sources) {
+      for (const file of files) link({path, input:true}, file);
+    }
+  }
+  if (page && !rows.length) return graphPage(project, outputs, target, mode, search, 0, graph);
+  return {rows, total, missing, page, pages:Math.ceil(total / size)};
+}
+
+// Separate roles on each side so cycles and self-references remain legible.
+export function layout(rows) {
+  const columns = [new Map(), new Map()];
+  const edges = rows.map((row, i) => row.map((file, side) => {
+    const column = columns[side];
+    const key = file.id ?? file.path;
+    if (!column.has(key)) column.set(key, {file, x:side ? 432 : 16, sum:0, count:0});
+    const node = column.get(key);
+    node.sum += i;
+    node.count++;
+    return node;
+  }));
+  const height = Math.max(...columns.map(c => c.size)) * 62 + 44;
+  const nodes = [];
+  for (const column of columns) {
+    const sorted = [...column.values()].sort((a,b) => a.sum/a.count - b.sum/b.count);
+    sorted.forEach((node, i) => {
+      node.y = Math.round(32 + (i + 0.5) * (height - 44) / sorted.length);
+      nodes.push(node);
+    });
+  }
+  return {nodes, edges, width:760, height};
+}
+
+const ns = "http://www.w3.org/2000/svg";
+function element(parent, name, attrs, text) {
+  const node = document.createElementNS(ns, name);
+  for (const [k,v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text !== undefined) node.textContent = text;
+  parent?.append(node);
+  return node;
+}
+
+function draw(rows, heading, open) {
+  const {width,height,nodes,edges} = layout(rows);
+  const svg = element(null, "svg", {viewBox:"0 0 "+width+" "+height, width, height,
+    "font-family":"Consolas, monospace", "font-size":12, "aria-label":heading});
+  element(svg,"rect",{width,height,fill:"#141b1a"});
+  element(svg,"text",{x:18,y:21,fill:"#b8c5bd"},heading);
+  for (const [a,b] of edges) {
+    element(svg,"path",{d:"M328 "+a.y+" C380 "+a.y+" 378 "+b.y+" 424 "+b.y,
+      fill:"none",stroke:"#7ca99c","stroke-width":1.6});
+    element(svg,"path",{d:"M423 "+(b.y-4)+" l8 4 -8 4Z",fill:"#a0c9b9"});
+  }
+  for (const {file,x,y} of nodes) {
+    const group = element(svg,"g",{transform:"translate("+x+" "+(y-24)+")",tabindex:0,
+      role:"button","aria-label": "Open "+(file.step ? file.step+" at line "+file.line+" in " : "")+(file.name ? file.name+" in " : "")+file.path});
+    const color = !file.input || x > 16 ? "#8bc8e3" : "#bdda98";
+    const name = file.step ? "#"+file.number+" "+file.step+(file.condition ? " → "+file.condition : "") :
+      file.name ? "fn "+file.name+" · line "+file.line :
+      file.symbol?.startsWith("fn:") ? "fn "+file.symbol.split(":")[1] :
+      file.input ? "UC source" : file.symbol || "Generated output";
+    const label = text => text.length > 40 ? "…"+text.slice(-39) : text;
+    element(group,"title",{},name+" · "+file.path);
+    element(group,"rect",{width:312,height:48,rx:7,fill:"#202b29",stroke:color});
+    element(group,"text",{x:11,y:18,fill:color},label(name));
+    element(group,"text",{x:11,y:36,fill:"#eef3ef"},label(file.path+(file.step ? ":"+file.line+":"+file.column : "")));
+    group.onclick = () => open(file);
+    group.onkeydown = event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        open(file);
+      }
+    };
+  }
+  return svg;
+}
+
+export async function graphBlob(svg, format) {
+  const clone = svg.cloneNode(true);
+  clone.removeAttribute("style");
+  const xml = new XMLSerializer().serializeToString(clone);
+  if (format === "svg") return new Blob([xml], {type:"image/svg+xml"});
+  const image = new Image();
+  image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml);
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  canvas.getContext("2d").drawImage(image, 0, 0);
+  return new Promise((resolve,reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("PNG export failed"))));
+}
+
+export function architecture(panel, read, open, warn, loadGraph) {
+  panel.innerHTML = `<div class="graph-tools">
+    <select aria-label="Graph" id="graph-mode"><option value="generation">File generation</option><option value="dependencies">Dependencies</option><option value="calls">Function calls</option><option value="imports">UC imports</option></select>
+    <select aria-label="Workflow function" id="flow-function" hidden></select>
+    <input type="search" aria-label="Filter graph" placeholder="Path or function" />
+    <button data-act="prev" aria-label="Previous graph page">‹</button><span></span><button data-act="next" aria-label="Next graph page">›</button>
+    <button data-act="out" aria-label="Zoom out">−</button><button data-act="fit">Fit</button><button data-act="in" aria-label="Zoom in">+</button>
+    <button data-act="svg" title="Export this page">SVG</button><button data-act="png" title="Export this page">PNG</button>
+    <button data-act="expand">Expand</button>
+    </div><div class="graph-view"></div>`;
+  const mode = panel.querySelector("select"), search = panel.querySelector("input");
+  mode.add(new Option("Workflow","workflow"));
+  const picker = panel.querySelector("#flow-function");
+  let selected = "main", listed;
+  const area = panel.querySelector(".graph-view"), status = panel.querySelector("span");
+  const button = action => panel.querySelector('[data-act="'+action+'"]');
+  let root, zoom, page = 0, svg;
+  let revision = 0, graph, failure, loading;
+  function scale(value) {
+    zoom = value;
+    if (!svg) return;
+    svg.style.width = value ? 760*value+"px" : "min(100%, 1100px)";
+    svg.style.height = "auto";
+  }
+  function expand(on) {
+    panel.classList.toggle("expanded",on);
+    button("expand").textContent = on ? "Collapse" : "Expand";
+  }
+  function render() {
+    if (panel.classList.contains("hidden")) {
+      expand(false);
+      area.replaceChildren();
+      svg = null;
+      return;
+    }
+    const {project, outputs, target, pending, live} = read();
+    const workflow = mode.value === "workflow";
+    picker.hidden = !workflow;
+    const semantic = workflow || mode.value === "calls" || mode.value === "imports";
+    if (project?.root !== root) {
+      root = project?.root;
+      selected = "main";
+      search.value = "";
+      page = 0;
+      zoom = null;
+    }
+    if (semantic && project && !pending && !graph && !loading && !failure) {
+      const request = revision;
+      loading = true;
+      loadGraph(target, workflow ? selected : null).then(result => {
+        if (revision !== request) return;
+        if (workflow && !result.flow) failure = "No workflow available.";
+        else graph = result;
+      }, error => {
+        if (revision === request) failure = String(error);
+      }).finally(() => {
+        if (revision === request) { loading = false; render(); }
+      });
+    }
+    if (workflow && listed !== graph) {
+      listed = graph;
+      picker.replaceChildren(...(graph?.functions ?? []).map(fn => new Option(fn.name, fn.name)));
+      if (graph?.flow) picker.value = selected = graph.functions[graph.flow.index].name;
+    }
+    const data = project && !pending && (!semantic || graph)
+      ? graphPage(project,outputs,target,mode.value,search.value,page,graph) : null;
+    page = data?.page ?? 0;
+    status.textContent = data?.pages ? (page+1)+"/"+data.pages : "0";
+    button("prev").disabled = !page;
+    button("next").disabled = !(page+1 < data?.pages);
+    button("svg").disabled = button("png").disabled = !data?.rows.length;
+    svg = null;
+    if (!data?.rows.length) {
+      area.textContent = !project ? "Open a project to see its structure." : pending ||
+        (semantic && !graph ? failure || "Reading source relationships…" :
+          data.missing ? "Unresolved output paths." : search.value ? "No matching connections." :
+          mode.value === "calls" ? "No calls between UC functions." :
+          mode.value === "imports" ? "No UC imports." :
+          mode.value === "dependencies" ? "No generated dependencies. Use function splitting to see file imports." : "No generation links.");
+      return;
+    }
+    const relation = workflow ? "fn "+selected+" · Step → next step" :
+      mode.value === "calls" ? "Caller → callee" :
+      mode.value === "imports" ? "Module → imported module" :
+      mode.value === "dependencies" ? "Output → dependency" :
+      project.split === "function" ? "UC owner → generated file" : "Project input → generated file";
+    const heading = [target,live ? "Unsaved" : "Saved plan",relation,data.total+" links",
+      "Page "+(page+1)+"/"+data.pages, data.missing ? data.missing+" unresolved" : ""].filter(Boolean).join("  ·  ");
+    svg = draw(data.rows,heading,file => {expand(false); open(file);});
+    area.replaceChildren(svg);
+    scale(zoom);
+  }
+  function reset() { page = 0; area.scrollTo(0,0); render(); }
+  search.oninput = reset;
+  picker.onchange = () => {
+    selected = picker.value;
+    page = 0;
+    refresh();
+  };
+  mode.onchange = () => {
+    if (mode.value === "workflow" && !graph?.flow) { page = 0; refresh(); }
+    else reset();
+  };
+  for (const [action,step] of [["prev",-1],["next",1]]) button(action).onclick = () => {
+    page += step; area.scrollTo(0,0); render();
+  };
+  for (const [action,factor] of [["in",1.25],["out",0.8]]) button(action).onclick = () => {
+    if (svg) scale(Math.min(4,Math.max(0.25,svg.getBoundingClientRect().width/760*factor)));
+  };
+  button("fit").onclick = () => scale(null);
+  button("expand").onclick = () => expand(!panel.classList.contains("expanded"));
+  panel.addEventListener("keydown",event => { if (event.key === "Escape") expand(false); });
+  let drag;
+  area.onpointerdown = e => {
+    if (e.button || e.target.closest("g")) return;
+    drag = [e.clientX+area.scrollLeft,e.clientY+area.scrollTop];
+    area.setPointerCapture(e.pointerId);
+  };
+  area.onpointermove = e => { if (drag) area.scrollTo(drag[0]-e.clientX,drag[1]-e.clientY); };
+  area.onlostpointercapture = () => { drag = null; };
+  for (const format of ["svg","png"]) button(format).onclick = async () => {
+    try {
+      const file = await graphBlob(svg,format);
+      const link = document.createElement("a");
+      link.download = "uc-architecture."+format;
+      link.href = URL.createObjectURL(file);
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+    } catch (error) { warn(String(error)); }
+  };
+  function refresh() {
+    revision++;
+    graph = failure = loading = undefined;
+    render();
+  }
+  return refresh;
+}

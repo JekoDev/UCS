@@ -1,0 +1,104 @@
+@top Source { Import* TopLevel* }
+
+TopLevel { FolderDirective | Function | Model }
+Model { @extend[@name=ModelKeyword]<Identifier, "model"> Identifier ModelBody }
+ModelBody { LBrace ModelField* RBrace }
+ModelField { Identifier Colon Type Semicolon? }
+Import { keyword<ImportKeyword, "import"> StringLiteral Semicolon }
+Function { TargetDirective? (ApiDirective | AtTest? FileDirective?) keyword<Export, "export">? keyword<Fn, "fn"> Identifier LParen Parameters? RParen ReturnType? Block }
+ApiDirective { AtApi LParen StringLiteral RParen }
+FolderDirective { AtFolder LParen StringLiteral RParen }
+FileDirective { AtFile LParen StringLiteral RParen }
+TargetDirective { AtTarget LParen Identifier RParen }
+ReturnType { Arrow Type }
+Parameters { Parameter (Comma Parameter)* }
+Parameter { Identifier Colon Type }
+Type { Identifier | keyword<IntType, "Int"> | keyword<FloatType, "Float"> | keyword<BoolType, "Bool"> | keyword<StringType, "String"> | keyword<UnitType, "Unit"> | keyword<ArrayType, "Array"> Less ArrayElementType Greater }
+ArrayElementType { Identifier | keyword<IntType, "Int"> | keyword<FloatType, "Float"> | keyword<BoolType, "Bool"> | keyword<StringType, "String"> }
+
+Block { LBrace Statement* RBrace }
+Statement { LetDecl | Assignment | ReturnStmt | BreakStmt | ContinueStmt | IfStmt | WhileStmt | ForStmt | CallStmt }
+LetDecl { (keyword<Let, "let"> | keyword<Var, "var">) Identifier (Colon Type)? Assign Expression Semicolon }
+Assignment { Identifier Assign Expression Semicolon }
+ReturnStmt { keyword<Return, "return"> Expression? Semicolon }
+BreakStmt { keyword<Break, "break"> Semicolon }
+ContinueStmt { keyword<Continue, "continue"> Semicolon }
+IfStmt { keyword<If, "if"> LParen Expression RParen Block (keyword<Else, "else"> Block)? }
+WhileStmt { keyword<While, "while"> LParen Expression RParen Block }
+ForStmt { keyword<For, "for"> Identifier keyword<In, "in"> Expression Block }
+CallStmt { CallExpression Semicolon }
+CallExpression { Identifier LParen Arguments? RParen }
+Arguments { Expression (Comma Expression)* }
+
+Expression { OrExpression }
+OrExpression { AndExpression (OrOr AndExpression)* }
+AndExpression { EqualityExpression (AndAnd EqualityExpression)* }
+EqualityExpression { ComparisonExpression | AdditiveExpression EqualityOperator ComparisonExpression }
+ComparisonExpression { AdditiveExpression (ComparisonOperator AdditiveExpression)? }
+EqualityOperator { EqualEqual | BangEqual }
+ComparisonOperator { Less | LessEqual | Greater | GreaterEqual }
+AdditiveExpression { MultiplicativeExpression (AddOperator MultiplicativeExpression)* }
+AddOperator { Plus | Minus }
+MultiplicativeExpression { UnaryExpression (MultiplicativeOperator UnaryExpression)* }
+MultiplicativeOperator { Star | Slash | Percent }
+UnaryExpression { UnaryOperator UnaryExpression | PostfixExpression }
+UnaryOperator { Bang | Minus }
+PostfixExpression { PrimaryExpression (IndexSuffix | FieldSuffix)* }
+FieldSuffix { Dot Identifier }
+IndexSuffix { LBracket Expression RBracket }
+PrimaryExpression { Literal | CallExpression | Identifier | ArrayLiteral | LParen Expression RParen }
+ArrayLiteral { LBracket Arguments? RBracket }
+Literal { Integer | Float | StringLiteral | keyword<True, "true"> | keyword<False, "false"> }
+
+keyword<name, word> { @specialize[@name={name}]<Identifier, word> }
+
+@skip { space | LineComment | BlockComment }
+
+@tokens {
+  space { @whitespace+ }
+  Identifier { @asciiLetter (@asciiLetter | @digit | "_")* }
+  Integer { @digit+ }
+  Float { @digit+ "." @digit+ exponent? | @digit+ exponent }
+  exponent { $[eE] $[+-]? @digit+ }
+  StringLiteral { "\"" ("\\" _ | !["\\\n\r])* "\"" }
+  LineComment { "//" ![\n\r]* }
+  BlockComment { "/*" (![*] | "*" ![/])* "*/" }
+
+  AtFile { "@file" }
+  AtFolder { "@folder" }
+  AtTest { "@test" }
+  AtApi { "@api" | "@post" }
+  AtTarget { "@target" }
+
+  Arrow { "->" }
+  OrOr { "||" }
+  AndAnd { "&&" }
+  EqualEqual { "==" }
+  BangEqual { "!=" }
+  LessEqual { "<=" }
+  GreaterEqual { ">=" }
+  Less { "<" }
+  Greater { ">" }
+  Plus { "+" }
+  Minus { "-" }
+  Star { "*" }
+  Slash { "/" }
+  Percent { "%" }
+  Bang { "!" }
+  Assign { "=" }
+  LParen { "(" }
+  RParen { ")" }
+  LBracket { "[" }
+  RBracket { "]" }
+  LBrace { "{" }
+  RBrace { "}" }
+  Colon { ":" }
+  Comma { "," }
+  Dot { "." }
+  Semicolon { ";" }
+
+  @precedence { Float, Integer }
+  @precedence { Arrow, OrOr, AndAnd, EqualEqual, BangEqual, LessEqual, GreaterEqual, LineComment, BlockComment, Less, Greater, Plus, Minus, Star, Slash, Percent, Bang, Assign }
+}
+
+@detectDelim

@@ -1,0 +1,11 @@
+[package]
+name = "uc-project"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+uc-core = { path = "../uc-core" }
+
+[lints]
+workspace = true

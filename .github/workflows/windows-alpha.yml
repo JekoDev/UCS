@@ -1,0 +1,105 @@
+name: Windows alpha candidate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.x"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check source candidate
+        run: |
+          node --test scripts/check-source.test.mjs scripts/notices.test.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/check-source.mjs
+      - name: Select Rust
+        run: |
+          rustup toolchain install 1.85.0 --profile minimal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          rustup default 1.85.0
+      - run: cargo test --locked --workspace
+        env:
+          UC_TEST_PYTHON: python
+          UC_TEST_PYTHON_VERSION: "3.12"
+      - run: cargo build --locked --release -p uc
+      - name: Exercise local Python debug adapter over stdio
+        run: python -I -S scripts/test_uc_dap.py target/release/uc.exe -v
+      - name: Check the Studio debug client against the Python adapter
+        run: node apps/uc-studio/benchmarks/debug-session.js python target/release/uc.exe
+      - run: npm ci --no-audit --no-fund --ignore-scripts
+        working-directory: apps/uc-studio
+      - run: npm test
+        working-directory: apps/uc-studio
+      - run: npm run build
+        working-directory: apps/uc-studio
+      - name: Test Studio with the release compiler and native validators
+        run: |
+          $env:UC_TEST_COMPILER = (Resolve-Path target/release/uc.exe).Path
+          $env:UC_TEST_PYTHON = (Get-Command python.exe).Source
+          $env:UC_TEST_JAVASCRIPT = (Get-Command node.exe).Source
+          $env:UC_TEST_RUST = (Get-Command rustc.exe).Source
+          cargo test --locked --manifest-path apps/uc-studio/src-tauri/Cargo.toml -- --include-ignored
+      - name: Verify third-party inventory against installed dependencies
+        run: node scripts/notices.mjs
+      - name: Check editing, recovery and exit in Windows WebView2
+        working-directory: apps/uc-studio
+        run: npm run test:preview:windows
+      - name: Build and verify unsigned Windows x64 packages
+        working-directory: apps/uc-studio
+        run: npm run package:windows
+      - name: Verify the packaged compiler with passing and failing tests
+        working-directory: apps/uc-studio
+        run: ./tests/portable.ps1
+      - name: Verify missing MSI controls and transitions are rejected
+        working-directory: apps/uc-studio
+        run: |
+          $version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          ./tests/msi-ui.ps1 -Msi "target/packages/$version/UC Studio_${version}_x64_en-US.msi"
+          ./tests/msi-layout.ps1 -Msi "target/packages/$version/UC Studio_${version}_x64_en-US.msi"
+      - name: Check for lockfile drift
+        run: git diff --exit-code -- Cargo.lock apps/uc-studio/package-lock.json apps/uc-studio/src-tauri/Cargo.lock
+      - name: Keep candidate packages for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: uc-studio-windows-x64-unsigned
+          path: |
+            THIRD_PARTY_NOTICES.txt
+            apps/uc-studio/target/packages/*/*.msi
+            apps/uc-studio/target/packages/*/*.zip
+            apps/uc-studio/target/packages/*/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  install:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: uc-studio-windows-x64-unsigned
+          path: ${{ runner.temp }}/uc-candidate
+      - name: Install, repair and remove the candidate on a separate runner
+        env:
+          UC_INSTALL_RUNNER: ${{ runner.environment }}
+        run: |
+          $sums = @(Get-ChildItem -LiteralPath "$env:RUNNER_TEMP/uc-candidate" -Filter SHA256SUMS.txt -File -Recurse)
+          if ($sums.Count -ne 1) { throw 'Expected exactly one package pair' }
+          ./apps/uc-studio/tests/hosted-install.ps1 -PackageDir $sums[0].DirectoryName -HostedInstall

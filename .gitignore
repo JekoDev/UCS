@@ -1,0 +1,13 @@
+/target/
+/apps/uc-studio/node_modules/
+/apps/uc-studio/dist/
+/apps/uc-studio/src/uc-parser.js
+/apps/uc-studio/src/uc-parser.terms.js
+/apps/uc-studio/src-tauri/target/
+/apps/uc-studio/target/
+/apps/uc-studio/src-tauri/gen/
+/hello.py
+*.pyc
+__pycache__/
+*.ucundo
+*.ucbaseline

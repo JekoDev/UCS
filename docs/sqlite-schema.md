@@ -1,0 +1,103 @@
+# SQLite schema export
+
+Save your project and open **Generation plan → SQLite schema…** in Studio. Review the SQL before creating a file. If the file exists, compare it with the current schema. Choose a new name to preserve the old version.
+
+From the project directory, preview, create and check the same schema with these commands.
+
+```sh
+uc project sqlite-schema
+uc project sqlite-schema uc.project -o schema.sql
+uc project sqlite-schema uc.project --check schema.sql
+```
+
+The check compares file contents and leaves the file untouched. Studio passes the reviewed bytes on standard input with `--reviewed-stdin`. Creation fails if regeneration differs. Generation validates every configured target and requires at least one model. Model names and fields within a model must be distinct under ASCII case folding.
+
+## Reading the tables
+
+For a model named `Visitor` with a String field named `name` and an Array<String> field named `tags`, the following example adds two tags in order after the schema has been applied.
+
+```sql
+PRAGMA foreign_keys = ON;
+BEGIN;
+INSERT INTO "uc_model_Visitor" ("uc$key", "name") VALUES (1, 'Ada');
+INSERT INTO "uc_array_7_Visitor_tags" ("uc$owner", "uc$position", "uc$value")
+VALUES (1, 0, 'reader'), (1, 1, 'writer');
+COMMIT;
+SELECT "uc$value" FROM "uc_array_7_Visitor_tags"
+WHERE "uc$owner" = 1 ORDER BY "uc$position";
+```
+
+Each STRICT model table has an integer primary key named `uc$key`. A UC field named `id` remains ordinary data. All stored values are required.
+
+| UC field | SQLite representation |
+| --- | --- |
+| Int | Signed 64-bit INTEGER |
+| Float | Finite REAL |
+| Bool | INTEGER constrained to 0 or 1 |
+| String | TEXT |
+| Model | INTEGER referencing the model key |
+| Array | Separate table with one row per element |
+
+The array table name includes the UTF-8 byte length of the model name before the model and field names. The owner and nonnegative position form a composite primary key. Repeated values are allowed. Applications must maintain contiguous positions starting at zero. No rows means an empty array. Deleting an owner removes its array rows and leaves referenced models intact.
+
+## Applying the script
+
+Use a new empty SQLite 3.37+ database. The script starts its own transaction. Enable foreign keys on every connection before starting any transaction. Stop on the first error and roll back an open transaction. UC only writes SQL text. Database connections, application persistence and migrations remain outside this export.
+
+## Python data access
+
+In **Generation plan**, review **SQLite Python adapter…** alongside **SQLite schema…**. To create and check the same adapter from the CLI, use the commands below. The filename must start with `uc_db`, contain only ASCII letters, digits and underscores before the `.py` suffix, and stay in the project root.
+
+```sh
+uc project sqlite-python -o uc_db.py
+uc project sqlite-python --check uc_db.py
+```
+
+With Python 3.12 and SQLite 3.37+, run this example beside the two reviewed files for the Visitor model described above. Only execute trusted scripts. Use the default sqlite3 row and text factories.
+
+```python
+import sqlite3
+from pathlib import Path
+import uc_db
+
+db = sqlite3.connect(":memory:")
+try:
+    db.executescript(Path("schema.sql").read_text(encoding="utf-8"))
+    db.execute("BEGIN")
+    key = uc_db.insert(db, "Visitor", ("Ada", ("reader", "writer")))
+    db.commit()
+    assert uc_db.get(db, "Visitor", key) == ("Ada", ("reader", "writer"))
+    first = uc_db.page(db, "Visitor", limit=10)
+    assert first == ((key, ("Ada", ("reader", "writer"))),)
+    assert uc_db.page(db, "Visitor", after=key) == ()
+
+    original = first[0][1]
+    revised = ("Ada", ("editor",))
+    db.execute("BEGIN IMMEDIATE")
+    uc_db.update(db, "Visitor", key, revised, expected=original)
+    db.commit()
+    assert uc_db.get(db, "Visitor", key) == revised
+
+    db.execute("BEGIN IMMEDIATE")
+    uc_db.delete(db, "Visitor", key, expected=revised)
+    db.commit()
+    assert uc_db.page(db, "Visitor") == ()
+finally:
+    db.close()
+```
+
+- Supply UC values as Python tuples in field order, including tuples for arrays. Use Python int, float, str and bool for scalar values. Convert incoming JSON through the generated request decoder before storing it.
+- Enable foreign keys before opening a transaction on each connection. All writes require an active transaction with immediate foreign key checks. Each write uses a savepoint. A validation failure restores the state before that operation. The caller owns commit and rollback. Every nested model occurrence creates a separate row.
+- Read by SQLite key with `get` (missing keys raise KeyError). Read in ascending key order with `page`. Pass the last key as `after` to continue. Pages default to 100 and allow 1 through 1000 root rows. Each call reads at most 100000 model and array rows. Use a surrounding transaction for a consistent snapshot across pages.
+- Treat the model choice as application policy. Check authorization before reading or writing. The adapter exposes all saved models locally and adds no HTTP routes.
+- Review both exports after model edits. The adapter assumes a matching, trusted schema. File checks do not inspect an existing database. Automatic migrations and direct UC query syntax remain unsupported.
+
+### Editing and deleting safely
+
+Pass the original tuple from `get` or `page` as the required `expected` argument. Start a short `BEGIN IMMEDIATE` transaction after the user reviews the change. The adapter checks all fields, including nested values and array order. A changed value raises `uc_db.ConflictError` and a missing key raises `KeyError`. Roll back and reload before requesting another decision. This compares values only. It cannot detect edits reverted to the same value or replacement with an identical row at a reused key.
+
+An update retains the root key. Unchanged fields keep their references. Replacing a nested field or an array writes fresh nested rows for that field. Earlier referenced rows remain available and can accumulate. Updating a referenced model by its own key changes what every referring row reads.
+
+Delete removes owned array entries. A model referenced by another row cannot be deleted until its references are removed. SQLite raises `sqlite3.IntegrityError` in this case. Deleting the owner preserves the referenced rows. There is no recursive cleanup.
+
+For an existing export, use **SQLite Python adapter…** to compare it and create `uc_db_v2.py`, then review the change before switching your import. This adapter change requires no schema migration.

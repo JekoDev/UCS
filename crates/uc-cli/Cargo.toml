@@ -1,0 +1,13 @@
+[package]
+name = "uc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+uc-core = { path = "../uc-core" }
+uc-project = { path = "../uc-project" }
+serde_json = "1.0.154"
+
+[lints]
+workspace = true

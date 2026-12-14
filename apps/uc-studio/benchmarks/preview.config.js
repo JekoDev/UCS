@@ -1,0 +1,11 @@
+import config from "../vite.config.js";
+
+if (!process.env.UC_PREVIEW_FIXTURE || !process.env.UC_PREVIEW_CHECKER) throw new Error("Run npm run test:preview:windows");
+export default {
+  ...config,
+  define: {
+    "import.meta.env.UC_PREVIEW_FIXTURE": JSON.stringify(process.env.UC_PREVIEW_FIXTURE),
+    "import.meta.env.UC_PREVIEW_CHECKER": JSON.stringify(process.env.UC_PREVIEW_CHECKER),
+  },
+  build: { ...config.build, outDir: "target/preview-dist" },
+};
