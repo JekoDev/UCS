@@ -90,6 +90,17 @@ jobs:
           rustup default 1.85.0
       - run: npm ci --no-audit --no-fund --ignore-scripts
         working-directory: apps/uc-studio
+      - name: Build a lower-version MSI for the upgrade test only
+        working-directory: apps/uc-studio
+        run: |
+          $fixture = Join-Path $env:RUNNER_TEMP 'uc-upgrade-fixture'
+          New-Item -ItemType Directory -Path $fixture -ErrorAction Stop | Out-Null
+          $config = Join-Path $fixture 'fixture.json'
+          Set-Content -LiteralPath $config -Value '{"version":"0.0.99"}' -Encoding utf8NoBOM
+          npm run tauri:build -- --config "$config" --target x86_64-pc-windows-msvc --bundles msi --ci --no-sign
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $older = 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/msi/UC Studio_0.0.99_x64_en-US.msi'
+          Copy-Item -LiteralPath $older -Destination (Join-Path $fixture 'previous.msi') -ErrorAction Stop
       - name: Build and verify unsigned Windows x64 packages
         working-directory: apps/uc-studio
         run: npm run package:windows
@@ -104,7 +115,7 @@ jobs:
           ./tests/msi-layout.ps1 -Msi "target/packages/$version/UC Studio_${version}_x64_en-US.msi"
       - name: Check for lockfile drift
         run: git diff --exit-code -- Cargo.lock apps/uc-studio/package-lock.json apps/uc-studio/src-tauri/Cargo.lock
-      - name: Install, repair and remove the candidate on the disposable runner
+      - name: Check installation, repair, upgrade, downgrade rejection and removal
         env:
           UC_INSTALL_RUNNER: ${{ runner.environment }}
         run: |

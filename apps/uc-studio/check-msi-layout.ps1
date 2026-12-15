@@ -1,7 +1,8 @@
 # Inspect the built MSI database read-only. No install or repair is invoked.
-param([Parameter(Mandatory)][string]$Msi)
+param([Parameter(Mandatory)][string]$Msi, [ValidateSet('0.0.99')][string]$ExpectedVersion)
 . "$PSScriptRoot/check-msi-ui.ps1" -Msi $Msi
 $version = (Get-Content -Raw -LiteralPath "$PSScriptRoot/src-tauri/tauri.conf.json" | ConvertFrom-Json).version
+if ($ExpectedVersion) { $version = $ExpectedVersion }
 $layout = @{
     Properties = @(Read-MsiRows Property Property,Value)
     Directories = @(Read-MsiRows Directory Directory,Directory_Parent,DefaultDir)

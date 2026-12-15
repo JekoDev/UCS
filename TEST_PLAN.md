@@ -1,5 +1,13 @@
 # Test plan
 
+## Windows x64 upgrade and downgrade checks
+
+Use the manual Windows alpha workflow with package retention disabled. The disposable installer job builds the same source twice. A temporary Tauri configuration sets the older MSI version to `0.0.99`. The real candidate uses the project version. Verify distinct product codes, the same upgrade family, the expected install directories and the MSI launch conditions before the first installation.
+
+After testing a clean installation and removal, install the older fixture. Create and build a UC project with the installed compiler. Record the hashes of the project, generated output, synthetic settings and recovery data. Upgrade in place and verify the new registration, removal of the old registration, shortcuts, installed payloads and source validation. Attempt to reinstall the older fixture. Require Windows Installer error 1603 and the specific newer-version message. Check the installed candidate again, uninstall it and verify preserved data and removed registrations.
+
+This checks the installer lifecycle only. A future release must also exercise genuine earlier binaries and persisted data formats. Never run the machine-wide phase on a developer workstation.
+
 ## Windows x64 hosted candidate check · 15 December 2026
 
 [Installation job 152276393321](https://github.com/JekoDev/UCS/actions/runs/49466579966/job/152276393321) ran on commit `e571742`. Its ephemeral build produced these SHA-256 values. They identify that job's output only. Do not use them to verify a local ZIP or a later release.

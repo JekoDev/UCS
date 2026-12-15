@@ -64,12 +64,23 @@ if ($env:GITHUB_ACTIONS -cne 'true' -or $env:UC_INSTALL_RUNNER -cne 'github-host
     $env:GITHUB_JOB -cne 'install' -or !$env:RUNNER_TEMP) {
     throw 'Installation requires the dedicated disposable Windows runner job'
 }
+# This fixture uses the same sources and an older MSI version. Its identity
+# must differ from the candidate while belonging to the same upgrade family.
+$previousVersion = '0.0.99'
+$previousMsi = Join-Path $env:RUNNER_TEMP 'uc-upgrade-fixture/previous.msi'
+if ([version]$previousVersion -ge [version]$version) { throw 'Upgrade fixture must be older than the candidate' }
+$previousProduct = & {
+    . "$studioRoot/check-msi-layout.ps1" -Msi $previousMsi -ExpectedVersion $previousVersion | Out-Host
+    ($layout.Properties | Where-Object Property -eq ProductCode).Value
+}
+if (!$previousProduct -or $previousProduct -eq $product) { throw 'Expected a distinct fixture product code' }
+$previousRegistration = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$previousProduct"
 $base = Join-Path $env:ProgramFiles 'UC Studio'
 $config = Join-Path $env:APPDATA 'com.leafypaw.ucstudio'
 $registration = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$product"
 $desktop = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'UC Studio.lnk'
 $menu = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'UC Studio/UC Studio.lnk'
-foreach ($path in $base,$config,$desktop,$menu,$registration,'HKCU:\Software\LeafyPaw\UC Studio') {
+foreach ($path in $base,$config,$desktop,$menu,$registration,$previousRegistration,'HKCU:\Software\LeafyPaw\UC Studio') {
     if (Test-Path -LiteralPath $path) { throw "Expected a clean runner, found $path" }
 }
 $upgrade = ($layout.Properties | Where-Object Property -eq UpgradeCode).Value
@@ -93,11 +104,18 @@ function Assert-Fixtures {
         if ((Get-FileHash -LiteralPath $path).Hash -ne $seed[$path]) { throw "Changed fixture $path" }
     }
 }
-function Invoke-InstallerTest([string]$operation,[string]$package) {
-    $log = Join-Path $work "$operation.log"
+function Invoke-InstallerTest([string]$operation,[string]$package,[switch]$ExpectDowngradeRejection) {
+    $log = Join-Path $work "$operation-$([guid]::NewGuid()).log"
     $process = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -WindowStyle Hidden -PassThru -Wait -ArgumentList @(
         "/$operation", ('"' + $package + '"'), '/qn', '/norestart', '/L*v', ('"' + $log + '"')
     )
+    if ($ExpectDowngradeRejection) {
+        if ($process.ExitCode -ne 1603 -or
+            !(Select-String -LiteralPath $log -SimpleMatch 'A newer version of UC Studio is already installed.' -Quiet)) {
+            throw "Expected an explicit downgrade rejection, got exit code $($process.ExitCode)"
+        }
+        return
+    }
     if ($process.ExitCode -ne 0) {
         Select-String -LiteralPath $log -Pattern 'Return value 3' -Context 5,0
         throw "Windows Installer /$operation failed with $($process.ExitCode)"
@@ -151,3 +169,48 @@ foreach ($path in $studio,$compiler,$notices,$desktop,$menu,$removeLink,$registr
 }
 Assert-Fixtures
 'Verified installation, shortcuts, installed compiler, repair, uninstall and fixture preservation.'
+
+# Exercise a real major upgrade and a refused downgrade after the clean-install test.
+$activeProduct = $null
+try {
+    Invoke-InstallerTest i $previousMsi
+    $activeProduct = $previousProduct
+    if ((Get-ItemPropertyValue -LiteralPath $previousRegistration -Name DisplayVersion) -ne $previousVersion) {
+        throw 'Previous product was not registered with its expected version'
+    }
+    Assert-Fixtures
+    Push-Location $work
+    try {
+        & $compiler project init 'Upgrade project' --source-root src --target python
+        if ($LASTEXITCODE) { throw 'Previous package could not create the upgrade project' }
+    } finally { Pop-Location }
+    $legacy = Join-Path $work 'Upgrade project'
+    Push-Location $legacy
+    try {
+        Set-Content -LiteralPath 'src/main.uc' -Value 'fn main() { print("kept across upgrade"); }' -Encoding utf8NoBOM
+        & $compiler project build
+        if ($LASTEXITCODE -or !(Test-Path -LiteralPath 'build/main.py')) { throw 'Previous package generation failed' }
+    } finally { Pop-Location }
+    foreach ($file in Get-ChildItem -LiteralPath $legacy -File -Recurse) {
+        $seed[$file.FullName] = (Get-FileHash -LiteralPath $file.FullName).Hash
+    }
+    Invoke-InstallerTest i $msiPath
+    $activeProduct = $product
+    if (Test-Path -LiteralPath $previousRegistration) { throw 'Upgrade left the previous registration in place' }
+    Assert-Installation
+    Push-Location $legacy
+    try {
+        & $compiler check 'src/main.uc'
+        if ($LASTEXITCODE) { throw 'Upgraded compiler cannot read previous project source' }
+    } finally { Pop-Location }
+    Invoke-InstallerTest i $previousMsi -ExpectDowngradeRejection
+    if (Test-Path -LiteralPath $previousRegistration) { throw 'Downgrade registered the older product' }
+    Assert-Installation
+} finally {
+    if ($activeProduct) { Invoke-InstallerTest x $activeProduct }
+}
+foreach ($path in $studio,$compiler,$notices,$desktop,$menu,$removeLink,$registration,$previousRegistration) {
+    if (Test-Path -LiteralPath $path) { throw "Removal after upgrade retained $path" }
+}
+Assert-Fixtures
+"Verified MSI upgrade $previousVersion to $version, downgrade rejection, removal and fixture preservation."
