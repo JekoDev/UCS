@@ -1,5 +1,7 @@
 # Test plan
 
+Check model graph locations in a second source for all three targets. Invalid types must block the diagram. Verify scalar fields, array links, filtering and pagination in Studio. In the Windows catalog preview, filter ProductPage.items, export SVG and PNG, and press Enter to jump to the field.
+
 In both live catalogs, race two updates against one snapshot. Require a single winner, reject stale deletes and repeated deletes, and verify tag cleanup. Test a duplicate-name rollback, a missing replacement, an unauthorized delete and keys above 2^53. In the browser, cancel deletion before confirming it on the last page.
 
 Check dbKeys limits, literal model names, argument types, grants and unsupported targets. Test both HTTP adapters with sparse keys above 2^53, a deleted cursor, an empty table and a final page of exactly 20 records.

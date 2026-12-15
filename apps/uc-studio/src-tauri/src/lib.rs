@@ -1878,6 +1878,15 @@ fn source_graph(
     let hashes: HashMap<_,_> = sources.iter().map(|unit| {
         (&unit.path, recovery_content_hash(unit.source.as_bytes()))
     }).collect();
+    let models: Vec<_> = graph.models.iter().map(|model| {
+        let fields: Vec<_> = model.fields.iter().map(|field| json!({
+            "name": field.name, "type": field.ty.name(), "reference": field.ty.model_dependency(),
+            "many": matches!(field.ty, uc_core::ast::Type::Array(_)),
+            "line": field.line, "column": field.column,
+        })).collect();
+        json!({"path":model.path, "name":model.name, "line":model.line, "column":model.column,
+               "hash":hashes.get(&model.path), "fields":fields})
+    }).collect();
     let functions: Vec<_> = graph.functions.iter().map(|(path,name,line,column)| {
         json!({"path":path,"name":name,"line":line,"column":column,"hash":hashes.get(path)})
     }).collect();
@@ -1887,7 +1896,7 @@ fn source_graph(
         })).collect();
         json!({"index":index, "nodes":nodes})
     });
-    Ok(json!({"imports":graph.imports,"functions":functions,"calls":graph.calls,"flow":flow}))
+    Ok(json!({"models":models,"imports":graph.imports,"functions":functions,"calls":graph.calls,"flow":flow}))
 }
 
 #[tauri::command(async)]

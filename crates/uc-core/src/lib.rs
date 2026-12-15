@@ -469,8 +469,24 @@ fn is_python_identifier(value: &str) -> bool {
     )
 }
 
+pub struct GraphModel {
+    pub path: String,
+    pub name: String,
+    pub line: usize,
+    pub column: usize,
+    pub fields: Vec<GraphField>,
+}
+
+pub struct GraphField {
+    pub name: String,
+    pub ty: ast::Type,
+    pub line: usize,
+    pub column: usize,
+}
+
 /// Read-only target-specific structure. Locations are one-based UC positions.
 pub struct ProjectGraph {
+    pub models: Vec<GraphModel>,
     pub imports: Vec<(String, String)>,
     pub functions: Vec<(String, String, usize, usize)>,
     pub calls: Vec<Vec<usize>>,
@@ -499,7 +515,21 @@ pub fn project_graph_with_flow(sources: &[SourceUnit], split: bool, target: Targ
         (segment.path.clone(), f.name, start.line - segment.line_base, start.column)
     }).collect();
     let imports = imports.into_iter().filter_map(|i| Some((i.source_path?, i.path))).collect();
-    Ok(ProjectGraph { imports, functions, calls, workflow })
+    let models = typed.models.into_iter().map(|model| {
+        let start = model.span.start;
+        let segment = segment_at(&segments, start.offset).expect("model belongs to a source");
+        let fields = model.fields.into_iter().map(|field| GraphField {
+            name: field.name,
+            ty: field.ty,
+            line: field.span.start.line - segment.line_base,
+            column: field.span.start.column,
+        }).collect();
+        GraphModel {
+            path: segment.path.clone(), name: model.name, fields,
+            line: start.line - segment.line_base, column: start.column,
+        }
+    }).collect();
+    Ok(ProjectGraph { models, imports, functions, calls, workflow })
 }
 
 fn typecheck_sources(
@@ -1686,6 +1716,28 @@ fn main() {
         assert!(result.diagnostics.iter().any(|diagnostic| {
             diagnostic.code == "UC3001" && diagnostic.message.contains("CommonJS imports")
         }));
+    }
+
+    #[test]
+    fn model_graph_keeps_checked_types_and_file_local_field_locations() {
+        let mut sources = [
+            SourceUnit { path: "main.uc".into(), source: "fn main() {}\n".into() },
+            SourceUnit { path: "models.uc".into(), source: concat!(
+                "// catalog\nmodel Item { name: String }\n",
+                "model Order {\n    first: Item\n    rest: Array<Item>\n    codes: Array<Int>\n}"
+            ).into() },
+        ];
+        for target in [Target::Python, Target::JavaScript, Target::Rust] {
+            let graph = project_graph(&sources, false, target).unwrap();
+            let order = graph.models.iter().find(|m| m.name == "Order").unwrap();
+            assert_eq!((order.path.as_str(), order.line, order.column), ("models.uc", 3, 1));
+            let fields: Vec<_> = order.fields.iter().map(|f|
+                (f.name.as_str(), f.ty.model_dependency(), f.line, f.column)).collect();
+            assert_eq!(fields, [("first", Some("Item"), 4, 5), ("rest", Some("Item"), 5, 5), ("codes", None, 6, 5)]);
+            assert_eq!(order.fields[1].ty.name(), "Array<Item>");
+        }
+        sources[1].source = "model Order { item: Unknown }".into();
+        assert!(project_graph(&sources, false, Target::Python).is_err());
     }
 
     #[test]

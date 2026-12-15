@@ -2,6 +2,8 @@
 
 ## Unreleased SQLite support
 
+Added Data models to the Architecture panel. Inspect field types, follow references to source and export a filtered diagram.
+
 The catalog starter supports editing products and individual tags, confirming deletions and detecting conflicting changes.
 
 Added dbKeys for ordered SQLite key reads and Previous and Next buttons in the catalog starter.

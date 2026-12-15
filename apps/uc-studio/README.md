@@ -7,6 +7,12 @@
 3. Open CATALOG.md in the project folder for the build, SQLite exports and local startup commands. The generic README describes the bare API. The catalog requires catalog_host.py.
 4. Use synthetic data. The local demo uses a single shared token. Creating the project installs no dependencies and creates no database.
 
+## Explore data models
+
+Open **Architecture → Data models** after validation. Try the catalog starter and search for `ProductPage.items`. The arrow points to Product. Its label `0..*` means the field holds an array. A single model value has the label `1`. Primitive fields appear without arrows.
+
+Click a header, field or referenced model to open its declaration. Keyboard users can focus a row and press Enter or Space. Search matches model names, qualified fields, types and source paths. Large models continue on the next page. SVG and PNG export the filtered page. This view describes UC values and does not infer database keys or ownership.
+
 ## External output changes
 
 With a valid saved plan, Studio checks planned and obsolete outputs, their manifests and the project reverse checkpoint every 1.5 seconds and on focus. Each pass samples up to 96 paths, so large projects need several passes. Dialogs and busy operations defer polling. A metadata change triggers a read-only compiler plan. Confirmed conflicts disable generation and cancel pending Auto Generate. Restoring an output refreshes its status without replacing tabs, drafts or live preview text. Import always requires manual review.

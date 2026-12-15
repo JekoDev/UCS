@@ -17,7 +17,20 @@ export function graphPage(project, outputs, target, mode, search = "", page = 0,
     if (Math.floor(total / size) === page) rows.push([left,right]);
     total++;
   }
-  if (mode === "workflow") {
+  if (mode === "models") {
+    const models = new Map(graph.models.map(model => [model.name, {...model, input:true}]));
+    for (const owner of models.values()) {
+      for (const field of owner.fields) {
+        const target = models.get(field.reference);
+        if (needle && !matches(owner) && ![owner.name+"."+field.name, field.type, target?.path]
+            .some(value => value?.toLowerCase().includes(needle))) continue;
+        if (Math.floor(total / size) === page) rows.push([owner, {
+          ...field, input:true, path:owner.path, hash:owner.hash,
+        }, target]);
+        total++;
+      }
+    }
+  } else if (mode === "workflow") {
     const fn = graph.functions[graph.flow.index];
     const nodes = graph.flow.nodes.map((node,id) => ({...fn,input:true,id,step:node.label,
       line:node.line,column:node.column}));
@@ -89,6 +102,70 @@ function element(parent, name, attrs, text) {
   return node;
 }
 
+// Group fields by owner. A referenced model stays on the same row as its
+// field, even when several fields refer to the same declaration.
+export function modelLayout(rows) {
+  const groups = [];
+  let y = 40;
+  for (const [owner, field, target] of rows) {
+    let group = groups.at(-1);
+    if (group?.owner !== owner) {
+      if (group) y += 16;
+      group = {owner, y, fields:[]};
+      groups.push(group);
+      y += 50;
+    }
+    group.fields.push({field, target, y});
+    y += 42;
+    group.height = y - group.y;
+  }
+  return {groups, height:y+16};
+}
+
+function drawModels(rows, heading, open) {
+  const {groups, height} = modelLayout(rows);
+  const svg = element(null, "svg", {viewBox:"0 0 760 "+height, width:760, height,
+    "font-family":"Consolas, monospace", "font-size":12, "aria-label":heading});
+  element(svg,"rect",{width:760,height,fill:"#141b1a"});
+  element(svg,"text",{x:18,y:21,fill:"#b8c5bd"},heading);
+  const short = (value, limit) => value.length > limit ? value.slice(0,limit-1)+"…" : value;
+  function link(file, label, title) {
+    const group = element(svg,"g",{tabindex:0,role:"button","aria-label":"Open "+label+" in "+file.path});
+    element(group,"title",{},title+" · "+file.path+":"+file.line+":"+file.column);
+    group.onclick = () => open(file);
+    group.onkeydown = event => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        open(file);
+      }
+    };
+    return group;
+  }
+  for (const {owner,y,height,fields} of groups) {
+    element(svg,"rect",{x:16,y,width:372,height,rx:8,fill:"#202b29",stroke:"#81a778"});
+    const header = link(owner,owner.name,"model "+owner.name);
+    element(header,"rect",{x:17,y:y+1,width:370,height:48,rx:7,fill:"#293b32"});
+    element(header,"text",{x:29,y:y+20,fill:"#bdda98","font-weight":"bold"},short("model "+owner.name,46));
+    element(header,"text",{x:29,y:y+37,fill:"#c3d2c8"},short(owner.path+":"+owner.line,46));
+    for (const {field,target,y:top} of fields) {
+      const title = owner.name+"."+field.name;
+      const row = link(field,title,title+": "+field.type);
+      element(row,"rect",{x:17,y:top,width:370,height:41,fill:"transparent"});
+      element(row,"path",{d:"M17 "+top+" h370",stroke:"#3c534a"});
+      element(row,"text",{x:29,y:top+17,fill:"#eef3ef"},short(field.name,46));
+      element(row,"text",{x:29,y:top+33,fill:target ? "#8bc8e3" : "#b5c3bb"},short(field.type,46));
+      if (!target) continue;
+      const mid = top+21;
+      element(svg,"path",{d:"M389 "+mid+" h91 m-8 -5 l8 5 -8 5",stroke:"#94bdae","stroke-width":1.5,fill:"none"});
+      element(svg,"text",{x:434,y:mid-6,"text-anchor":"middle",fill:"#c7dccb"},field.many ? "0..*" : "1");
+      const ref = link(target,target.name,"model "+target.name);
+      element(ref,"rect",{x:484,y:top+3,width:260,height:36,rx:6,fill:"#202e33",stroke:"#75aaca"});
+      element(ref,"text",{x:496,y:mid+4,fill:"#9bd6f3"},short(target.name,31));
+    }
+  }
+  return svg;
+}
+
 function draw(rows, heading, open) {
   const {width,height,nodes,edges} = layout(rows);
   const svg = element(null, "svg", {viewBox:"0 0 "+width+" "+height, width, height,
@@ -151,6 +228,7 @@ export function architecture(panel, read, open, warn, loadGraph) {
     </div><div class="graph-view"></div>`;
   const mode = panel.querySelector("select"), search = panel.querySelector("input");
   mode.add(new Option("Workflow","workflow"));
+  mode.add(new Option("Data models","models"));
   const picker = panel.querySelector("#flow-function");
   let selected = "main", listed;
   const area = panel.querySelector(".graph-view"), status = panel.querySelector("span");
@@ -177,7 +255,9 @@ export function architecture(panel, read, open, warn, loadGraph) {
     const {project, outputs, target, pending, live} = read();
     const workflow = mode.value === "workflow";
     picker.hidden = !workflow;
-    const semantic = workflow || mode.value === "calls" || mode.value === "imports";
+    const models = mode.value === "models";
+    search.placeholder = models ? "Model, field, type or path" : "Path or function";
+    const semantic = models || workflow || mode.value === "calls" || mode.value === "imports";
     if (project?.root !== root) {
       root = project?.root;
       selected = "main";
@@ -214,20 +294,21 @@ export function architecture(panel, read, open, warn, loadGraph) {
     if (!data?.rows.length) {
       area.textContent = !project ? "Open a project to see its structure." : pending ||
         (semantic && !graph ? failure || "Reading source relationships…" :
+          models ? (search.value ? "No matching model fields." : "No UC models in this target.") :
           data.missing ? "Unresolved output paths." : search.value ? "No matching connections." :
           mode.value === "calls" ? "No calls between UC functions." :
           mode.value === "imports" ? "No UC imports." :
           mode.value === "dependencies" ? "No generated dependencies. Use function splitting to see file imports." : "No generation links.");
       return;
     }
-    const relation = workflow ? "fn "+selected+" · Step → next step" :
+    const relation = models ? "Model fields → referenced model" : workflow ? "fn "+selected+" · Step → next step" :
       mode.value === "calls" ? "Caller → callee" :
       mode.value === "imports" ? "Module → imported module" :
       mode.value === "dependencies" ? "Output → dependency" :
       project.split === "function" ? "UC owner → generated file" : "Project input → generated file";
-    const heading = [target,live ? "Unsaved" : "Saved plan",relation,data.total+" links",
+    const heading = [target,live ? "Unsaved" : "Saved plan",relation,data.total+(models ? " fields" : " links"),
       "Page "+(page+1)+"/"+data.pages, data.missing ? data.missing+" unresolved" : ""].filter(Boolean).join("  ·  ");
-    svg = draw(data.rows,heading,file => {expand(false); open(file);});
+    svg = (models ? drawModels : draw)(data.rows,heading,file => {expand(false); open(file);});
     area.replaceChildren(svg);
     scale(zoom);
   }

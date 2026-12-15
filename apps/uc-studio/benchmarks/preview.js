@@ -592,6 +592,29 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
     find("#build-project").click();
     await until("catalog generation", () => lastBuild() !== previous);
     if (lastBuild().severity === "error") throw Error(lastBuild().message);
+    find('.dock-tab[data-panel="architecture"]').click();
+    const mode = find("#graph-mode");
+    mode.value = "models";
+    mode.dispatchEvent(new Event("change"));
+    const diagram = () => find("#architecture-panel svg");
+    const items = () => find('g[aria-label="Open ProductPage.items in src/main.uc"]');
+    await until("typed model diagram", items);
+    if (!diagram().textContent.includes("0..*") || !diagram().textContent.includes("Array<Product>")) {
+      throw Error("Missing product array relationship");
+    }
+    const filter = find("#architecture-panel input");
+    filter.value = "ProductPage.items";
+    filter.dispatchEvent(new Event("input"));
+    if (diagram().querySelectorAll("g").length !== 3) throw Error("Unexpected model filter");
+    for (const format of ["svg", "png"]) {
+      const blob = await graphBlob(diagram(), format);
+      if (blob.size < 100 || !blob.type.startsWith("image/")) throw Error("Empty " + format);
+    }
+    items().dispatchEvent(new KeyboardEvent("keydown", {key:"Enter"}));
+    await until("field navigation", () => {
+      const {doc, selection} = view().state;
+      return doc.lineAt(selection.main.head).text.includes("items: Array<Product>");
+    });
     if (stage === "flask-catalog") localStorage.setItem(id, "fastapi-catalog");
     await report(stage);
     await close();

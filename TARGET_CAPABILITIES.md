@@ -1,5 +1,7 @@
 # Target capabilities
 
+Studio reads validated model declarations from the compiler graph for Python, JavaScript and Rust. Array references have multiplicity 0..*. Scalar model references have multiplicity 1.
+
 The local Flask and FastAPI catalog starters use UC dbUpdate and dbDelete with a key and an expected product snapshot. The demo retains its single shared token and has no per-user permissions.
 
 Single-module Python supports ordered primary key pages via dbKeys. JavaScript, Rust and function-split outputs reject database calls with UC3004.

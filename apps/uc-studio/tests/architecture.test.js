@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { graphPage, layout } from "../src/architecture.js";
+import { graphPage, layout, modelLayout } from "../src/architecture.js";
 
 const project = {sources:["main.uc","lib.uc"],target:"python",split:"function"};
 const files = [
@@ -66,4 +66,48 @@ test("single output groups inputs and paginates without dropping links", () => {
   assert.equal(layout(first.rows).nodes.length,49);
   assert.equal(graphPage(single,output,"python","generation","",1).rows[0][0].path,"48.uc");
   assert.equal(graphPage(single,output,"python","generation","48.uc",1).page,0);
+});
+
+test("model cards use semantic references, including scalar-only models and field locations", () => {
+  const graph = {models:[
+    {name:"Product", path:"lib.uc", line:2, column:1, hash:"lib", fields:[
+      {name:"name", type:"String", reference:null, line:3, column:5},
+    ]},
+    {name:"Order", path:"main.uc", line:1, column:1, hash:"main", fields:[
+      {name:"first", type:"Product", reference:"Product", many:false, line:2, column:5},
+      {name:"others", type:"Array<Product>", reference:"Product", many:true, line:3, column:5},
+      {name:"Product", type:"Array<Int>", reference:null, many:true, line:4, column:5},
+    ]},
+  ]};
+  const page = search => graphPage(project, [], "python", "models", search, 0, graph);
+  const {rows} = page("");
+  assert.equal(rows.length, 4);
+  assert.equal(rows[0][2], undefined);
+  assert.equal(rows[1][2], rows[0][0]);
+  assert.equal(rows[2][2], rows[0][0]);
+  assert.equal(rows[3][2], undefined);
+  const {groups, height} = modelLayout(rows);
+  assert.equal(groups.length, 2);
+  assert.ok(groups[0].y + groups[0].height < groups[1].y);
+  assert.ok(groups[1].y + groups[1].height < height);
+  const [[owner, field, target]] = page("ORDER.others").rows;
+  assert.equal(owner.name, "Order");
+  assert.deepEqual([field.path, field.line, field.column, field.hash, field.many], ["main.uc",3,5,"main",true]);
+  assert.deepEqual([target.path,target.hash], ["lib.uc","lib"]);
+  assert.equal(page("Array<").total, 2);
+  assert.equal(page("lib.uc").total, 3);
+  assert.equal(page("missing").total, 0);
+});
+
+test("model pages repeat the header for a large model and cap the export size", () => {
+  const graph = {models:[{name:"Large", path:"main.uc", fields:Array.from({length:51},
+    (_,index) => ({name:"field" + index, type:"Int", reference:null}))}]};
+  const page = index => graphPage(project, [], "python", "models", "", index, graph);
+  assert.equal(page(0).rows.length, 48);
+  const tail = page(1);
+  assert.equal(tail.pages, 2);
+  assert.equal(tail.rows.length, 3);
+  assert.equal(modelLayout(tail.rows).groups[0].owner.name, "Large");
+  assert.equal(tail.rows[0][1].name, "field48");
+  assert.equal(page(2).page, 0);
 });
