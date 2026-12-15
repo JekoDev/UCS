@@ -306,7 +306,7 @@ root.innerHTML = `
   <dialog id="create-dialog" class="modal">
     <form method="dialog" id="create-form">
       <div class="modal-heading"><div><span class="eyebrow">NEW WORKSPACE</span><h2>Create a UC project</h2></div><button id="create-dismiss" type="button" class="close-button" aria-label="Close dialog">×</button></div>
-      <button id="native-import" type="button" class="button button-secondary">Import Python project…</button>
+      <button id="native-import" type="button" class="button button-secondary">Import Python or TypeScript…</button>
       <label class="field-label" for="new-name">Project name</label>
       <input id="new-name" name="name" value="my-uc-project" autocomplete="off" required />
       <label class="field-label" for="new-framework">Project template</label>

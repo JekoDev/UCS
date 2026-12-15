@@ -1,5 +1,7 @@
 # Test plan
 
+Import TypeScript interfaces and object type aliases with forward references, comments, readonly arrays and quoted keys. Check field order and constructor use on all three targets. Reject partial files, optional fields, methods, unresolved names and cycles. Verify Windows wizard review and creation alongside Python candidates.
+
 Inspect a mixed Python and npm project. Verify scoped package names, all four groups, duplicate keys, ambiguous and unique workspace hints, omitted private references, skipped node_modules and unchanged sources. The Windows wizard must retain the Python draft after selecting a frontend manifest.
 
 Verify requirements variants, conditional constraints, extras, direct references, optional groups, malformed TOML and unsupported includes. Check that the copied report excludes private index URLs and that source bytes stay unchanged. Windows migration checks cover the overview count, manifest details, manual review count and creation of a separate project.

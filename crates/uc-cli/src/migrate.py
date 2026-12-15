@@ -1090,12 +1090,128 @@ def match_workspaces(files):
                     item["dependencyNotes"].append(note)
 
 
+TS_TYPES = {"string": "String", "boolean": "Bool", "number": "Float"}
+TS_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
+TS_TOKEN = re.compile(r"""[ \t\n]+|//[^\n]*|/\*.*?\*/|[A-Za-z_][A-Za-z_0-9]*|"[A-Za-z_][A-Za-z_0-9]*"|'[A-Za-z_][A-Za-z_0-9]*'|[{}:;,=<>\[\]?]""", re.S)
+TS_RESERVED = set(("any unknown never object symbol bigint null undefined void Array ReadonlyArray "
+                   "export import class extends interface type function default enum this new typeof "
+                   "declare namespace module string boolean number true false").split())
+
+
+class TypeScriptSchema:
+    """Parse complete, self-contained record modules. Never search executable code for snippets."""
+
+    def __init__(self, source):
+        self.tokens = []
+        self.index = 0
+        source = source.replace("\r\n", "\n").replace("\r", "\n").replace("\u2028", "\n").replace("\u2029", "\n")
+        pos, line = 0, 1
+        while pos < len(source):
+            match = TS_TOKEN.match(source, pos)
+            require(match, f"L{line} unsupported TypeScript syntax")
+            token = match.group()
+            if not token.isspace() and not token.startswith("/"):
+                require(len(self.tokens) < 32768 and len(token) <= 256, "TypeScript token limit")
+                self.tokens.append((token, line))
+            line += token.count("\n")
+            pos = match.end()
+        self.tokens.append(("", line))
+
+    def peek(self):
+        return self.tokens[self.index][0]
+
+    def check(self, condition, reason):
+        require(condition, f"L{self.tokens[self.index][1]} {reason}")
+
+    def take(self, token):
+        if self.peek() != token:
+            return False
+        self.index += 1
+        return True
+
+    def name(self, field=False):
+        token = self.peek()
+        if field and token.startswith(("'", '"')):
+            token = token[1:-1]
+        self.check(TS_IDENTIFIER.fullmatch(token), "expected a simple TypeScript name")
+        self.index += 1
+        return token
+
+    def field_type(self):
+        if self.peek() in ("Array", "ReadonlyArray"):
+            self.index += 1
+            self.check(self.take("<"), "expected array element type")
+            element = self.name()
+            self.check(self.take(">"), "expected a single array element type")
+            return element, True
+        readonly = self.take("readonly")
+        element = self.name()
+        array = self.take("[")
+        if array:
+            self.check(self.take("]"), "expected array brackets")
+        self.check(not readonly or array, "readonly type requires an array")
+        return element, array
+
+    def parse(self):
+        records = {}
+        while self.peek():
+            line = self.tokens[self.index][1]
+            self.check(self.take("export"), "expected an exported record declaration")
+            alias = self.take("type")
+            self.check(alias or self.take("interface"), "expected interface or object type alias")
+            name = self.name()
+            self.check(name not in TS_RESERVED and name not in records, "reserved or repeated record name")
+            if alias:
+                self.check(self.take("="), "expected object type alias")
+            self.check(self.take("{"), "expected a plain record body")
+            fields = {}
+            while not self.take("}"):
+                if self.peek() == "readonly" and self.tokens[self.index + 1][0] != ":":
+                    self.index += 1
+                key = self.name(field=True)
+                self.check(key not in fields, "duplicate property")
+                self.check(self.peek() != "?", "optional properties require manual review")
+                self.check(self.take(":"), "expected a required data property")
+                fields[key] = self.field_type()
+                self.check(self.take(";") or self.take(",") or self.peek() == "}" or
+                           self.tokens[self.index][1] > self.tokens[self.index - 1][1],
+                           "unsupported property type or missing separator")
+            self.check(fields, "empty record")
+            self.check(self.take(";") or not alias or not self.peek() or
+                       self.tokens[self.index][1] > self.tokens[self.index - 1][1], "missing type separator")
+            records[name] = (line, "type" if alias else "interface", fields)
+        models, symbols = [], []
+        for name, (line, kind, fields) in records.items():
+            body = []
+            for key, (element, array) in fields.items():
+                require(element in TS_TYPES or element in records, f"L{line} unresolved field type in {name}.{key}")
+                mapped = TS_TYPES.get(element, element)
+                body.append(f"    {key}: " + (f"Array<{mapped}>" if array else mapped))
+            models.append("model " + name + " {\n" + "\n".join(body) + "\n}")
+            symbols.append(dict(kind=kind, name=name, line=line, fields=list(fields)))
+        return models, symbols
+
+
+def inspect_typescript(source, item):
+    item["status"] = "native"
+    try:
+        models, symbols = TypeScriptSchema(source).parse()
+    except NativeOnly as exc:
+        item["reason"] = str(exc)
+        return []
+    if models:
+        item.update(status="schema-candidate", symbols=symbols,
+                    schemaNote="Structural draft only. UC values are immutable and numbers must be finite.")
+    return models
+
+
 def scan(root):
     files, models, duplicates, frameworks = [], [], {}, set()
     records, modules = [], {}
     remaining = 16 * 1024 * 1024
     dependency_budget = [10000]
     metadata_remaining = 4 * 1024 * 1024
+    ts_remaining = 16 * 1024 * 1024
     pending = [(root, 0)]
     while pending:
         directory, depth = pending.pop()
@@ -1120,7 +1236,9 @@ def scan(root):
                     item["reason"] = "special-file"
                 else:
                     name = path.name.lower()
-                    if name == "package.json":
+                    if name.endswith(".ts") and not name.endswith(".d.ts"):
+                        item["language"] = "TypeScript"
+                    elif name == "package.json":
                         item["language"] = "npm"
                     elif name == "pyproject.toml":
                         item["language"] = "TOML"
@@ -1134,7 +1252,12 @@ def scan(root):
                     if meta.st_size > 1024 * 1024:
                         item["reason"] = "size"
                         continue
-                    if item["language"] != "Python":
+                    if item["language"] == "TypeScript":
+                        if meta.st_size > ts_remaining:
+                            item["reason"] = "TypeScript budget"
+                            continue
+                        ts_remaining -= meta.st_size
+                    elif item["language"] != "Python":
                         if meta.st_size > metadata_remaining:
                             item["reason"] = "metadata budget"
                             continue
@@ -1146,6 +1269,9 @@ def scan(root):
                     if remaining < 0 or len(data) != meta.st_size:
                         raise ValueError("size limit or source changed")
                     source = data.decode("utf-8-sig")
+                    if item["language"] == "TypeScript":
+                        models.extend(inspect_typescript(source, item))
+                        continue
                     if item["language"] != "Python":
                         inspect = inspect_node_manifest if item["language"] == "npm" else inspect_dependencies
                         inspect(source, item, dependency_budget)

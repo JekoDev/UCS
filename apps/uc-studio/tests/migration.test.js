@@ -68,3 +68,16 @@ test("mixed projects keep npm framework declarations distinct from imported Pyth
   for (const part of ["Package  @demo/web","react ^19.0.0 · runtime","development · workspace",
       "Name match → shared/package.json","alias · peer · specification omitted"]) assert.ok(text.includes(part));
 });
+
+test("TypeScript structural drafts show mapping limits and field order", () => {
+  const file = {path:"models.ts", language:"TypeScript", status:"schema-candidate",
+    schemaNote:"UC values are immutable", symbols:[{kind:"interface", name:"Product", line:4, fields:["price","tags"]}]};
+  const text = describeFile(file);
+  assert.ok(text.includes("interface Product · L4"));
+  assert.ok(text.includes("Fields  price, tags"));
+  assert.ok(text.includes("immutable"));
+  assert.ok(overview({files:[file], frameworkHints:[], matchingFunctions:[], diagnostics:[]})
+    .includes("number → finite Float"));
+  assert.ok(describeFile({language:"TypeScript", status:"native", reason:"L3 optional properties require manual review"})
+    .includes("L3 optional properties"));
+});

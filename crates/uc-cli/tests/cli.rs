@@ -6645,3 +6645,81 @@ fn migrate_mixed_project_reports_node_groups_and_unique_workspace_hints_without_
     for (name, body) in inputs { assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), body); }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn migrate_typescript_record_modules_preserve_order_and_reject_partial_models() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
+    let exe = String::from_utf8(exe.stdout).unwrap();
+    let dir = sandbox();
+    let original = r#"// export interface NotAModel { bad: unknown }
+export interface Catalog {
+    readonly items: ReadonlyArray<Product>
+    flags: boolean[]
+    current: Product
+}
+/* Forward reference above. */
+export type Product = {
+    readonly "name": string;
+    tags: readonly string[],
+    active: boolean;
+    prices: Array<number>;
+};
+"#;
+    fs::write(dir.join("models.ts"), original).unwrap();
+    let rejected = [
+        "export interface Bad { x?: string }",
+        "export type Bad = { x: string | null }",
+        "export interface Bad extends Catalog { x: string }",
+        "export interface Bad { x: Remote }",
+        "export interface Bad { x: string[][] }",
+        "export interface Bad { x: number; x: string }",
+        "export interface Bad { x(): string }",
+        "export interface Bad { x: string } export interface Bad { y: string }",
+        "export interface Bad { x: number } export function run() { return 1 }",
+        "export type Bad<T> = { x: T }",
+        "export interface Bad { x: string } /* unterminated",
+        "export interface Bad { x: string } // hidden\u{2028}const value = 2",
+        "export interface Bad { x: boolean } export type More = { value?: string }",
+    ];
+    for (i, code) in rejected.iter().enumerate() {
+        fs::write(dir.join(format!("bad{i}.ts")), code).unwrap();
+    }
+    fs::write(dir.join("ambient.d.ts"), "export interface Global { x: string }").unwrap();
+    let scan = || invoke(&dir, &["migrate",".","--python",exe.trim()]);
+    let result = scan();
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    let files = report["files"].as_array().unwrap();
+    let model = files.iter().find(|f| f["path"] == "models.ts").unwrap();
+    assert_eq!(model["status"], "schema-candidate", "{report}");
+    assert_eq!(model["symbols"][0]["line"], 2);
+    assert_eq!(model["symbols"][1]["kind"], "type");
+    for file in files.iter().filter(|f| f["path"] != "models.ts") {
+        assert_eq!(file["status"], "native", "{file}");
+        if file["path"] != "ambient.d.ts" { assert!(file["reason"].is_string(), "{file}"); }
+    }
+    let models = report["models"].as_str().unwrap();
+    assert_eq!(models.matches("model ").count(), 2);
+    assert!(models.contains("items: Array<Product>\n    flags: Array<Bool>\n    current: Product"));
+    assert!(models.contains("name: String\n    tags: Array<String>\n    active: Bool\n    prices: Array<Float>"));
+    let source = models.to_owned() + r#"fn main() {
+    let product = Product("Maple", ["leaf"], true, [2.5]);
+    let catalog = Catalog([product], [true], product);
+    assert(catalog.current == catalog.items[0]);
+    assert(catalog.flags[0] && catalog.current.active);
+    assert(catalog.items[0].prices[0] == 2.5);
+    print(catalog.current.name + " " + catalog.current.tags[0]);
+}"#;
+    fs::write(dir.join("app.uc"), source).unwrap();
+    for (target, path) in [("python","app.py"),("javascript","app.js"),("rust","app.rs")] {
+        let out = invoke(&dir, &["build","app.uc","--target",target,"-o",path]);
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    }
+    fs::write(dir.join("cycle.ts"), "export interface Tree { child: Tree }").unwrap();
+    let invalid: serde_json::Value = serde_json::from_slice(&scan().stdout).unwrap();
+    assert!(invalid["models"].is_null() && invalid["source"].is_null());
+    assert!(!invalid["diagnostics"].as_array().unwrap().is_empty());
+    assert_eq!(fs::read_to_string(dir.join("models.ts")).unwrap(), original);
+    fs::remove_dir_all(dir).unwrap();
+}

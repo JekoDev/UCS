@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Studio and the CLI can import self-contained TypeScript interfaces and object type aliases as immutable UC models.
+
 Studio and the CLI show npm dependency groups, declared frameworks and local workspace name matches when inspecting mixed projects.
 
 The Python import wizard and CLI report declared dependencies from requirements files and standard pyproject.toml tables, including entries that need manual review.

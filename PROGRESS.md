@@ -1,6 +1,6 @@
 # UC progress
 
-The CLI and Studio wizard now inspect [npm manifests](docs/migration-guide.md#javascript-and-typescript-packages) in mixed projects. Package declarations and local name matches are separate from Python imports. JavaScript and TypeScript remain native references.
+The CLI and Studio wizard now inspect [npm manifests](docs/migration-guide.md#javascript-and-typescript-packages) in mixed projects. Package declarations and local name matches are separate from Python imports. Self-contained [TypeScript record modules](docs/migration-guide.md#typescript-models) can contribute checked models. JavaScript and executable TypeScript remain native references.
 
 The CLI and Studio import wizard list [declared Python dependencies](docs/migration-guide.md#declared-dependencies) separately from observed imports. Package groups, constraints, conditional flags and manual review counts are available per file. Resolution and installation remain outside the scan.
 

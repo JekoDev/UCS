@@ -1,10 +1,10 @@
 # Inspect an existing project
 
-For the graphical workflow, use [New project → Import Python project…](../apps/uc-studio/README.md#import-python-projects-in-studio) in Studio.
+For the graphical workflow, use [New project → Import Python or TypeScript…](../apps/uc-studio/README.md#import-python-or-typescript-in-studio) in Studio.
 
 ## Command line
 
-Run the CLI on a stable copy of your project. Choose a trusted Python 3.9+ executable outside the project. The command starts that interpreter explicitly in isolated mode with site initialization and bytecode writing disabled. It parses Python source with the standard library AST. It never imports project modules, installs dependencies or runs a build.
+Run the CLI on a stable copy of your project. Choose a trusted Python 3.9+ executable outside the project. The command starts that interpreter explicitly in isolated mode with site initialization and bytecode writing disabled. It parses Python source with the standard library AST and scans TypeScript model declarations with a small built-in parser. It never imports project modules, installs dependencies or runs a build.
 
 ```powershell
 $python = (Get-Command python.exe).Source
@@ -14,7 +14,7 @@ uc migrate ./existing-app --python $python --models
 
 The first command prints a JSON report. Review the file list and skipped entries before relying on its coverage. Paths are relative to the selected root. The report can contain private paths, identifiers and URL patterns. Review it before sharing.
 
-- `files` lists directories, file languages inferred from extensions, and per-file analysis. Python entries include static import names, top-level functions, classes, annotated fields, methods and route hints. Other languages remain native file references.
+- `files` lists directories, file languages inferred from extensions, and per-file analysis. Python entries include static import names, top-level functions, classes, annotated fields, methods and route hints. Supported TypeScript records include their names, declaration lines and ordered fields. Other files stay in the inventory as native references.
 - `frameworkHints` reports imports of Flask, FastAPI, Starlette or Django. Route hints describe decorators such as `@app.get("/items")`. They cannot establish runtime registration, prefixes, permissions or resolved dependency versions.
 - `matchingFunctions` groups identical Python function syntax trees, ignoring source positions and comments. Identical functions can still use different global bindings.
 - `models` contains a UC declaration fragment or null. A schema candidate is a structural mapping only. Review value ranges, immutability and serialization before adopting it. If the combined schema fails validation, inspect `diagnostics` for target and candidate line information. No partial schema is emitted.
@@ -36,7 +36,39 @@ In a mixed project, select each `package.json` to see the package name and decla
 
 For example, if `web/package.json` declares `"@demo/shared": "workspace:*"` and exactly one other scanned package has that name, its path appears as a name match. Check the actual workspace configuration before relying on it. The scanner does not expand workspace globs, check version compatibility or consult lockfiles. Ambiguous names, malformed manifests and duplicate JSON keys are flagged for review.
 
-The overview separates frameworks inferred from Python imports from those suggested by npm declarations such as React, Angular, Vue, Express and Tauri. A declared package may be unused. JavaScript and TypeScript sources remain native references. Only checked Python candidates contribute to the UC draft.
+The overview separates frameworks inferred from Python imports from those suggested by npm declarations such as React, Angular, Vue, Express and Tauri. A declared package may be unused. JavaScript and executable TypeScript remain native references. Checked TypeScript records can join Python declarations in the same UC draft.
+
+## TypeScript models
+
+Use `uc migrate ./existing-app --python $python --models` or select **Models only** in Studio. The analyzer needs a trusted Python installation even for a TypeScript-only project. No Node installation or package install is required for analysis.
+
+For example, save this as `models.ts` in the input folder.
+
+```ts
+export interface Catalog {
+  readonly items: ReadonlyArray<Product>
+  current: Product
+}
+
+export type Product = {
+  name: string
+  available: boolean
+  prices: number[]
+}
+```
+
+The draft contains two UC models. Property order becomes constructor order. Required fields can refer to other records in the same file, including later declarations. Both mutable and readonly properties become immutable UC values.
+
+| TypeScript | UC | Review |
+| --- | --- | --- |
+| `string` | `String` | Check for unpaired surrogates. |
+| `boolean` | `Bool` | Both Boolean values are supported. |
+| `number` | `Float` | Only finite values are representable. Integer identifiers need manual review. |
+| `T[]`, `readonly T[]`, `Array<T>`, `ReadonlyArray<T>` | `Array<T>` | One dimension of a supported element type. |
+
+Only complete `.ts` files containing exported interfaces and object type aliases with simple property names are candidates. Comments and simple quoted property names are allowed. Imports, optional properties, unions, methods, inheritance, generic declarations, unresolved names and executable statements keep the entire file native. Select the file to inspect its review reason. Ambient `.d.ts` and JSX files are not parsed.
+
+This is a structural conversion. Validate the original with its own TypeScript toolchain. The scanner does not load tsconfig, check declaration merging across modules or preserve structural assignability. UC checks the combined draft for all three targets. Conflicting model names and cyclic fields can stop draft emission. The TypeScript scan reads at most 1 MiB per file and 16 MiB overall, with 32,768 tokens per file.
 
 ## Try a schema
 

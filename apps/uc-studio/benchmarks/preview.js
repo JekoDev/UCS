@@ -609,6 +609,12 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
     }
     files.dispatchEvent(new Event("change"));
     if (!find("mig-details").textContent.includes("react ^19.0.0 · runtime")) throw Error("Missing frontend package");
+    files.selectedIndex = [...files.options].findIndex(option => option.text.startsWith("web/types.ts"));
+    if (files.selectedIndex < 0) throw Error("TypeScript schema missing");
+    files.dispatchEvent(new Event("change"));
+    if (!find("mig-details").textContent.includes("interface Label") ||
+        !find("mig-details").textContent.includes("immutable") ||
+        !find("mig-code").textContent.includes("score: Float")) throw Error("TypeScript preview missing");
     if (find("mig-code").textContent.includes("export fn")) throw Error("Unexpected functions in models mode");
     find("mig-mode").value = "source";
     find("mig-mode").dispatchEvent(new Event("change"));

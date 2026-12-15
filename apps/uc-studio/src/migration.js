@@ -1,5 +1,6 @@
 export function describeFile(file) {
   const lines = [file.path, [file.language, file.status, file.reason].filter(Boolean).join(" · ")];
+  if (file.schemaNote) lines.push("", file.schemaNote);
   if (file.packageName) lines.push("Package  " + file.packageName);
   if (file.declaredFrameworks?.length) lines.push("Declared frameworks  " + file.declaredFrameworks.join(", "));
   if (file.dependencies) {
@@ -41,6 +42,8 @@ export function overview(report) {
   const count = status => files.filter(f => f.status === status).length;
   return [
     count("schema-candidate")+" schema files · "+count("native")+" native · "+count("skipped")+" skipped",
+    ...(files.some(file => file.schemaNote && file.language === "TypeScript")
+      ? ["TypeScript models · immutable values · number → finite Float"] : []),
     "Function candidates  "+(report.functionCount ?? 0),
     "Framework hints  "+(report.frameworkHints.join(", ") || "none"),
     ...(manifests.length ? ["Dependency declarations  " + declared + " · manifests " + manifests.length +
@@ -58,14 +61,14 @@ export async function importWizard({invoke, open, create}) {
   dialog.className = "modal";
   dialog.id = "migration";
   dialog.innerHTML = `<form>
-    <div class="modal-heading"><div><span class="eyebrow">IMPORT · PYTHON</span><h2>Review a native project</h2></div>
+    <div class="modal-heading"><div><span class="eyebrow">IMPORT · PYTHON + TYPESCRIPT</span><h2>Review a native project</h2></div>
       <button type="button" class="close-button" id="mig-close" aria-label="Close import">×</button></div>
     <label class="field-label" for="mig-root">Existing project folder</label>
     <div class="mig-row"><input id="mig-root" placeholder="Absolute folder path" autocomplete="off">
       <button type="button" id="mig-source" class="button button-quiet">Browse…</button></div>
     <label class="field-label" for="mig-python">Trusted Python interpreter · from PATH</label>
     <select id="mig-python"></select>
-    <p class="modal-note">Analyze runs the selected interpreter in isolated mode. It reads Python source and dependency files for Python and npm without running the project. Choose a trusted installation outside the source folder.</p>
+    <p class="modal-note">Analyze runs the selected interpreter in isolated mode. It reads Python code, TypeScript model declarations and dependency files without running the project. Choose a trusted installation outside the source folder.</p>
     <div class="mig-row"><button type="button" class="button button-secondary" id="mig-scan" disabled>Analyze project</button>
       <span role="status" id="mig-status">Finding Python…</span></div>
     <section hidden id="mig-results">
