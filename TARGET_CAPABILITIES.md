@@ -1,5 +1,7 @@
 # Target capabilities
 
+`uc migrate` recognizes [UC wire models v1](docs/typescript-models.md#bring-models-back-into-uc) in `.d.ts` files and checks recovered models on all three compiler targets. Arbitrary ambient TypeScript and older unmarked declarations remain native.
+
 [TypeScript model declarations](docs/typescript-models.md) support all current UC model field types in single and function layouts. The declaration file describes wire values. It cannot run UC functions or validate JSON.
 
 Studio applies the project wizard's local generation preferences across Python, JavaScript and Rust. Git setup requires a local Git executable and a project outside any existing repository.

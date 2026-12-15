@@ -71,10 +71,13 @@ fn guard(ty: &Type) -> String {
     }
 }
 
-fn model_interface(model: &uc_core::ast::Model) -> String {
+fn model_interface(model: &uc_core::ast::Model, wire: bool) -> String {
     let mut fields = String::new();
     for field in &model.fields {
-        fields.push_str(&format!("  readonly {}: {};\n", json!(field.name), ts_type(&field.ty)));
+        let marker = if wire && matches!(field.ty, Type::Int | Type::Array(uc_core::ast::ArrayElementType::Int)) {
+            " // UC:Int"
+        } else { "" };
+        fields.push_str(&format!("  readonly {}: {};{marker}\n", json!(field.name), ts_type(&field.ty)));
     }
     format!("export interface UcModel_{} {{\n{fields}}}\n", model.name)
 }
@@ -85,17 +88,18 @@ fn declarations(models: &[uc_core::ast::Model]) -> Result<String, String> {
     }
     let mut sorted = models.iter().collect::<Vec<_>>();
     sorted.sort_by_key(|model| model.name.as_str());
-    let mut text = String::from("// UC wire models. Int values use signed decimal strings.\n");
+    let mut text = String::new();
     for model in sorted {
         text.push('\n');
-        text.push_str(&model_interface(model));
+        text.push_str(&model_interface(model, true));
     }
-    Ok(text)
+    let digest = output::fnv1a64(text.as_bytes());
+    Ok(format!("// UC wire models v1 fnv1a64={digest:016x}\n{text}"))
 }
 
 fn model_client(model: &uc_core::ast::Model) -> String {
     let name = &model.name;
-    let interface = model_interface(model);
+    let interface = model_interface(model, false);
     let mut checks = String::new();
     for field in &model.fields {
         let key = json!(field.name);

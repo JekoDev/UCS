@@ -756,6 +756,12 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
         !find("mig-details").textContent.includes("positive · rules.py:1") ||
         !find("mig-details").textContent.includes("/items")) throw Error("Missing migration details");
     const files = find("mig-file");
+    files.selectedIndex = [...files.options].findIndex(option => option.text.startsWith("web/models.d.ts"));
+    if (files.selectedIndex < 0) throw Error("Missing UC model export");
+    files.dispatchEvent(new Event("change"));
+    if (!find("mig-details").textContent.includes("UC wire models v1") ||
+        !find("mig-code").textContent.includes("keys: Array<Int>") ||
+        !find("mig-code").textContent.includes("items: Array<Product>")) throw Error("Lost UC wire types");
     const manifest = [...files.options].findIndex(option => option.text.startsWith("requirements.txt"));
     if (manifest < 0 || !find("mig-overview").textContent.includes("Dependency declarations  2")) {
       throw Error("Missing declared dependency summary");

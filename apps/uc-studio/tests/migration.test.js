@@ -115,3 +115,11 @@ test("function details retain TypeScript call aliases and renamed private helper
   assert.ok(details.includes("L4 → accept → allowed · rules.ts:2"));
   assert.ok(details.includes("UC name · ts_abc_positive"));
 });
+
+test("wire exports report restored types independently of ordinary TS imports", () => {
+  const file = {path:"models.d.ts", language:"TypeScript", wireVersion:1, status:"schema-candidate",
+    schemaNote:"UC wire models v1"};
+  const summary = overview({files:[file], frameworkHints:[], matchingFunctions:[], diagnostics:[]});
+  assert.ok(summary.includes("original names and Int fields restored"));
+  assert.ok(!summary.includes("number → finite Float"));
+});

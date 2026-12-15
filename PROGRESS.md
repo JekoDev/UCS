@@ -1,5 +1,7 @@
 # UC progress
 
+UC model declaration exports now carry versioned type information and an edit checksum. The migration scanner reconstructs original field types and references from intact v1 declarations. It leaves unsupported or edited declarations native. This path recovers schemas only.
+
 Standalone TypeScript model export shares the API client's field mappings. The CLI and Studio validate the configured project targets before offering declarations. The export includes models outside the API surface and contains no runtime code.
 
 Studio's New Project dialog can initialize a local Git repository and set an Auto Generate delay. Each new dialog starts with manual generation and Git unchecked.

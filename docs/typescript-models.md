@@ -34,3 +34,19 @@ export function itemNames(order: UcModel_Order): string[] {
 Each model becomes an exported interface prefixed with `UcModel_`. Interfaces sort by model name and preserve field order. Every field is required and read-only. Arrays use the same mapping for their elements. The decimal string representation preserves signed 64-bit integers in JSON. TypeScript cannot check the range of a string or the shape of untrusted data at runtime.
 
 The exporter checks every configured target before writing. It reports an error if no model is declared. No server, database, TypeScript implementation or runtime validator is generated.
+
+## Bring models back into UC
+
+Place the exported `models.d.ts` in a separate folder. Open that folder in Studio's native import wizard or preview the recovered UC source with the CLI.
+
+```sh
+uc migrate ./transfer --python /absolute/path/to/python --models
+```
+
+Select a trusted Python 3.9 or newer interpreter outside the folder. Run the same command without `--models` to see per-file details and diagnostics. The scanner considers all supported sources in the folder, so keep only one copy of each model there.
+
+Files beginning with `// UC wire models v1` preserve UC names, field order, scalar and array types, and links between models. The trailing `// UC:Int` marker distinguishes integer values from ordinary strings, including inside arrays. Each export must contain its own referenced interfaces. The importer validates the combined draft for Python, JavaScript and Rust. The normal migration limits apply, including 128 declarations and 128 KiB of UC draft text. Declaration input is limited to 1 MiB per file and 4 MiB across the scan.
+
+An FNV-1a checksum detects accidental edits after normalizing CRLF to LF. It cannot authenticate the file. The scanner independently checks the declaration syntax and never runs TypeScript. Keep the original export if a formatter changes the comments or whitespace. For older exports without a version, export again from the UC project to a new filename. Without the original project, review string fields manually before deciding which were integers.
+
+Only model definitions are recovered. Functions, source file layout, documentation, routes and database contents are outside the declaration format.

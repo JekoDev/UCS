@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Restore original model names, integer types and references from versioned UC `.d.ts` exports in the migration wizard and CLI.
+
 - Export standalone TypeScript declarations for all saved models from Studio or `uc project typescript-models`, including projects without web routes.
 
 - Choose an Auto Generate delay and optionally initialize Git in New Project. Both actions are opt-in.

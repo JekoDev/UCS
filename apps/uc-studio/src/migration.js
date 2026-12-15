@@ -52,7 +52,9 @@ export function overview(report) {
   const count = status => files.filter(f => f.status === status).length;
   return [
     count("schema-candidate")+" schema files · "+count("native")+" native · "+count("skipped")+" skipped",
-    ...(files.some(file => file.schemaNote && file.language === "TypeScript")
+    ...(files.some(file => file.wireVersion === 1)
+      ? ["UC model declarations · original names and Int fields restored"] : []),
+    ...(files.some(file => !file.wireVersion && file.schemaNote && file.language === "TypeScript")
       ? ["TypeScript models · immutable values · number → finite Float"] : []),
     ...(files.some(file => file.functionNote) ? ["TypeScript functions · plain data and finite numbers"] : []),
     "Function candidates  "+(report.functionCount ?? 0),

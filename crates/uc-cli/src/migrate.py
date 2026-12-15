@@ -1099,6 +1099,61 @@ TS_RESERVED = set(("any unknown never object symbol bigint null undefined void A
                    "declare namespace module string boolean number true false return const var let if else this throw await yield").split())
 
 
+def wire_models(source, item):
+    """Read only complete UC declaration exports. Never infer Int from a TS string."""
+    source = source.replace("\r\n", "\n")
+    header, _, body = source.partition("\n")
+    match = re.fullmatch(r"// UC wire models v1 fnv1a64=([0-9a-f]{16})", header)
+    require(match, "Unknown UC wire model format. Export again with typescript-models.")
+    # Detect accidental edits only. Validate every token regardless of the checksum.
+    digest = 0xcbf29ce484222325
+    for byte in body.encode("utf-8"):
+        digest = ((digest ^ byte) * 0x100000001b3) & 0xffffffffffffffff
+    require(digest == int(match[1], 16), "UC declarations changed. Review the file or export again.")
+    lines = body.split("\n")
+    require(lines.pop() == "", "Incomplete UC declarations")
+    index = 0
+    models, symbols, names, references = [], [], set(), set()
+    while index < len(lines):
+        require(len(models) < 128 and lines[index] == "" and index + 1 < len(lines), "Invalid UC model block or limit")
+        index += 1
+        declaration = re.fullmatch(r"export interface UcModel_([A-Za-z_][A-Za-z_0-9]*) \{", lines[index])
+        require(declaration, f"L{index+2} expected UC interface")
+        name, line = declaration[1], index + 2
+        require(name not in names, f"L{line} duplicate UC interface")
+        names.add(name)
+        index += 1
+        fields = {}
+        while index < len(lines) and lines[index] != "}":
+            field = re.fullmatch(r'  readonly "([A-Za-z_][A-Za-z_0-9]*)": ([A-Za-z_0-9<>]+);( // UC:Int)?', lines[index])
+            require(field and field[1] not in fields, f"L{index+2} invalid or repeated UC field")
+            key, element, integer = field.groups()
+            array = element.startswith("ReadonlyArray<") and element.endswith(">")
+            if array:
+                element = element[14:-1]
+            if integer:
+                require(element == "string", f"L{index+2} incompatible Int field")
+                mapped = "Int"
+            elif element.startswith("UcModel_"):
+                mapped = element[8:]
+                require(TS_IDENTIFIER.fullmatch(mapped), f"L{index+2} invalid model reference")
+                references.add(mapped)
+            else:
+                require(element in TS_TYPES, f"L{index+2} unsupported UC wire type")
+                mapped = TS_TYPES[element]
+            fields[key] = f"Array<{mapped}>" if array else mapped
+            index += 1
+        require(fields and index < len(lines), f"L{line} incomplete UC interface")
+        index += 1
+        members = "\n".join(f"    {key}: {value}" for key, value in fields.items())
+        models.append(f"model {name} {{\n{members}\n}}")
+        symbols.append(dict(kind="interface", name=name, line=line, fields=list(fields)))
+    require(models and references <= names, "Empty or unresolved UC wire models")
+    item.update(status="schema-candidate", symbols=symbols, wireVersion=1,
+                schemaNote="UC wire models v1. Restored model names and signed integer fields. Review before importing.")
+    return models
+
+
 class TypeScriptSchema:
     """Parse complete typed modules. Never search executable code for snippets."""
 
@@ -1601,6 +1656,7 @@ def scan(root):
     metadata_remaining = 4 * 1024 * 1024
     ts_modules = {}
     import_budget = 4096
+    wire_remaining = 4 * 1024 * 1024
     ts_remaining = 16 * 1024 * 1024
     pending = [(root, 0)]
     while pending:
@@ -1626,7 +1682,7 @@ def scan(root):
                     item["reason"] = "special-file"
                 else:
                     name = path.name.lower()
-                    if name.endswith(".ts") and not name.endswith(".d.ts"):
+                    if name.endswith(".ts"):
                         item["language"] = "TypeScript"
                     elif name == "package.json":
                         item["language"] = "npm"
@@ -1642,7 +1698,13 @@ def scan(root):
                     if meta.st_size > 1024 * 1024:
                         item["reason"] = "size"
                         continue
-                    if item["language"] == "TypeScript":
+                    if name.endswith(".d.ts"):
+                        item["status"] = "native"
+                        if meta.st_size > wire_remaining:
+                            item["reason"] = "UC declaration budget"
+                            continue
+                        wire_remaining -= meta.st_size
+                    elif item["language"] == "TypeScript":
                         if meta.st_size > ts_remaining:
                             item["reason"] = "TypeScript budget"
                             continue
@@ -1662,6 +1724,10 @@ def scan(root):
                     if item["language"] == "TypeScript":
                         item["status"] = "native"
                         try:
+                            if name.endswith(".d.ts"):
+                                require(source.startswith("// UC wire models"), "Ambient declarations stay native")
+                                models.extend(wire_models(source, item))
+                                continue
                             declarations_ts, imports_ts, functions_ts = TypeScriptSchema(source).parse()
                             require(len(imports_ts) <= import_budget, "TypeScript import limit")
                             import_budget -= len(imports_ts)

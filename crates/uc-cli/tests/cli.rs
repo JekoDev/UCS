@@ -6702,6 +6702,70 @@ fn migrate_mixed_project_reports_node_groups_and_unique_workspace_hints_without_
 }
 
 #[test]
+fn migrate_uc_wire_declarations_round_trip_and_reject_ambiguous_types() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
+    let exe = String::from_utf8(exe.stdout).unwrap();
+    let dir = sandbox();
+    for name in ["original", "restored"] {
+        assert!(invoke(&dir, &["project", "init", name]).status.success());
+    }
+    let root = dir.join("original");
+    let restored = dir.join("restored");
+    let transfer = dir.join("transfer");
+    fs::create_dir(&transfer).unwrap();
+    let path = transfer.join("transfer.d.ts");
+    fs::write(root.join("src/main.uc"), r#"
+model UcModel_Entry { id: Int; text: String; tags: Array<String>; enabled: Bool; price: Float }
+model List { items: Array<UcModel_Entry>; ids: Array<Int>; first: UcModel_Entry; scores: Array<Float> }
+fn main() {}
+"#).unwrap();
+    let export = |project: &PathBuf| {
+        let output = invoke(project, &["project", "typescript-models"]);
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let original = export(&root);
+    let scan = || {
+        let output = invoke(&transfer, &["migrate", ".", "--python", exe.trim()]);
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
+    };
+    fs::write(&path, original.replace('\n', "\r\n")).unwrap();
+    let report = scan();
+    let file = &report["files"][0];
+    assert_eq!(file["wireVersion"], 1, "{report}");
+    assert_eq!(file["symbols"][0]["line"], 3);
+    let models = report["models"].as_str().unwrap();
+    assert!(models.contains("id: Int\n    text: String\n    tags: Array<String>"));
+    assert!(models.contains("items: Array<UcModel_Entry>\n    ids: Array<Int>"));
+    fs::write(restored.join("src/main.uc"), format!("{models}\nfn main() {{}}")).unwrap();
+    assert_eq!(export(&restored), original);
+    let with_digest = |body: &str| {
+        let digest = body.bytes().fold(0xcbf29ce484222325u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3));
+        format!("// UC wire models v1 fnv1a64={digest:016x}\n{body}")
+    };
+    let body = original.split_once('\n').unwrap().1;
+    for invalid in [
+        original.replace(" // UC:Int", ""),
+        format!("// UC wire models. Int values use signed decimal strings.\n{body}"),
+        with_digest(&body.replace("string; // UC:Int", "number; // UC:Int")),
+        with_digest(&body.replace("Array<UcModel_UcModel_Entry>", "Array<UcModel_Missing>")),
+        with_digest(&body.replace("Array<string>", "Array<Array<string>>")),
+        with_digest(&format!("{body}export const execute = run();\n")),
+        with_digest(&format!("{body}{body}")),
+    ] {
+        assert_ne!(invalid, original);
+        fs::write(&path, &invalid).unwrap();
+        let report = scan();
+        assert_eq!(report["files"][0]["status"], "native", "{report}");
+        assert!(report["files"][0]["reason"].is_string());
+        assert!(report["models"].is_null());
+        assert_eq!(fs::read_to_string(&path).unwrap(), invalid);
+    }
+}
+
+#[test]
 fn migrate_typescript_record_modules_preserve_order_and_reject_partial_models() {
     let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
     let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();

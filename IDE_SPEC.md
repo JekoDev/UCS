@@ -80,6 +80,8 @@ Manual preview with unsaved edits immediately queues validation through the same
 
 ## Manual generation
 
+The import wizard identifies UC wire model v1 declarations separately from ordinary TypeScript. Show original UC names and source line numbers for supported files. Keep the input native if its checksum or declaration syntax fails validation.
+
 The TypeScript models action in the generation plan previews all saved model declarations without requiring routes. Limit creation to a new project-root `.d.ts` file after checking the preview again. Compare existing files without modifying them.
 
 New Project defaults to manual generation and no Git initialization. Changing templates retains these choices until the dialog closes. Store the selected delay locally per project after successful creation. Imported projects start in manual mode. Git initialization runs separately after creation, so a Git error leaves the project open and reports a warning.

@@ -1,5 +1,7 @@
 # Test plan
 
+Export scalar and array Int and String fields, nested model references and a name already starting with `UcModel_`. Convert to CRLF, import and compare the re-export byte for byte. Test edits, old formats, duplicate models, unknown types, malformed arrays and extra statements, including inputs with recomputed checksums. The Windows fixture imports the actual Flask catalog declarations and checks the generated project's key list.
+
 Check `uc project typescript-models` for both layouts across Python, JavaScript and Rust. A Rust-only error must prevent output. Verify stale preview rejection, edited files, strict TypeScript consumption and read-only arrays. The Windows catalog test creates and reopens `models.d.ts` in Studio.
 
 Run the Windows catalog preview with `UC_PREVIEW_CATALOG=1`. The Flask fixture selects two seconds and local Git. Verify the stored delay, toolbar state, empty Git index and absence of remotes. The FastAPI fixture must start in manual mode with no repository.
