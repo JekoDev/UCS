@@ -1,3 +1,4 @@
+import { chatFiles } from "./chat-files.js";
 import { setLabel, translate as t } from "./i18n.js";
 
 const ports = { lmstudio:1234, ollama:11434, llamacpp:8080, compatible:8080 };
@@ -19,17 +20,20 @@ export function localProfile(value) {
   return { provider,port,model:model.trim() };
 }
 
-export function prepareMessages({ mode, question, selection, turns, history }) {
+export function prepareMessages({ mode, question, selection, turns, history, files = [] }) {
   if (!Object.hasOwn(modes,mode) || !question.trim()) throw Error(t("Enter a question."));
   if ((mode === "edit" || selection !== null) && !selection?.trim()) throw Error(t("Select UC text first."));
-  const content = [modes[mode],question.trim(),selection !== null ? "UC:\n" + selection : ""].filter(Boolean).join("\n\n");
+  const content = [modes[mode],question.trim(),
+    files.length ? "UC files (JSON):\n" + JSON.stringify(files) : "",
+    selection !== null ? "UC:\n" + selection : ""].filter(Boolean).join("\n\n");
   const messages = history ? turns.slice(-8).flatMap(turn => [
     {role:"user", content:turn.content}, {role:"assistant", content:turn.answer},
   ]) : [];
   return [...messages,{role:"user",content}];
 }
 
-export function localChat(invoke, selection, checkEdit) {
+export function localChat(invoke, selection, checkEdit, workspace) {
+  const attachments = chatFiles(workspace, relativePath => invoke("read_source",{relativePath}));
   const el = id => document.getElementById(id);
   const settings = el("local-model");
   const confirm = el("chat-confirm");
@@ -42,6 +46,7 @@ export function localChat(invoke, selection, checkEdit) {
 
   function status(text) { setLabel(el("chat-status"),text); }
   function controls() {
+    attachments.disable(busy);
     if (profile) el("chat-model").textContent = profile.model + " · 127.0.0.1:" + profile.port;
     else setLabel(el("chat-model"),"Local chat is off");
     el("chat-review").disabled = busy || !profile;
@@ -63,6 +68,7 @@ export function localChat(invoke, selection, checkEdit) {
   function clear() {
     stop();
     turns = [];
+    attachments.clear();
     context.checked = previous.checked = false;
     input.value = "";
     log.replaceChildren();
@@ -116,7 +122,7 @@ export function localChat(invoke, selection, checkEdit) {
       const selected = context.checked ? selection() : null;
       const mode = el("chat-mode").value;
       const messages = prepareMessages({mode, question:input.value,
-        selection:selected?.text ?? null, turns, history:previous.checked});
+        selection:selected?.text ?? null, turns, files:attachments.selected(), history:previous.checked});
       const edit = mode === "edit" ? selected.snapshot() : null;
       const review = await invoke("review_chat",{...profile,messages});
       if (token !== version) {
@@ -141,6 +147,7 @@ export function localChat(invoke, selection, checkEdit) {
     confirm.close();
     el("chat-body").textContent = "";
     status("Waiting for the local server…");
+    attachments.clear();
     context.checked = previous.checked = false;
     try {
       const reply = await invoke("send_chat",{ticket});

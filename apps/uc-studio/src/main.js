@@ -305,6 +305,7 @@ root.innerHTML = `
           <button id="chat-clear" class="button button-quiet">Clear chat</button>
         </div>
         <div id="chat-log" role="log" aria-live="polite"></div>
+        <div id="chat-attachments" aria-live="polite"></div>
         <div class="chat-composer">
           <textarea id="chat-input" rows="2" maxlength="32768" aria-label="Your question" placeholder="Ask about UC or paste a snippet…"></textarea>
           <button id="chat-review" class="button button-primary">Review request…</button>
@@ -312,6 +313,7 @@ root.innerHTML = `
         </div>
         <div class="chat-actions">
           <select id="chat-mode" aria-label="Chat mode"><option value="ask">Ask</option><option value="edit">Edit selection</option><option value="explain">Explain</option><option value="plan">Plan</option><option value="review">Review</option><option value="debug">Debug</option><option value="test">Test</option><option value="refactor">Refactor</option><option value="architecture">Architecture</option></select>
+          <button id="chat-attach" class="button button-secondary">Attach UC file…</button>
           <label><input id="chat-selection" type="checkbox">Include selected UC text</label>
           <label><input id="chat-history" type="checkbox">Include previous turns</label>
           <span id="chat-status" role="status"></span>
@@ -364,6 +366,17 @@ root.innerHTML = `
       <p id="local-error" role="alert"></p>
       <div class="modal-actions"><button type="button" class="button button-quiet" id="local-cancel">Cancel</button><button class="button button-primary" id="local-save">Save</button></div>
     </form>
+  </dialog>
+  <dialog id="chat-files" class="modal" aria-labelledby="chat-files-title">
+    <div class="modal-heading"><h2 id="chat-files-title">Attach UC file</h2></div>
+    <p>Attach a snapshot with its project-relative path. The editor version includes unsaved changes. Check for secrets before sending.</p>
+    <select id="chat-source" aria-label="UC source file" autofocus></select>
+    <p id="chat-file-error" role="alert"></p>
+    <div class="modal-actions">
+      <button id="chat-file-cancel" class="button button-quiet">Cancel</button>
+      <button id="chat-editor" class="button button-secondary">Attach editor version</button>
+      <button id="chat-disk" class="button button-primary">Attach saved file</button>
+    </div>
   </dialog>
   <dialog id="chat-confirm" class="modal" aria-labelledby="chat-confirm-title">
     <div class="modal-heading"><h2 id="chat-confirm-title">Review request</h2></div>
@@ -6672,7 +6685,11 @@ const chat = localChat(invoke, () => {
     compare:({path,before,after,left,right,label}) => new Promise(resolve =>
       compare($("#compare-dialog"),{path,before,after,diskReview:{left,right,label,resolve}})),
   });
-});
+}, () => project && ({
+  root:project.root, sources:project.sources,
+  open:path => documents.get("source:"+path)?.kind === "source",
+  buffer:path => documents.get("source:"+path)?.text,
+}));
 const setupDefaults = projectDefaults(() => localStorage, message => showToast(message, "warning"));
 const openSetup = firstRun({
   dialog: $("#setup"), language: $("#ui-language"), defaults: setupDefaults,

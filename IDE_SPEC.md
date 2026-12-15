@@ -2,7 +2,7 @@
 
 ## Local chat
 
-Studio provides an optional [local chat dock](docs/local-chat.md). The first-run dialog and command palette expose model settings. Explicit review precedes every send. History is session-only and limited to eight turns. Active UC selections and earlier exchanges require separate opt-ins. Edit selection binds one replacement to the original active UC document and range. Studio checks the disk baseline and all targets before comparison and again after approval. An accepted edit has its own undo step. The confirmation identifies automatic generation when enabled. The model cannot invoke tools.
+Studio provides an optional [local chat dock](docs/local-chat.md). The first-run dialog and command palette expose model settings. Explicit review precedes every send. History is session-only and limited to eight turns. Active UC selections, file attachments and earlier exchanges require separate opt-ins. Up to eight distinct UC sources can be attached as snapshots with project-relative paths. Disk and open editor versions have separate actions. Attachments reset on send or chat clear. Edit selection binds one replacement to the original active UC document and range. Studio checks the disk baseline and all targets before comparison and again after approval. An accepted edit has its own undo step. The confirmation identifies automatic generation when enabled. The model cannot invoke tools.
 
 ## First run
 

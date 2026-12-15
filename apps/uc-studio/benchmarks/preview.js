@@ -713,6 +713,32 @@ export async function checkSetup(begin, reopen, folder, view) {
   if (editButton() || !view().state.doc.toString().includes("Goodbye from UC") ||
       !undo(view()) || !view().state.doc.eq(beforeEdit)) throw Error("Apply or undo failed: " + find("chat-log").textContent);
   find("chat-mode").value = "ask";
+  view().dispatch({changes:{from:0,insert:"// unsaved fixture\n"}});
+  find("chat-input").value = "Review file";
+  async function attach(origin) {
+    click("chat-attach");
+    const picker = find("chat-source");
+    if (picker.options.length !== 2 || !find("chat-disk").disabled) throw Error("Unexpected source list");
+    picker.selectedIndex = 1;
+    picker.dispatchEvent(new Event("change"));
+    click("chat-" + origin);
+    await until("file attached", () => !find("chat-files").open);
+    click("chat-review");
+    await until("file review", () => find("chat-confirm").open);
+    const content = JSON.parse(find("chat-body").textContent).messages[0].content;
+    const [file] = JSON.parse(content.split("UC files (JSON):\n")[1]);
+    if (file.origin !== origin || !file.path.endsWith("main.uc") ||
+        file.text.includes("unsaved fixture") !== (origin === "editor")) throw Error("Incorrect attachment");
+  }
+  await attach("editor");
+  click("chat-cancel");
+  find("chat-attachments").querySelector("button").click();
+  if (find("chat-attachments").childElementCount) throw Error("Removal failed");
+  await attach("disk");
+  click("chat-send");
+  await until("attachment reply", () => find("chat-log").children.length === 3);
+  if (find("chat-attachments").childElementCount || !undo(view()) || !view().state.doc.eq(beforeEdit))
+    throw Error("Attachment reset or source changed");
   click("chat-settings");
   find("local-provider").value = "off";
   find("local-provider").dispatchEvent(new Event("change"));

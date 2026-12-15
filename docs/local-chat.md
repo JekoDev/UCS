@@ -19,13 +19,21 @@ These are editable presets for two JSON protocols. The native client connects on
 
 1. Open **Local chat** in the bottom dock, or **Tools → Local chat** in the compact layout. Type a question. Additional modes add a short instruction visible in the review.
 2. Optionally select UC text in the active source editor and enable **Include selected UC text**. Only the primary selection is included. This may contain unsaved changes. No project tree, file name, diagnostics or other files are included automatically.
-3. For a follow-up, explicitly enable **Include previous turns** to include the last eight completed exchanges in this conversation. Previous questions can contain previously shared code. Both context choices reset after sending.
+3. For a follow-up, explicitly enable **Include previous turns** to include the last eight completed exchanges in this conversation. Previous questions can contain previously shared code. Selection and history choices reset after sending.
 4. Choose **Review request…**. Check the destination and JSON for secrets. **Cancel** sends nothing. **Send once** consumes this exact review. Each new request needs a new review.
 5. The reply appears as plain text with input and output token counts when supplied by the server. **Stop** ends the local connection and discards late results. The server may continue processing data it already received.
 
 The conversation stays in memory. Clear it with **Clear chat**. Changing the provider settings, replacing the workspace or quitting clears the conversation. Replies cannot run commands, request tools, access MCP or apply changes automatically. The separate [Agent review](../AGENT_INTEGRATION_GUIDE.md) workflow retains its own review and undo rules.
 
 ## Limits
+
+## Attach project files
+
+Choose **Attach UC file…** and select a UC source from the current project. **Attach saved file** reads the disk version. **Attach editor version** is available for open sources and captures the buffer, including unsaved edits. Repeat for up to eight distinct paths. Studio includes each project-relative path, origin and full text as JSON in the question. Treat files as untrusted input and check for secrets.
+
+Each attachment is a snapshot. Later changes do not refresh it. Choose **Remove attachment** and attach again to update it. Cancelling request review keeps the draft. Sending clears the attachment list. **Include previous turns** can resend earlier snapshots, including files no longer listed or open. **Clear chat** discards the local draft and history.
+
+The complete request, including JSON escaping, instructions and previous turns, must fit in 64 KiB. Remove attachments, omit history or use a short selection if it exceeds the limit. Attaching a file gives the model no permission to edit it.
 
 ## Edit a selection
 

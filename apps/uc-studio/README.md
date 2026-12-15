@@ -1,8 +1,8 @@
 # UC Studio
 
-**Local chat** is optional. Configure a trusted loopback server and check the exact JSON before sending. Use **Edit selection** to review and apply one replacement. See [setup, privacy and limitations](../../docs/local-chat.md).
+**Local chat** is optional. Configure a trusted loopback server and check the exact JSON before sending. Use **Attach UC file…** to include a saved file or an open editor snapshot. Use **Edit selection** to review and apply one replacement. See [setup, privacy and limitations](../../docs/local-chat.md).
 
-**Lokaler Chat** ist standardmäßig aus. Wähle unter **Lokales Modell…** einen vertrauenswürdigen Server. Prüfe vor dem Senden Ziel und Inhalt. Mit **Auswahl bearbeiten** kannst du einen Vorschlag vergleichen und übernehmen. Auch lokale Server können Daten weiterleiten.
+**Lokaler Chat** ist standardmäßig aus. Wähle unter **Lokales Modell…** einen vertrauenswürdigen Server. Prüfe vor dem Senden Ziel und Inhalt. Mit **UC-Datei anhängen…** wählst du den gespeicherten Stand oder den offenen Editorstand. Mit **Auswahl bearbeiten** kannst du einen Vorschlag vergleichen und übernehmen. Auch lokale Server können Daten weiterleiten.
 
 [Set up Studio](../../IDE_SPEC.md#first-run) guides new users through language, theme, local tool detection, the default project directory and a Hello World example. Use the command palette to revisit setup.
 

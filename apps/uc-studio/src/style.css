@@ -791,3 +791,12 @@ body:has(.compact.app-shell) { min-width: 0; }
 #local-model p, #chat-confirm p { color: var(--muted); }
 #local-model #local-error { color: var(--red); }
 #setup-model { margin-top: 10px; }
+
+#chat-files { width: min(560px, 92vw); max-height: 85vh; overflow: auto; padding: 20px; font-size: 13px; line-height: 1.5; }
+#chat-files p { color: var(--muted); }
+#chat-files #chat-file-error { color: var(--red); }
+#chat-source { width: 100%; }
+#chat-files .modal-actions { flex-wrap: wrap; }
+#chat-attachments > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; }
+#chat-attachments span { color: var(--muted); }
+#chat-attachments bdi { font-family: var(--mono); overflow-wrap: anywhere; }
