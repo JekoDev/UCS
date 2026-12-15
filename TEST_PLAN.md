@@ -1,5 +1,7 @@
 # Test plan
 
+Compare TypeScript dynamic index reads on all three targets for empty lists, fractional indices, negative zero, nested rows and both safe integer limits. Reject missing checks, unrelated arrays, zero offsets, insufficient lengths and shadowed names. In Studio, verify last and selected catalog keys preserve decimal text.
+
 Compare the TypeScript array fixture with optimized function-split Python, JavaScript and Rust programs. Cover empty and populated arrays, nested fields, aliases, calls and early returns. Reject stale or unrelated bounds, shadowed locals, partial disjunctions and an unguarded inner list. Verify the Windows catalog import offers only the guarded key reader.
 
 Import a TypeScript wrapper and functions that reference a UC declaration through an alias and a directory index. Execute the converted functions for minimum and maximum Int and zero on all three targets. Verify that edited declarations, missing exports, runtime bindings and competing paths cannot create dangling candidates. Check the original UC name and declaration line in Studio.

@@ -80,6 +80,8 @@ Manual preview with unsaved edits immediately queues validation through the same
 
 ## Manual generation
 
+For dynamic TypeScript array reads, report the missing integer check, lower bound, upper bound or end offset check in the native function details. The source preview includes the checked index conversion when needed.
+
 The migration wizard keeps unguarded TypeScript literal index reads native and shows the reason for the affected function. Checked consumers of the same model can still enter the draft.
 
 For an imported TypeScript consumer of a UC model export, show the local type alias, source path and declaration line together with the original UC model name. The report stores that name in `typeImports[].ucName`.

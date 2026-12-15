@@ -50,7 +50,7 @@ async function runPreview() {
       writeFileSync(join(root,"existing/models.py"),schema);
       mkdirSync(join(root,"existing/web"));
       writeFileSync(join(root,"existing/web/models.d.ts"), readFileSync(join(root,"flask-catalog/models.d.ts")));
-      writeFileSync(join(root,"existing/web/page.ts"), "import type { UcModel_ProductPage as Page } from './models';\nexport function cursorText(page: Page): string { return 'after=' + page.cursor; }\nexport function firstKey(page: Page): string { if (page.keys.length === 0) return 'empty'; return page.keys[0]; }\nexport function unsafeKey(page: Page): string { return page.keys[0]; }");
+      writeFileSync(join(root,"existing/web/page.ts"), "import type { UcModel_ProductPage as Page } from './models';\nexport function cursorText(page: Page): string { return 'after=' + page.cursor; }\nexport function firstKey(page: Page): string { if (page.keys.length === 0) return 'empty'; return page.keys[0]; }\nexport function unsafeKey(page: Page): string { return page.keys[0]; }\nexport function lastKey(page: Page): string { return page.keys.length > 0 ? page.keys[page.keys.length - 1] : 'empty'; }\nexport function keyAt(page: Page, i: number): string { if (!Number.isInteger(i) || i < 0 || i >= page.keys.length) return 'missing'; return page.keys[i]; }");
       writeFileSync(join(root,"existing/web/score.ts"), "export function visible(value: number): boolean { return value >= 0; }");
       writeFileSync(join(root,"existing/web/display.ts"), "import type { Card } from './card';\nimport { visible as show } from './score';\nexport function caption(item: Card): string { return show(item.title.score) ? item.title.caption : 'hidden'; }");
       writeFileSync(join(root,"existing/web/card.ts"), "import type { Label as Title } from './types';\nexport interface Card { title: Title }");
@@ -211,6 +211,8 @@ async function runPreview() {
       const draft = readFileSync(join(root,"imported-project/src/imported.uc"),"utf8");
       assert.match(draft, /ucWireDecimal\(page.keys\[0\]\)/);
       assert.doesNotMatch(draft, /fn unsafeKey/);
+      assert.ok(draft.includes("ucWireDecimal(page.keys[ucArrayIndex(i)])"));
+      assert.ok(draft.includes("ucWireDecimal(page.keys[length(page.keys) - 1])"));
       assert.match(readFileSync(join(root,"imported-project/src/imported.uc"),"utf8"),/ucWireDecimal\(page.cursor\)/);
       assert.match(readFileSync(join(root,"imported-project/src/imported.uc"),"utf8"),/tags: Array<String>/);
       assert.match(readFileSync(join(root,"imported-project/src/imported.uc"),"utf8"),/visible\(item\.title\.score\)/);

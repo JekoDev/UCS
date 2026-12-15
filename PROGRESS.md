@@ -1,5 +1,7 @@
 # UC progress
 
+TypeScript migration checks variable indices for integrality, a nonnegative value and a strict upper bound on the same array. Reads relative to the end use a proven minimum length. Short-circuit expressions, early returns and nested scopes retain only applicable checks.
+
 TypeScript migration now tracks array length checks through nested conditions, early returns and short-circuit evaluation. It accepts typed arrays of models or scalars and preserves the decimal representation of indexed UC wire integers.
 
 The TypeScript migration scanner connects checked UC wire exports to their consumers. It restores the UC type in parameter lists and wrapper models and preserves the decimal representation when functions read a wire integer. Unresolved declarations leave dependent modules native.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Import guarded TypeScript array reads with variable indices or offsets from the end, including reads of UC integer keys.
+
 - Import TypeScript functions that read array lengths and access literal indices after checking that those elements exist.
 
 - Import TypeScript consumers of UC model declarations, including aliased type imports, nested property reads and integer IDs used as text.

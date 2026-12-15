@@ -797,6 +797,8 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
         !find("mig-details").textContent.includes("UC model ProductPage") ||
         !find("mig-details").textContent.includes("array index needs a length guard") ||
         !find("mig-code").textContent.includes("ucWireDecimal(page.keys[0])") ||
+        !find("mig-code").textContent.includes("ucWireDecimal(page.keys[ucArrayIndex(i)])") ||
+        !find("mig-code").textContent.includes("ucWireDecimal(page.keys[length(page.keys) - 1])") ||
         find("mig-code").textContent.includes("fn unsafeKey") ||
         !find("mig-code").textContent.includes("cursorText(page: ProductPage) -> String") ||
         !find("mig-code").textContent.includes("ucWireDecimal(page.cursor)")) throw Error("Missing wire consumer mapping");

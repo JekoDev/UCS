@@ -1251,7 +1251,12 @@ class TypeScriptSchema:
         else:
             line = self.tokens[self.index][1]
             name = self.name()
-            if self.take("("):
+            if name == "Number" and self.peek() == "." and self.tokens[self.index + 1][0] in ("isInteger", "isSafeInteger") and self.tokens[self.index + 2][0] == "(":
+                method = self.tokens[self.index + 1][0]
+                self.index += 3
+                left = ("integer", self.name(), method)
+                self.check(self.take(")"), "expected one numeric binding")
+            elif self.take("("):
                 args = []
                 while not self.take(")"):
                     args.append(self.expression(depth=depth + 1))
@@ -1265,9 +1270,21 @@ class TypeScriptSchema:
                         chain.append(self.name())
                     else:
                         self.index += 1
-                        self.check(self.peek().isdigit() and int(self.peek()) < 4294967295, "expected literal array index")
-                        chain.append(int(self.peek()))
-                        self.index += 1
+                        if self.peek().isdigit():
+                            self.check(int(self.peek()) < 4294967295, "index exceeds array limit")
+                            chain.append(int(self.peek()))
+                            self.index += 1
+                        else:
+                            index = self.expression(depth=depth + 1)
+                            self.check(index[0] == "read", "expected index variable or length offset")
+                            if self.take("-"):
+                                self.check(self.peek().isdigit(), "expected literal distance from end")
+                                distance = int(self.peek())
+                                self.index += 1
+                                chain.append(("end" if index[1] == chain + ["length"] else "other", distance))
+                            else:
+                                self.check(len(index[1]) == 1, "expected simple index variable")
+                                chain.append(("at", index[1][0]))
                         self.check(self.take("]"), "expected closing index bracket")
                 left = ("read", chain)
         while TS_PRECEDENCE.get(self.peek(), -1) >= minimum:
@@ -1456,6 +1473,35 @@ def array_count_helper(name):
 }}"""
 
 
+def array_index_helper(name):
+    # Call only after proving an integer in [0, array.length). All intermediate
+    # values are exact because a JavaScript array has at most 2^32 - 1 entries.
+    return f"""fn {name}(indexValue: Float) -> Int {{
+    var indexRest = indexValue;
+    var indexPlace = 1;
+    var indexResult = 0;
+    while (indexRest > 0.0) {{
+        let indexBit = indexRest % 2.0;
+        if (indexBit == 1.0) {{ indexResult = indexResult + indexPlace; }}
+        indexRest = (indexRest - indexBit) / 2.0;
+        indexPlace = indexPlace * 2;
+    }}
+    return indexResult;
+}}"""
+
+
+def visible_bound(key, locals_in_block):
+    # An inner declaration can hide an array, its index or the index of a parent row.
+    if key[0] in ("@integer", "@nonnegative"):
+        return key[1] not in locals_in_block
+    if key[0] == "@below":
+        if key[1] in locals_in_block:
+            return False
+        key = key[2:]
+    return key[0] not in locals_in_block and all(
+        not isinstance(part, tuple) or part[0] != "at" or part[1] not in locals_in_block for part in key)
+
+
 def array_bounds(bounds, test, truth):
     """Minimum known lengths on a single control-flow edge of an immutable draft."""
     op = test[0]
@@ -1463,25 +1509,38 @@ def array_bounds(bounds, test, truth):
         return array_bounds(bounds, test[1], not truth)
     if (truth and op == "&&") or (not truth and op == "||"):
         return array_bounds(array_bounds(bounds, test[1], truth), test[2], truth)
+    if op == "integer" and truth:
+        return {**bounds, ("@integer", test[1]): True}
     if op not in ("===", "!==", "<", ">", "<=", ">="):
         return bounds
     left, right = test[1:]
-    if left[0] == "literal":
+    if not truth:
+        op = {"===": "!==", "!==": "===", "<": ">=", ">": "<=", "<=": ">", ">=": "<"}[op]
+    if left[0] == "literal" or (op == ">" and right[0] == "read" and len(right[1]) == 1):
         left, right = right, left
         op = {"<": ">", ">": "<", "<=": ">=", ">=": "<="}.get(op, op)
-    if left[0] != "read" or len(left[1]) < 2 or left[1][-1] != "length" or right[0] != "literal" or right[2] != "Float":
+    if left[0] != "read":
+        return bounds
+    if len(left[1]) == 1:
+        variable = left[1][0]
+        if op == "<" and right[0] == "read" and len(right[1]) > 1 and right[1][-1] == "length":
+            return {**bounds, ("@below", variable, *right[1][:-1]): True}
+        if right[0] == "literal" and right[2] == "Float":
+            value = float(right[1].strip("()"))
+            if op in (">=", ">", "===") and value >= 0:
+                return {**bounds, ("@nonnegative", variable): True}
+        return bounds
+    if left[1][-1] != "length" or right[0] != "literal" or right[2] != "Float":
         return bounds
     value = float(right[1].strip("()"))
     if not value.is_integer() or not 0 <= value <= 4294967295:
         return bounds
-    if not truth:
-        op = {"===": "!==", "!==": "===", "<": ">=", ">": "<=", "<=": ">", ">=": "<"}[op]
     minimum = int(value) + 1 if op == ">" else int(value) if op in (">=", "===") else int(op == "!==" and value == 0)
     key = tuple(left[1][:-1])
     return {**bounds, key: max(minimum, bounds.get(key, 0))}
 
 
-def typescript_function(path, name, signature, modules, bindings, imported, output_names, function_names, decimal, count_name):
+def typescript_function(path, name, signature, modules, bindings, imported, output_names, function_names, decimal, count_name, index_name):
     needed = set()
     _, params, result, value, exported = signature
     calls = []
@@ -1503,6 +1562,15 @@ def typescript_function(path, name, signature, modules, bindings, imported, outp
         op = expr[0]
         if op == "literal":
             return expr[1], expr[2]
+        if op == "integer":
+            _, variable, method = expr
+            require("Number" not in scope and all("Number" not in table for table in modules[path][1:]),
+                    "Number is shadowed")
+            require(scope.get(variable) == "Float", "integer check requires a numeric binding")
+            check = f"({variable} % 1.0 == 0.0)"
+            if method == "isSafeInteger":
+                check = f"({check} && {variable} >= -9007199254740991.0 && {variable} <= 9007199254740991.0)"
+            return check, "Bool"
         if op == "call":
             _, line, local, args = expr
             require(local not in scope, ("parameter" if local in params else "local") + " shadows call target " + local)
@@ -1529,6 +1597,23 @@ def typescript_function(path, name, signature, modules, bindings, imported, outp
                         require(count_name not in scope, "local shadows the UC array length helper")
                         needed.add("count")
                         text, kind = f"{count_name}(length({text}))", "Float"
+                    elif isinstance(key, tuple):
+                        mode, offset = key
+                        prefix = tuple(chain[:index])
+                        if mode == "at":
+                            require(scope.get(offset) == "Float", "array index must be a number binding")
+                            require(bounds.get(("@integer", offset)), "array index needs an integer check")
+                            require(bounds.get(("@nonnegative", offset)), "array index needs a nonnegative check")
+                            require(bounds.get(("@below", offset, *prefix)), "array index must be below this array's length")
+                            require(index_name not in scope, "local shadows the UC index helper")
+                            needed.add("index")
+                            text = f"{text}[{index_name}({offset})]"
+                        else:
+                            require(mode == "end", "index must use the same array's length")
+                            require(0 < offset <= bounds.get(prefix, 0), "end offset needs a sufficient length guard")
+                            require(len(text) <= 2048, "indexed expression limit")
+                            text = f"{text}[length({text}) - {offset}]"
+                        kind = kind[0]
                     else:
                         require(isinstance(key, int), "unsupported array property")
                         require(bounds.get(tuple(chain[:index]), 0) > key, "array index needs a length guard")
@@ -1591,7 +1676,7 @@ def typescript_function(path, name, signature, modules, bindings, imported, outp
                 local_names.add(key)
                 # A later declaration hides the outer binding for the entire block.
                 scope[key] = None
-        bounds = {key: minimum for key, minimum in bounds.items() if key[0] not in local_names}
+        bounds = {key: minimum for key, minimum in bounds.items() if visible_bound(key, local_names)}
         lines = []
         finished = False
         for statement in statements:
@@ -1711,6 +1796,9 @@ def typescript_models(modules, files):
     count_name = "ucArrayCount"
     while count_name in occupied or count_name in function_names:
         count_name += "_"
+    index_name = "ucArrayIndex"
+    while index_name in occupied or index_name in function_names:
+        index_name += "_"
     models, candidates = [], {}
     for path, (item, records, imports, functions) in sorted(modules.items()):
         if path in rejected:
@@ -1742,7 +1830,7 @@ def typescript_models(modules, files):
             symbol = dict(kind="function", name=name, line=signature[0])
             symbols.append(symbol)
             try:
-                code, calls, needed = typescript_function(path, name, signature, modules, bindings, imported[path], output_names, function_names, decimal, count_name)
+                code, calls, needed = typescript_function(path, name, signature, modules, bindings, imported[path], output_names, function_names, decimal, count_name, index_name)
                 candidates[path, name] = (item, symbol, code, calls, needed)
             except NativeOnly as exc:
                 symbol["conversion"] = str(exc)
@@ -1767,6 +1855,8 @@ def typescript_models(modules, files):
                 helpers["decimal"] = wire_decimal_helper(decimal)
             if "count" in needed:
                 helpers["count"] = array_count_helper(count_name)
+            if "index" in needed:
+                helpers["index"] = array_index_helper(index_name)
             converted[key] = code
             symbol.update(conversion="function-candidate", calls=calls, ucName=output_names[key])
             item["functionNote"] = "Use plain immutable data, finite numbers and well-formed Unicode strings. Arrays must be dense and match their declared element types."

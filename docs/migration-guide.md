@@ -158,9 +158,26 @@ export function firstTag(page: Page): string {
 
 Every literal index requires a prior comparison between the same array's `.length` and a whole number. Check each nested array separately. The scanner follows early returns, Boolean negation, branches, ternaries and the right side of `&&` and `||`. A new local binding needs its own check. Checking `rows.length > 0` permits `rows[0]` but leaves `rows[1]` unproven.
 
-A missing proof keeps that function native. Dynamic indexing and array methods are outside the supported syntax and can keep the whole module native. Sparse arrays, mutation, custom accessors and identity comparisons have no mapping. String length is excluded because JavaScript counts UTF-16 code units.
+A missing proof keeps that function native. General index arithmetic and array methods are outside the supported syntax and can keep the whole module native. Sparse arrays, mutation, custom accessors and identity comparisons have no mapping. String length is excluded because JavaScript counts UTF-16 code units.
 
 The generated helper converts an array length to UC `Float` to preserve TypeScript's `number` type. JavaScript array lengths fit exactly. Reading an integer element of a UC wire model uses decimal text, as in the original declaration.
+
+#### Variable indices and offsets from the end
+
+```ts
+export function pick(items: readonly string[], i: number): string {
+  if (!Number.isInteger(i) || i < 0 || i >= items.length) return "missing";
+  return items[i];
+}
+
+export function last(items: string[]): string {
+  return items.length > 0 ? items[items.length - 1] : "empty";
+}
+```
+
+For `items[i]`, use a numeric parameter or immutable local. The path to the read must establish that `i` is an integer, is nonnegative and is strictly less than `items.length`. Use the standard `Number.isInteger(i)` or `Number.isSafeInteger(i)` with a simple name. The scanner follows the comparisons in either operand order. A check on another array or a variable hidden by a new local cannot justify the read. The draft converts the checked number to an integer only where it is used as an index. As elsewhere in the importer, all numbers must be finite.
+
+For `items[items.length - k]`, write a positive whole number literal for `k`. Check that the same array has at least that many entries. For example, `items.length >= 2` permits `items[items.length - 2]`. Index expressions involving arbitrary arithmetic, calls or computed object properties remain unsupported.
 
 ### Calls between TypeScript functions
 

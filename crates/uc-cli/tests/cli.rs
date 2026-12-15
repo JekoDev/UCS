@@ -6702,6 +6702,107 @@ fn migrate_mixed_project_reports_node_groups_and_unique_workspace_hints_without_
 }
 
 #[test]
+fn migrate_typescript_dynamic_indices_require_integrality_and_matching_bounds() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
+    let exe = String::from_utf8(exe.stdout).unwrap();
+    let dir = sandbox();
+    fs::write(dir.join("data.ts"), r#"
+export interface Row { tags: string[] }
+export function pick(items: readonly string[], i: number): string {
+  if (!Number.isInteger(i) || i < 0 || i >= items.length) return "missing";
+  return items[i];
+}
+export function other(items: string[], i: number): string {
+  return items.length > i && 0 <= i && Number.isSafeInteger(i) ? items[i] : "missing";
+}
+export function last(items: string[]): string {
+  return items.length > 0 ? items[items.length - 1] : "empty";
+}
+export function tail(rows: Row[], i: number): string {
+  if (Number.isInteger(i) && i >= 0 && i < rows.length && rows[i].tags.length >= 2)
+    return rows[i].tags[rows[i].tags.length - 2];
+  return "short";
+}
+export function unsafeIndex(xs: string[], i: number): string {
+  return i >= 0 && i < xs.length ? xs[i] : "bad";
+}
+export function unsafeMin(xs: string[], i: number): string {
+  return Number.isInteger(i) && i < xs.length ? xs[i] : "bad";
+}
+export function unsafeMax(xs: string[], i: number): string {
+  return Number.isInteger(i) && i >= 0 && i <= xs.length ? xs[i] : "bad";
+}
+export function wrongList(xs: string[], ys: string[], i: number): string {
+  return Number.isInteger(i) && i >= 0 && i < ys.length ? xs[i] : "bad";
+}
+export function wrongLength(xs: string[], ys: string[]): string {
+  return xs.length > 0 ? xs[ys.length - 1] : "bad";
+}
+export function tooShort(xs: string[]): string {
+  return xs.length > 0 ? xs[xs.length - 2] : "bad";
+}
+export function zero(xs: string[]): string {
+  return xs.length > 0 ? xs[xs.length - 0] : "bad";
+}
+export function shadowIndex(xs: string[], i: number, j: number): string {
+  if (Number.isInteger(i) && i >= 0 && i < xs.length) { const i = j; return xs[i]; }
+  return "bad";
+}
+export function shadowList(xs: string[], i: number, ys: string[]): string {
+  if (Number.isInteger(i) && i >= 0 && i < xs.length) { const xs = ys; return xs[i]; }
+  return "bad";
+}
+export function safe(i: number): boolean { return Number.isSafeInteger(i); }
+"#).unwrap();
+    let output = invoke(&dir, &["migrate", ".", "--python", exe.trim()]);
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let source = report["source"].as_str().unwrap_or_else(|| panic!("{report}"));
+    assert_eq!(report["helperCount"], 2);
+    assert_eq!(report["functionCount"], 5);
+    let symbols = report["files"][0]["symbols"].as_array().unwrap();
+    for (name, reason) in [
+        ("unsafeIndex", "integer check"), ("unsafeMin", "nonnegative check"),
+        ("unsafeMax", "below this array"), ("wrongList", "below this array"),
+        ("wrongLength", "same array"), ("tooShort", "sufficient length"),
+        ("zero", "sufficient length"), ("shadowIndex", "integer check"),
+        ("shadowList", "below this array"),
+    ] {
+        let symbol = symbols.iter().find(|f| f["name"] == name).unwrap();
+        assert!(symbol["conversion"].as_str().unwrap().contains(reason), "{symbol}");
+        assert!(!source.contains(&format!("fn {name}(")));
+    }
+    let program = source.to_owned() + r#"fn main() {
+    let names = ["left", "right", "end"];
+    let empty: Array<String> = [];
+    assert(last(names) == "end");
+    assert(last(empty) == "empty");
+    assert(pick(names, 0.0) == "left");
+    assert(pick(names, 1.0) == "right");
+    assert(other(names, 2.0) == "end");
+    assert(pick(names, -0.0) == "left");
+    assert(pick(names, -1.0) == "missing");
+    assert(pick(names, 0.5) == "missing");
+    assert(other(names, 1.5) == "missing");
+    assert(pick(names, 3.0) == "missing");
+    assert(pick(empty, 0.0) == "missing");
+    assert(pick(names, 4294967295.0) == "missing");
+    assert(tail([Row(empty), Row(names)], 1.0) == "right");
+    assert(tail([Row(empty)], 0.0) == "short");
+    assert(tail([Row(names)], 1.0) == "short");
+    assert(safe(9007199254740991.0) && !safe(9007199254740992.0));
+    assert(safe(-9007199254740991.0) && !safe(-9007199254740992.0));
+    print("checked");
+}"#;
+    for output in run_optimized_split(&program) {
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), "checked");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn migrate_typescript_array_reads_require_proven_bounds_for_the_same_binding() {
     let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
     let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
