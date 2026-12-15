@@ -1,7 +1,46 @@
-# Migration guide
+# Inspect an existing project
 
-Status: no native project importer exists. UC v0.1 only compiles one `.uc` file; it cannot import Python, PHP, TypeScript, or an existing framework project.
+Run the CLI on a stable copy of your project. Choose a trusted Python 3.9+ executable outside the project. The command starts that interpreter explicitly in isolated mode with site initialization and bytecode writing disabled. It parses Python source with the standard library AST. It never imports project modules, installs dependencies or runs a build.
 
-When import work begins, use a copy or a version-control checkpoint. Analyze project structure and dependencies without executing build scripts. Produce a conversion report that separates representable logic, target-only code, unsupported syntax, and unresolved dependencies. Do not modify the original project during analysis. Any reverse edit must be validated and previewed before writing.
+```powershell
+$python = (Get-Command python.exe).Source
+uc migrate ./existing-app --python $python
+uc migrate ./existing-app --python $python --models
+```
 
-See [REVERSE_COMPILATION_SPEC.md](../REVERSE_COMPILATION_SPEC.md) for the future bounded-import design.
+The first command prints a JSON report. Review the file list and skipped entries before relying on its coverage. Paths are relative to the selected root. The report can contain private paths, identifiers and URL patterns. Review it before sharing.
+
+- `files` lists directories, file languages inferred from extensions, and per-file analysis. Python entries include static import names, top-level functions, classes, annotated fields, methods and route hints. Other languages remain native file references.
+- `frameworkHints` reports imports of Flask, FastAPI, Starlette or Django. Route hints describe decorators such as `@app.get("/items")`. They cannot establish runtime registration, prefixes, permissions or resolved dependency versions.
+- `matchingFunctions` groups identical Python function syntax trees, ignoring source positions and comments. Identical functions can still use different global bindings.
+- `models` contains a UC declaration fragment or null. A schema candidate is a structural mapping only. Review value ranges, immutability and serialization before adopting it. If the combined schema fails validation, inspect `diagnostics` for target and candidate line information. No partial schema is emitted.
+
+## Try a schema
+
+Put this in a separate Python module in the inspected directory.
+
+```python
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Product:
+    name: str
+    price: float
+    tags: list[str]
+```
+
+The second command prints the checked declarations alone. Copy the reviewed fragment into a UC source, then check your actual project. The temporary main function used for validation is omitted.
+
+```uc
+model Product {
+    name: String
+    price: Float
+    tags: Array<String>
+}
+```
+
+A module must contain a direct dataclass import followed by plain frozen dataclasses. A module docstring and future import may precede the import. Supported annotations are str, bool, int, float, same-module class names and a single list layer. Defaults, inheritance, custom methods, additional imports and mixed application logic keep that module native. The scanner preserves the original files. No runtime behavior is translated. Use [reverse preview](../REVERSE_COMPILATION_SPEC.md) separately for tracked UC-generated outputs.
+
+## Limits
+
+The scan skips dot-prefixed entries, links below the root, special files, common build and dependency directories, and directories beyond depth 32. Python files must be UTF-8 and at most 1 MiB. A scan exceeding 10,000 entries or 16 MiB of Python input fails. Combined model review is limited to 128 declarations and 128 KiB. Syntax errors and unreadable files appear as skipped entries. These bounds do not provide a sandbox for hostile input. Use a trusted interpreter and a stable local snapshot.

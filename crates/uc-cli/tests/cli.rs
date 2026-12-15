@@ -5393,3 +5393,58 @@ fn catalog_serves_persistent_uc_models_over_loopback_on_both_frameworks() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn migrate_reports_native_code_and_checks_frozen_schemas_without_executing_modules() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
+    let exe = String::from_utf8(exe.stdout).unwrap();
+    let dir = sandbox();
+    let models = "from dataclasses import dataclass\n@dataclass(frozen=True)\nclass Product:\n    name: str\n    price: float\n@dataclass(frozen=True)\nclass Page:\n    items: list[Product]\n    more: bool\n";
+    fs::write(dir.join("models.py"),models).unwrap();
+    let native = "from fastapi import FastAPI\nopen('EXECUTED', 'w')\n@app.get('/items')\ndef items(): return []\n";
+    fs::write(dir.join("api.py"),native).unwrap();
+    fs::create_dir(dir.join("src")).unwrap();
+    fs::write(dir.join("src/copy.py"),native).unwrap();
+    fs::write(dir.join("src/client.ts"),"").unwrap();
+    fs::write(dir.join("broken.py"),"class").unwrap();
+    fs::write(dir.join("ast.py"),"raise Exception()").unwrap();
+    fs::write(dir.join("mutable.py"),models.replace("frozen=True","frozen=False")).unwrap();
+    fs::write(dir.join("defaults.py"),models.replace("price: float","price: float = 1.0")).unwrap();
+    fs::write(dir.join(".env"),"PRIVATE").unwrap();
+    let run = |models_only: bool| {
+        let mut args = vec!["migrate",".","--python",exe.trim()];
+        if models_only { args.push("--models"); }
+        invoke(&dir,&args)
+    };
+    let out = run(false);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let file = |path:&str| report["files"].as_array().unwrap().iter().find(|f| f["path"] == path).unwrap();
+    assert_eq!(report["frameworkHints"][0],"fastapi");
+    assert_eq!(report["matchingFunctions"][0].as_array().unwrap().len(),2);
+    assert_eq!(file("api.py")["routeHints"][0]["path"],"/items");
+    assert_eq!(file("models.py")["status"],"schema-candidate");
+    assert_eq!(file("mutable.py")["status"],"native");
+    assert_eq!(file("defaults.py")["status"],"native");
+    assert_eq!(file("broken.py")["reason"],"SyntaxError");
+    assert_eq!(file("src/client.ts")["language"],"TypeScript");
+    assert_eq!(file(".env")["reason"],"hidden");
+    let draft = run(true);
+    assert!(draft.status.success(), "{}",String::from_utf8_lossy(&out.stdout));
+    let uc = String::from_utf8(draft.stdout).unwrap();
+    assert_eq!(report["models"],uc);
+    assert!(uc.contains("items: Array<Product>"));
+    assert!(uc.contains("price: Float"));
+    assert!(!dir.join("EXECUTED").exists());
+    assert!(!dir.join("__pycache__").exists());
+    assert_eq!(fs::read_to_string(dir.join("models.py")).unwrap(),models);
+    fs::write(dir.join("duplicate.py"),models).unwrap();
+    let conflict: serde_json::Value = serde_json::from_slice(&run(false).stdout).unwrap();
+    assert!(conflict["models"].is_null());
+    assert!(!conflict["diagnostics"].as_array().unwrap().is_empty());
+    let refused = run(true);
+    assert!(!refused.status.success() && refused.stdout.is_empty());
+    assert!(!invoke(&dir,&["migrate",".","--python","python"]).status.success());
+    fs::remove_dir_all(dir).unwrap();
+}

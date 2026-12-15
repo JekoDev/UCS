@@ -1,5 +1,7 @@
 # UC / UC Studio Implementation Plan
 
+The [native migration CLI](docs/migration-guide.md) covers read-only inventory and structural conversion of simple frozen Python dataclasses. Remaining work includes the Studio import wizard, dependency resolution, additional languages and reviewed conversion of executable logic.
+
 The read-only API diagram covers checked UC handlers, input and response types, and reachable UC database operations. Native routes and runtime tracing remain outside this view.
 
 The Architecture dock includes a view of UC models and typed field relationships. The SQLite view shows physical tables and foreign keys from the shared export plan. The first diagram edits add models and fields. Optional initial values update UC constructors across project targets. Database migrations and broader UML operations remain open.
