@@ -495,6 +495,27 @@ async function checkRenameRestoration(view) {
   await rename("section", "renamedSection");
   if (document.querySelectorAll(".dirty-tab-marker").length !== 2)
     throw Error("Expected the declaration and caller to be unsaved");
+  if (!undo(view()) || view().state.doc.toString() !== initial || select(".dirty-tab-marker"))
+    throw Error("Rename undo did not restore both files");
+  if (!redo(view()) || document.querySelectorAll(".dirty-tab-marker").length !== 2)
+    throw Error("Rename redo did not restore both drafts");
+  const open = async (path, expected) => {
+    select(`.source-item[title="src/${path}.uc"]`).click();
+    await until("open " + path, () => !view().state.readOnly && view().state.doc.toString().includes(expected));
+  };
+  await open("usage", "caller() { renamedSection(); }");
+  const caller = view().state.doc.toString();
+  view().dispatch({changes:{from:caller.length,insert:"// independent edit\n"}});
+  await open("scroll", "fn renamedSection(");
+  undo(view());
+  if (!view().state.doc.toString().includes("fn renamedSection(") ||
+      !select("#toast").textContent.includes("usage.uc")) throw Error("Partial undo after caller edit");
+  await open("usage", "// independent edit");
+  if (!undo(view()) || view().state.doc.toString() !== caller) throw Error("Independent edit was lost");
+  await open("scroll", "fn renamedSection(");
+  if (!undo(view()) || view().state.doc.toString() !== initial || select(".dirty-tab-marker"))
+    throw Error("Blocked undo consumed the rename");
+  if (!redo(view())) throw Error("Missing rename redo");
   await rename("renamedSection", "section");
   if (view().state.doc.toString() !== initial || select(".dirty-tab-marker") ||
       !select("#save-file").disabled || !select("#live-plan-status").hidden)

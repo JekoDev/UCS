@@ -120,6 +120,8 @@ After 220 ms without edits or cursor movement, a focused UC source tab with one 
 
 ## Structural editing
 
+A rename is one isolated history event in the initiating tab. Verify the original identifier at every UTF-16 range and check the complete proposed source set before opening additional tabs. Preserve caller line endings. Undo and redo for multi-file renames and constructor updates must check tab identity, expected related text and disk-change flags before advancing editor history. A conflict names the file and leaves the event pending. A secondary tab reopened under the same path has a different identity.
+
 The UC syntax tree defines folds inside multiline blocks, array literals and block comments. Delimiters stay visible. A gutter and palette commands control the current fold or all folds in the active UC file. Indentation uses four spaces inside blocks and arrays and aligns closing delimiters to the enclosing level. The editor supports simultaneous selections. Generated previews and busy source editors disable both DOM editing and CodeMirror editing commands.
 
 ## Closing and editor updates

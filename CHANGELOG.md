@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Studio now undoes and redoes a function rename across files in one step. A conflicting tab blocks the whole step for renames and model constructor updates.
+
 Studio clears the unsaved marker when edits return to the saved content. Undoing the last draft restores the saved preview and cancels pending Auto Generate work.
 
 Find in files now offers Match case, Whole word and Regex. Option changes invalidate stale results and incomplete scans report their limits.

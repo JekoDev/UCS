@@ -1,5 +1,7 @@
 # Target capabilities
 
+Studio checks rename proposals across configured targets. Undo and redo coordinate the affected UC buffers. Generated files follow the existing manual and automatic generation settings.
+
 Studio restores the saved project preview for every target when the final edited source returns to its saved content. Other unsaved tabs continue to participate in validation.
 
 Studio search options apply to included UC sources across all targets. Regex search uses the desktop Rust engine. Generated outputs remain outside project search.

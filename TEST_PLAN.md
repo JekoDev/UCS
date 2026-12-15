@@ -1,5 +1,7 @@
 # Test plan
 
+Rename an exported function with a caller in a second file. Undo and redo from the initiating tab. Edit the caller independently, verify the next undo changes neither file, undo the caller edit and retry. Check reopened or missing tabs, disk conflicts, previously unsaved caller text, malformed ranges, CRLF and UTF-16 positions.
+
 Check exact restoration after manual edits, undo, redo and coordinated model edits. Verify Unicode and CRLF, changed save baselines, other unsaved tabs and immutable document comparison without flattening. Exercise split preview, queued Auto Generate cancellation and project switching without an intervening save in the Windows harness.
 
 In Find in files, search an unsaved line with an emoji, mixed case and identifier suffixes. Switch modes, check invalid regex feedback and navigate to the exact UTF-16 range. Confirm the file on disk did not change. Check overlapping literals, Unicode word boundaries and empty matches.

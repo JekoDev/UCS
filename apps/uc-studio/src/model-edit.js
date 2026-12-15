@@ -1,24 +1,3 @@
-import {StateEffect} from "@codemirror/state";
-import {invertedEffects} from "@codemirror/commands";
-
-// Keep secondary buffers attached to the declaration's undo/redo history.
-export const relatedEdits = StateEffect.define();
-export const relatedHistory = invertedEffects.of(transaction => transaction.effects
-  .filter(effect => effect.is(relatedEdits))
-  .map(effect => relatedEdits.of(effect.value.map(({entry,before,after}) =>
-    ({entry,before:after,after:before})))));
-
-export function applyRelated(documents, edits) {
-  if (edits.some(({entry,before}) => documents.get(entry.key) !== entry ||
-      entry.diskStatus || entry.text !== before)) return false;
-  for (const {entry,after} of edits) {
-    entry.text = after;
-    entry.dirty = after !== entry.savedText;
-    documents.set(entry.key,entry);
-  }
-  return true;
-}
-
 export function initialValue(models, type, many, raw) {
   let parsed;
   try { parsed = JSON.parse(raw); }

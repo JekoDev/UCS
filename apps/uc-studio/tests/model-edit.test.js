@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {history, undo, redo} from "@codemirror/commands";
 import {SourceDocument} from "../src/source-document.js";
-import {applyRelated, relatedEdits, relatedHistory, constructorEdits, initialValue} from "../src/model-edit.js";
+import {applyRelated, relatedEdits, relatedHistory} from "../src/project-edits.js";
+import {constructorEdits, initialValue} from "../src/model-edit.js";
 import {EditorState, Text} from "@codemirror/state";
 import {declaration, modelInsertion} from "../src/model-edit.js";
 

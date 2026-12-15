@@ -19,7 +19,8 @@ import { lspOffset, prepareFix } from "./quick-fix.js";
 import { applyFormatting } from "./format-source.js";
 import { nativeOffset, toolchainDialog } from "./toolchains.js";
 import { previewBase, previewFiles, syncPreviewTabs, validationInput, previewResult, livePlanChanges, previewTimer, splitDelay, previewWarning, validationQueue } from "./live-preview.js";
-import { applyRelated, constructorEdits, modelDialog, modelInsertion, relatedEdits, relatedHistory } from "./model-edit.js";
+import { applyRelated, relatedConflict, relatedEdits, relatedHistory, renamePlan } from "./project-edits.js";
+import { constructorEdits, modelDialog, modelInsertion } from "./model-edit.js";
 import { architecture } from "./architecture.js";
 import { bindSourceView, rememberSourceView, resumeSource } from "./tab-history.js";
 import { adjacentProblem, offsetForColumn, problemPosition } from "./problem-navigation.js";
@@ -1226,21 +1227,6 @@ function quickFix(view) {
   return true;
 }
 
-function offsetInText(text, position) {
-  if (!Number.isInteger(position?.line) || !Number.isInteger(position?.character) || position.line < 0 || position.character < 0) return null;
-  let lineStart = 0;
-  for (let line = 0; line < position.line; line += 1) {
-    const newline = text.indexOf("\n", lineStart);
-    if (newline < 0) return null;
-    lineStart = newline + 1;
-  }
-  const newline = text.indexOf("\n", lineStart);
-  let lineEnd = newline < 0 ? text.length : newline;
-  if (lineEnd > lineStart && text[lineEnd - 1] === "\r") lineEnd -= 1;
-  if (position.character > lineEnd - lineStart) return null;
-  return lineStart + position.character;
-}
-
 function clearReferenceResults() {
   currentReferenceResults = null;
   renderReferences();
@@ -1359,6 +1345,9 @@ async function submitRename(event) {
   const submitButton = $("#rename-submit");
   submitButton.disabled = true;
   try {
+    const root = project.root;
+    const view = editorView;
+    const original = view.state.doc;
     const overrides = otherSources(documents, pending.docEntry);
     const result = await invoke("inspect_source", {
       relativePath: pending.docEntry.path,
@@ -1379,35 +1368,26 @@ async function submitRename(event) {
       showToast("Rename was rejected; check the identifier and compiler diagnostics.", "warning");
       return;
     }
-    const prepared = [];
-    for (const file of files) {
-      if (typeof file?.path !== "string" || !Array.isArray(file.edits)) throw new Error("UC returned an invalid rename result.");
-      let docEntry = documents.get(`source:${file.path}`);
-      if (!docEntry) {
-        const text = await invoke("read_source", { relativePath: file.path });
-        docEntry = new SourceDocument(file.path, text);
-        documents.set(docEntry.key, docEntry);
-      }
-      const edits = file.edits.map((edit) => {
-        const from = offsetInText(docEntry.text, edit?.range?.start);
-        const to = offsetInText(docEntry.text, edit?.range?.end);
-        if (from === null || to === null || to < from || typeof edit?.newText !== "string") {
-          throw new Error(`UC returned an invalid rename edit for ${file.path}.`);
-        }
-        return { from, to, insert: edit.newText };
-      }).sort((left, right) => left.from - right.from || left.to - right.to);
-      for (let index = 1; index < edits.length; index += 1) {
-        if (edits[index].from < edits[index - 1].to) throw new Error(`UC returned overlapping rename edits for ${file.path}.`);
-      }
-      prepared.push({ docEntry, edits });
-    }
+    const prepared = new Map();
     const renamedOverrides = { ...overrides };
-    for (const { docEntry, edits } of prepared) {
-      let updated = docEntry.text;
-      for (const edit of [...edits].reverse()) updated = updated.slice(0, edit.from) + edit.insert + updated.slice(edit.to);
-      renamedOverrides[docEntry.path] = updated;
+    for (const file of files) {
+      if (!project.sources.includes(file?.path) || !Array.isArray(file.edits) || prepared.has(file.path)) {
+        throw new Error("UC returned an invalid rename result.");
+      }
+      const existing = documents.get("source:" + file.path);
+      const entry = existing ?? new SourceDocument(file.path, await invoke("read_source", {relativePath:file.path}));
+      const before = entry.text;
+      if (existing && entry !== pending.docEntry && overrides[file.path] !== before) {
+        throw Error(`${file.path} changed. Start the rename again.`);
+      }
+      const text = entry === pending.docEntry ? original.toString() : before;
+      const {changes, after} = renamePlan(text, file.edits, pending.placeholder, newName);
+      prepared.set(file.path, {entry, existing, before, changes, after});
+      renamedOverrides[file.path] = after;
     }
-    const renamedSource = renamedOverrides[pending.docEntry.path] ?? pending.sourceText;
+    const active = prepared.get(pending.docEntry.path);
+    if (!active || active.entry !== pending.docEntry) throw Error("Missing active source in rename.");
+    const renamedSource = active.after;
     delete renamedOverrides[pending.docEntry.path];
     const { diagnostics } = await invoke("validate_source", {
       relativePath: pending.docEntry.path,
@@ -1419,18 +1399,24 @@ async function submitRename(event) {
       const affectedTargets = [...new Set(errors.map((diagnostic) => diagnostic.target).filter(Boolean))];
       throw new Error(`Rename would introduce ${errors.length} compiler error${errors.length === 1 ? "" : "s"}${affectedTargets.length ? ` for ${affectedTargets.join(", ")}` : ""}.`);
     }
-    if (activeKey !== pending.docEntry.key || pending.docEntry.text !== pending.sourceText || editorTarget !== pending.target || !editorView) {
+    const related = [...prepared.values()].filter(item => item !== active);
+    const latest = otherSources(documents, pending.docEntry);
+    if (pendingRename !== pending || !$("#rename-dialog").open || project?.root !== root ||
+        editorView !== view || view.state.doc !== original || view.state.readOnly ||
+        editorTarget !== pending.target || activeKey !== pending.docEntry.key ||
+        Object.keys(overrides).length !== Object.keys(latest).length ||
+        Object.keys(overrides).some(path => overrides[path] !== latest[path]) ||
+        [...prepared.values()].some(({entry,existing,before}) =>
+          documents.get(entry.key) !== existing || entry.diskStatus || entry.text !== before)) {
       throw new Error("The source changed. Start the rename again.");
     }
     $("#rename-dialog").close();
-    // Dispatch the active file last so its listener sees the final set of drafts.
-    const active = prepared.find(({docEntry}) => docEntry.key === activeKey);
-    for (const { docEntry } of prepared) {
-      if (docEntry.key === activeKey) continue;
-      docEntry.text = renamedOverrides[docEntry.path];
-      docEntry.dirty = docEntry.text !== docEntry.savedText;
-    }
-    if (active) editorView.dispatch({ changes: active.edits });
+    for (const {entry} of related) documents.set(entry.key,entry);
+    view.dispatch({
+      changes:active.changes,
+      effects:related.length ? relatedEdits.of(related.map(({entry,before,after}) => ({entry,before,after}))) : [],
+      annotations:isolateHistory.of("full"),
+    });
     renderFileTabs();
     showToast(`Renamed to ${newName}. Save the changed source files to keep it.`, "success");
   } catch (error) {
@@ -5134,6 +5120,14 @@ function activateDocument(key) {
   let renderTrail;
   editorView = new EditorView({
     scrollTo: tab.scrollTo,
+    dispatchTransactions(transactions, view) {
+      const conflict = isSource && relatedConflict(documents, docEntry, transactions);
+      if (conflict) {
+        showToast(`Project edit stopped. ${conflict} changed or closed. No files were edited.`, "warning");
+        return;
+      }
+      view.update(transactions);
+    },
     state: EditorState.create({
       doc: tab.doc,
       selection: tab.selection,
@@ -5199,7 +5193,7 @@ function activateDocument(key) {
           for (const tr of update.transactions) for (const effect of tr.effects) {
             if (!effect.is(relatedEdits)) continue;
             if (!applyRelated(documents,effect.value)) {
-              showToast("Other sources changed. Only the active file was updated. Review constructor calls.", "warning");
+              showToast("Other sources changed during a project edit. Review the affected files.", "warning");
             }
             renderFileTabs();
           }

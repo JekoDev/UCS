@@ -32,7 +32,7 @@ For example, add Order with an items field of type Product and select the array 
 
 When adding a field to an existing model, review the list of UC constructor calls across all project targets. Select **Update existing constructor calls** and enter a JSON value to append at each call. For a String field, enter "guest" including quotes. For arrays, use [] or a list of typed values. For model references, provide an object with exactly the declared fields. Quote large 64-bit integers to keep every digit.
 
-Validation errors leave the draft unchanged. Undo and redo from the declaration tab also update the related buffers while they remain open and unchanged. If a related buffer changed or closed, Studio warns and only edits the declaration file. Review any remaining diagnostics before saving. Existing databases and native API clients require separate updates.
+Validation errors leave the draft unchanged. Undo and redo from the declaration tab also update the related buffers while they remain open and unchanged. If a related buffer changed or closed, Studio stops the whole step and names the conflicting file. Review any remaining diagnostics before saving. Existing databases and native API clients require separate updates.
 
 ## Trace an API request
 
@@ -163,6 +163,8 @@ In UC source, pause inside a function call to see its signature. The current par
 UC Studio is the first local desktop shell for the Unified Code compiler. It currently opens or creates a `uc.project`, edits UC source, shows compiler diagnostics, previews generated files without writing, and generates files after compiler and output-conflict checks.
 
 ## Editor shortcuts
+
+To undo or redo a project rename, use the tab where you pressed **F2**. Keep the affected tabs open. If you edit a caller independently, undo that edit in its tab first, then retry the rename undo. Studio names the conflicting file and leaves the whole step pending. Closing and reopening a related tab breaks the link to that history step. In that case, review your edits and use a new rename to reverse the change.
 
 Undoing all changes or typing the saved content again clears **Unsaved**. If no other source has edits, Studio shows the saved preview and cancels pending automatic generation. Redo marks the file as edited again. Applying a merge or recovering a draft still requires review.
 
