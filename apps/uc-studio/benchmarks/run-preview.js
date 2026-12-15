@@ -190,7 +190,7 @@ async function runPreview() {
       const sample = join(root,"hello-uc");
       assert.match(readFileSync(join(sample,"uc.project"),"utf8"), /^target=javascript\r?$/m);
       assert.equal(existsSync(join(sample,".git")),false);
-      console.log("Verified first-run setup, PATH inventory, reviewed JavaScript example and direct UC execution with drafts, stop and test error navigation");
+      console.log("Verified first-run setup, PATH inventory, reviewed JavaScript example and direct UC execution with drafts, stop and test error navigation plus direct UC debugging, conditional stops, watches and stepping");
     }
     if (stage === "testHistory") {
       const marker = messages.find(message => message.includes(" READY debug-pid "));

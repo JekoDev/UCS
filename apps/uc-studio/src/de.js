@@ -610,6 +610,7 @@ export default {
   "Analysis uses the active target. Only selected metadata is included. Check the JSON before sending.": "Die Analyse verwendet die aktive Zielsprache. Nur ausgewählte Metadaten werden einbezogen. Prüfe das JSON vor dem Senden.",
   "Project or target changed. Review the request again.": "Projekt oder Zielsprache geändert. Prüfe die Anfrage erneut.",
   "Project context exceeds 64 KiB. Choose fewer sections.": "Projektkontext über 64 KiB. Wähle weniger Bereiche aus.",
+  "Debug UC": "UC debuggen",
   "Run UC…": "UC starten…",
   "Run UC directly": "UC direkt ausführen",
   "Run trusted UC in memory using the active target profile. No generated files or external runtime. Database operations are unavailable.": "Führe vertrauenswürdigen UC-Code mit dem aktiven Zielprofil im Speicher aus. Es werden keine Dateien erzeugt. Eine externe Laufzeit ist nicht nötig. Datenbankzugriffe sind nicht verfügbar.",

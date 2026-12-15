@@ -30,7 +30,92 @@ enum Flow {
 type Frame = HashMap<SymbolId, Value>;
 type Result<T> = std::result::Result<T, (Span, String)>;
 
+/// Read-only state of one active UC call. Bindings follow lexical scopes.
+pub struct DebugFrame {
+    pub name: String,
+    pub span: Span,
+    locals: Vec<(SymbolId, String, Value)>,
+}
+
+pub enum DebugScalar<'a> {
+    Int(i64),
+    Float(f64),
+    Bool(bool),
+    Text(&'a str),
+}
+
+impl DebugFrame {
+    /// Innermost binding first. Strings and collection previews are bounded.
+    pub fn bindings(&self) -> impl Iterator<Item = (&str, String)> {
+        self.locals
+            .iter()
+            .rev()
+            .map(|(_, name, v)| (name.as_str(), v.preview(0)))
+    }
+    pub fn scalar(&self, name: &str) -> Option<DebugScalar<'_>> {
+        let (_, _, value) = self.locals.iter().rev().find(|(_, key, _)| key == name)?;
+        match value {
+            Text(s) => Some(DebugScalar::Text(s)),
+            Int(n) => Some(DebugScalar::Int(*n)),
+            Float(n) => Some(DebugScalar::Float(*n)),
+            Bool(v) => Some(DebugScalar::Bool(*v)),
+            Items(_) | Unit => None,
+        }
+    }
+}
+
+impl Value {
+    fn preview(&self, depth: usize) -> String {
+        match self {
+            Int(v) => v.to_string(),
+            Float(v) => crate::format_float_literal(*v).unwrap(),
+            Bool(v) => v.to_string(),
+            Text(v) => {
+                let mut text: String = v.chars().take(80).collect();
+                if text.len() < v.len() {
+                    text.push('…');
+                }
+                format!("{text:?}")
+            }
+            Items(values) if depth > 0 => format!("[… {}]", values.len()),
+            Items(values) => {
+                let mut parts = values
+                    .iter()
+                    .take(5)
+                    .map(|v| v.preview(depth + 1))
+                    .collect::<Vec<_>>();
+                if values.len() > 5 {
+                    parts.push("…".to_owned());
+                }
+                format!("[{}]", parts.join(", "))
+            }
+            Unit => "Unit".to_owned(),
+        }
+    }
+}
+
+pub type DebugHook<'a> = dyn FnMut(&[DebugFrame], Option<&str>) -> bool + 'a;
+
+struct Trace<'a> {
+    stack: Vec<DebugFrame>,
+    hook: &'a mut DebugHook<'a>,
+}
+
+impl Trace<'_> {
+    fn current(&mut self) -> &mut DebugFrame {
+        self.stack.last_mut().unwrap()
+    }
+    fn visit(&mut self, span: Span) -> Result<()> {
+        self.current().span = span;
+        if !(self.hook)(&self.stack, None) {
+            return Err((span, "Cancelled".into()));
+        }
+        Ok(())
+    }
+}
+
 struct Machine<'a> {
+    trace: Option<Trace<'a>>,
     functions: HashMap<&'a str, &'a TypedFunction>,
     out: &'a mut dyn Write,
     steps: u64,
@@ -46,6 +131,17 @@ pub fn interpret(
     steps: u64,
     out: &mut dyn Write,
     interrupt: &dyn Fn() -> Option<&'static str>,
+) -> std::result::Result<(), (Span, String)> {
+    interpret_observed(suite, test, steps, out, interrupt, None)
+}
+
+pub fn interpret_observed<'a>(
+    suite: &'a TestSuite,
+    test: Option<&str>,
+    steps: u64,
+    out: &'a mut dyn Write,
+    interrupt: &'a dyn Fn() -> Option<&'static str>,
+    hook: Option<&'a mut DebugHook<'a>>,
 ) -> std::result::Result<(), (Span, String)> {
     let functions: HashMap<_, _> = suite
         .program()
@@ -68,13 +164,25 @@ pub fn interpret(
     let entry = test.unwrap_or("main");
     let start = functions[entry].name_span;
     let mut machine = Machine {
+        trace: hook.map(|hook| Trace {
+            stack: Vec::new(),
+            hook,
+        }),
         functions,
         out,
         steps,
         allocation: 128 * 1024 * 1024,
         interrupt,
     };
-    machine.call(entry, vec![], start, 0)?;
+    if let Err((span, reason)) = machine.call(entry, vec![], start, 0) {
+        if let Some(trace) = &mut machine.trace {
+            if !trace.stack.is_empty() && reason != "Cancelled" {
+                trace.current().span = span;
+                (trace.hook)(&trace.stack, Some(&reason));
+            }
+        }
+        return Err((span, reason));
+    }
     machine.out.flush().map_err(|e| (start, e.to_string()))
 }
 
@@ -130,13 +238,29 @@ impl Machine<'_> {
             ("assert", [Bool(false), Text(s)]) => Err((span, format!("UC assertion failed: {s}"))),
             _ => {
                 let function = self.functions[name];
+                if let Some(trace) = &mut self.trace {
+                    trace.stack.push(DebugFrame {
+                        name: name.to_owned(),
+                        span: function.name_span,
+                        locals: function
+                            .parameters
+                            .iter()
+                            .zip(&values)
+                            .map(|(p, v)| (p.id, p.name.clone(), v.clone()))
+                            .collect(),
+                    });
+                }
                 let mut frame = function
                     .parameters
                     .iter()
                     .map(|p| p.id)
                     .zip(values)
                     .collect();
-                match self.block(&function.body, &mut frame, depth + 1)? {
+                let flow = self.block(&function.body, &mut frame, depth + 1)?;
+                if let Some(trace) = &mut self.trace {
+                    trace.stack.pop();
+                }
+                match flow {
                     Flow::Return(v) => Ok(v),
                     _ => Ok(Unit),
                 }
@@ -145,8 +269,26 @@ impl Machine<'_> {
     }
 
     fn block(&mut self, body: &[Stmt], frame: &mut Frame, depth: usize) -> Result<Flow> {
+        if self.trace.is_none() {
+            return self.statements(body, frame, depth);
+        }
+        let start = self.trace.as_mut().unwrap().current().locals.len();
+        let flow = self.statements(body, frame, depth)?;
+        self.trace
+            .as_mut()
+            .unwrap()
+            .current()
+            .locals
+            .truncate(start);
+        Ok(flow)
+    }
+
+    fn statements(&mut self, body: &[Stmt], frame: &mut Frame, depth: usize) -> Result<Flow> {
         for stmt in body {
             self.tick(stmt.span, depth)?;
+            if let Some(trace) = &mut self.trace {
+                trace.visit(stmt.span)?;
+            }
             match &stmt.kind {
                 S::Let {
                     id,
@@ -155,6 +297,16 @@ impl Machine<'_> {
                 }
                 | S::Assignment { id, value, .. } => {
                     let v = self.eval(value, frame, depth + 1)?;
+                    if let Some(trace) = &mut self.trace {
+                        let locals = &mut trace.current().locals;
+                        if let S::Let { name, .. } = &stmt.kind {
+                            locals.push((*id, name.clone(), v.clone()));
+                        } else if let Some(local) =
+                            locals.iter_mut().rev().find(|(symbol, _, _)| symbol == id)
+                        {
+                            local.2 = v.clone();
+                        }
+                    }
                     frame.insert(*id, v);
                 }
                 S::Call(e) => {
@@ -188,12 +340,20 @@ impl Machine<'_> {
                         match self.block(body, frame, depth + 1)? {
                             Flow::Break => break,
                             ret @ Flow::Return(_) => return Ok(ret),
-                            _ => (),
+                            _ => {
+                                if let Some(trace) = &mut self.trace {
+                                    trace.visit(stmt.span)?;
+                                }
+                            }
                         }
                     }
                 }
                 S::For {
-                    id, iterable, body, ..
+                    id,
+                    name,
+                    iterable,
+                    body,
+                    ..
                 } => {
                     let v = self.eval(iterable, frame, depth + 1)?;
                     let iter: Box<dyn Iterator<Item = Value> + '_> = match &v {
@@ -203,8 +363,18 @@ impl Machine<'_> {
                     };
                     for item in iter {
                         self.tick(stmt.span, depth)?;
+                        if let Some(trace) = &mut self.trace {
+                            trace
+                                .current()
+                                .locals
+                                .push((*id, name.clone(), item.clone()));
+                        }
                         frame.insert(*id, item);
-                        match self.block(body, frame, depth + 1)? {
+                        let flow = self.block(body, frame, depth + 1)?;
+                        if let Some(trace) = &mut self.trace {
+                            trace.current().locals.pop();
+                        }
+                        match flow {
                             Flow::Break => break,
                             ret @ Flow::Return(_) => return Ok(ret),
                             _ => (),
@@ -376,4 +546,99 @@ fn compare<T: PartialOrd>(op: Op, a: T, b: T) -> Value {
         Op::GreaterEqual => a >= b,
         _ => unreachable!("checked comparison"),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{SourceUnit, Target};
+
+    #[test]
+    fn lexical_bindings_and_exception_stack_survive_nested_calls() {
+        let units = [SourceUnit {
+            path: "main.uc".into(),
+            source: r#"fn helper(n: Int) { assert(false, "stop"); }
+fn main() {
+    var count = 0;
+    for item in [7] {
+        let temp = item;
+        count = temp;
+        print(count);
+    }
+    helper(count);
+}"#
+            .into(),
+        }];
+        let (suite, issues) = TestSuite::discover(&units, false, Target::JavaScript);
+        let suite = suite.unwrap_or_else(|| panic!("{issues:?}"));
+        let mut stops = Vec::new();
+        let mut out = Vec::new();
+        let result = interpret_observed(
+            &suite,
+            None,
+            1000,
+            &mut out,
+            &|| None,
+            Some(&mut |stack, error| {
+                let top = stack.last().unwrap();
+                let line = suite.location(top.span).1.start.line;
+                if line == 6 {
+                    assert!(matches!(top.scalar("temp"), Some(DebugScalar::Int(7))));
+                    assert!(matches!(top.scalar("item"), Some(DebugScalar::Int(7))));
+                }
+                if line == 9 {
+                    assert!(top.scalar("temp").is_none() && top.scalar("item").is_none());
+                }
+                if error.is_some() {
+                    assert_eq!(stack.len(), 2);
+                    assert_eq!(top.name, "helper");
+                    assert!(matches!(top.scalar("n"), Some(DebugScalar::Int(7))));
+                    assert!(matches!(
+                        stack[0].scalar("count"),
+                        Some(DebugScalar::Int(7))
+                    ));
+                }
+                stops.push((line, error.is_some()));
+                true
+            }),
+        );
+        assert!(result.unwrap_err().1.contains("UC assertion failed"));
+        assert_eq!(out, b"7\n");
+        assert_eq!(
+            stops,
+            [
+                (3, false),
+                (4, false),
+                (5, false),
+                (6, false),
+                (7, false),
+                (9, false),
+                (1, false),
+                (1, true)
+            ]
+        );
+    }
+
+    #[test]
+    fn observer_can_stop_before_output_and_revisit_loop_conditions() {
+        let units = [SourceUnit {
+            path: "a.uc".into(),
+            source: "fn main() { while (true) {} }".into(),
+        }];
+        let suite = TestSuite::discover(&units, false, Target::Rust).0.unwrap();
+        let mut count = 0;
+        let result = interpret_observed(
+            &suite,
+            None,
+            100,
+            &mut Vec::new(),
+            &|| None,
+            Some(&mut |_, _| {
+                count += 1;
+                count < 3
+            }),
+        );
+        assert_eq!(result.unwrap_err().1, "Cancelled");
+        assert_eq!(count, 3);
+    }
 }

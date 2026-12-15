@@ -811,6 +811,63 @@ export async function checkSetup(begin, reopen, folder, view) {
   await until("direct error jump", () => !find("direct-dialog").open &&
     view().state.selection.main.head === draft.indexOf("assert"));
   if (!undo(view()) || !view().state.doc.eq(beforeRun)) throw Error("Direct execution mutated source");
+  const debugDraft = [
+    "fn twice(n: Int) -> Int {", "    let v = n * 2;", "    return v;", "}",
+    "fn main() {", "    print(twice(1));", "    print(twice(2));",
+    '    assert(false, "debug fixture");', "}",
+    "@test fn loopTest() { while (true) {} }",
+  ].join("\n");
+  view().dispatch({changes:{from:0,to:beforeRun.length,insert:debugDraft}});
+  const command = name => document.querySelector('#debug-dialog [data-debug="' + name + '"]').click();
+  async function debugEntry(name,line) {
+    click("run-uc");
+    await ready();
+    click("direct-draft");
+    await ready();
+    find("direct-entry").value = name;
+    click("direct-debug");
+    await until("UC debugger entry", () => {
+      if (find("debug-state")?.dataset.phase === "closed") throw Error(find("debug-state").textContent);
+      return find("debug-position")?.textContent.startsWith(line + ":");
+    });
+  }
+  await debugEntry("",6);
+  if (!find("debug-title").textContent.includes("javascript") || find("debug-dialog").dataset.pid)
+    throw Error("Unexpected UC debugger profile");
+  find("debug-condition").value = "n == 2";
+  const point = document.querySelector('#debug-code [aria-label="Breakpoint line 3"]');
+  point.click();
+  await until("UC breakpoint", () => point.getAttribute("aria-pressed") === "true");
+  command("stepIn");
+  await until("UC nested frame", () => find("debug-position").textContent === "2:5" &&
+    find("debug-locals").textContent.includes("n = 1") && find("debug-stack").children.length === 2);
+  command("next");
+  await until("UC step over", () => find("debug-position").textContent === "3:5" &&
+    find("debug-locals").textContent.includes("v = 2"));
+  command("stepOut");
+  await until("UC step out", () => find("debug-position").textContent === "7:5");
+  command("continue");
+  await until("UC conditional stop", () => find("debug-state").textContent.includes("breakpoint") &&
+    find("debug-locals").textContent.includes("n = 2"));
+  find("debug-watch").querySelector("input").value = "v";
+  find("debug-watch").requestSubmit();
+  await until("UC watch", () => find("debug-value").textContent === "v = 4");
+  command("continue");
+  await until("UC trap", () => find("debug-state").textContent.includes("debug fixture") &&
+    find("debug-code").querySelector("mark")?.textContent === "assert");
+  if (find("debug-output").textContent !== "2\n4\n") throw Error("UC debug output mismatch");
+  click("debug-close");
+  await until("UC debug closed", () => !find("debug-dialog"));
+  await debugEntry("loopTest",10);
+  command("continue");
+  click("debug-pause");
+  await until("UC pause", () => find("debug-state").textContent.includes("pause"));
+  click("debug-stop");
+  await until("UC debugger stop", () => find("debug-state").dataset.phase === "closed");
+  click("debug-close");
+  await until("UC test debug closed", () => !find("debug-dialog"));
+  if (!undo(view()) || !view().state.doc.eq(beforeRun)) throw Error("Debugger changed source");
+
 
   document.querySelector('[data-panel="problems"]').click();
   click("new-project");

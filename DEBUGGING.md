@@ -1,4 +1,40 @@
-# Debug UC with the local Python adapter
+# Debug UC in Studio
+
+## Direct UC debugger
+
+From **Run UC…**, check the active target and choose whether to include unsaved edits. Select `main` or a single `@test`, then **Debug UC**. Studio verifies the same sources again and pauses before the first executable statement. It uses the UC interpreter for all three target profiles. No generated program, external debugger or Python installation is needed for this path.
+
+### Try it
+
+Open a UC project and replace the example in the editor with this draft. Leave Auto Generate off if you want to keep it unsaved.
+
+```uc
+fn twice(n: Int) -> Int {
+    let v = n * 2;
+    return v;
+}
+
+fn main() {
+    print(twice(1));
+    print(twice(2));
+    assert(false, "inspect this stop");
+}
+```
+
+1. Include unsaved edits and choose **Debug UC**. Enter `n == 2` in the condition field and click the line number beside `return v;`.
+2. **Step into** enters the first call. **Step over** executes the assignment. **Step out** returns to the next statement in the caller.
+3. **Continue** reaches the second call. Watch `v` to see `4`. Select a caller in the stack to inspect its own scope. The source selector contains the UC snapshot for this session.
+4. **Continue** pauses on the failed assertion. The output shows `2` and `4`. Resume to end with the runtime error, or choose **Stop**.
+
+### Controls and limits
+
+- Line breakpoints stop before executable statements. Multiple statements on a line can stop separately. **Pause** takes effect at a statement boundary. **Stop**, closing the debugger or changing workspace ends the session.
+- Conditions compare a local identifier to a JSON number, boolean or double-quoted string. Use `==` or `!=` for all scalar types. Numbers also accept `<`, `<=`, `>` and `>=`. Use integer literals for Int. An unavailable or incompatible value does not match. Up to 128 breakpoints are supported.
+- Watches read a local name in the selected frame. Expressions and function calls are unavailable. Arrays and model records show abbreviated positional values. Strings, locals and total frame previews are bounded.
+- The [direct execution limits](docs/direct-run.md) apply. The 10-second evaluation budget excludes time paused. Snapshot source text is capped at 16 MiB. Output is delivered at stops and on exit. A runtime trap preserves the active stack for inspection. Execution cannot continue past a trap.
+- Direct debugging uses local Studio messages. For a generated Python view or an external DAP client, use the Python adapter below.
+
+## Local Python adapter
 
 The adapter speaks Debug Adapter Protocol (DAP) over stdin and stdout. It runs locally in a separate Python process.
 

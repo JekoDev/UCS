@@ -398,6 +398,7 @@ root.innerHTML = `
       <button id="direct-origin" class="button button-quiet" hidden>Go to error</button>
       <button id="direct-close" class="button button-secondary">Close</button>
       <button id="direct-stop" class="button button-danger" hidden>Stop</button>
+      <button id="direct-debug" class="button button-secondary" disabled>Debug UC</button>
       <button id="direct-start" class="button button-primary" disabled>Run UC</button>
     </div>
   </dialog>
@@ -6702,7 +6703,7 @@ const direct = directRunner(invoke, includeEdits => {
   if (!project || actionBusy || windowClose.pending) return null;
   return {workspace:project.root,target:editorTarget || project.target,
     overrides:includeEdits ? otherSources(documents,null,true) : {}};
-}, openNativeOrigin);
+}, openNativeOrigin, openDebugger);
 $("#run-uc").onclick = direct.open;
 const chat = localChat(invoke, () => {
   const entry = documents.get(activeKey);

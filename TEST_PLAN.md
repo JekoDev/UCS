@@ -1,5 +1,7 @@
 # Test plan
 
+Run the [direct debugging example](DEBUGGING.md#try-it) and check lexical scope cleanup, conditional stops, stepping, stack positions, output, watches and failure inspection. Exercise Pause and Stop in a named test. Verify late events cannot revive closed sessions and keep the separate Python DAP checks.
+
 Verify [Run UC…](docs/direct-run.md) with a saved example and a different unsaved program. Confirm no execution on opening, opt-in draft test discovery, main and test output, stop and refresh, Unicode error navigation, snapshot checks and output limits.
 
 For [direct execution](docs/direct-run.md), run fixtures with an empty PATH and compare the directory before and after execution. Compare model arrays, numeric output and Unicode with optimized generated Python, JavaScript and Rust. Cover target selection, named tests, imports, diagnostics, runtime traps and execution limits. Verify the [setup helper](docs/setup.md) on Windows, Linux and macOS.

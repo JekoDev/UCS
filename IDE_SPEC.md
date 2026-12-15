@@ -1,5 +1,9 @@
 # UC Studio specification baseline
 
+## Debugging in the direct interpreter
+
+[Debug UC](DEBUGGING.md#direct-uc-debugger) takes ownership of the reviewed run snapshot. The shared debug dialog shows only its UC files. Entry, steps, conditional breakpoints, pause and runtime traps expose source positions and lexical bindings. Stop and close invalidate the ticket. Native Python debugging remains available separately.
+
 ## Direct UC execution
 
 [Run UC…](docs/direct-run.md#run-an-open-project-in-studio) checks a project on demand. Review binds source text, target and workspace. A separate action executes main or one marked test on a worker. Draft inclusion is explicit and off on open. Stop, close and workspace replacement invalidate the session. A runtime error links to a matching UC source using its content hash and UTF-16 position.
@@ -226,4 +230,4 @@ For UC-PROJECT 1/2 single-source manifests, the active UC file can be renamed or
 
 An included source can be deleted after Studio saves dirty buffers and presents a confirmation naming its project-relative and absolute disk paths. The backend stages the file until the project plan refresh succeeds, refuses symlinks, excluded sources, traversal, syntax errors in other included files, and deletion of a source that another included file imports. On success, the open tab is removed and remaining tabs are restored.
 
-The external agent API currently runs as a separate `uc mcp` CLI process; Studio chat has no access to the agent API. Remote Git actions, merge conflict resolution, debugging beyond the Python pilot, UML editing, and workspace synchronization remain planned. Controls must not be presented as working before their behavior exists. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+The external agent API currently runs as a separate `uc mcp` CLI process; Studio chat has no access to the agent API. Remote Git actions, merge conflict resolution, debugging generated JavaScript and Rust, UML editing, and workspace synchronization remain planned. Controls must not be presented as working before their behavior exists. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).

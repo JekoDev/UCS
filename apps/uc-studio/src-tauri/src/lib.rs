@@ -6191,6 +6191,8 @@ pub fn run() {
             discover_tests,
             direct::review_direct,
             direct::run_direct,
+            direct::debug_direct,
+            direct::debugger::control_direct,
             direct::cancel_direct,
             native::begin_test,
             native::cancel_test,

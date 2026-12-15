@@ -6,7 +6,7 @@ export function sameRequest(a,b) {
     Object.keys(a.overrides).every(key => a.overrides[key] === b.overrides[key]);
 }
 
-export function directRunner(invoke, current, jump) {
+export function directRunner(invoke, current, jump, debug) {
   const el = key => document.getElementById("direct-"+key);
   const dialog = el("dialog"), dirty = el("draft"), entry = el("entry");
   const status = el("status"), output = el("output"), origin = el("origin");
@@ -14,7 +14,7 @@ export function directRunner(invoke, current, jump) {
   let checking = Promise.resolve();
   function controls(mode) {
     const running = mode === "running";
-    entry.disabled = el("start").disabled = mode !== "ready";
+    el("debug").disabled = entry.disabled = el("start").disabled = mode !== "ready";
     el("refresh").disabled = dirty.disabled = running || mode === "checking";
     el("stop").hidden = !running;
   }
@@ -104,6 +104,20 @@ export function directRunner(invoke, current, jump) {
       controls("error");
     }
   }
+  el("debug").onclick = () => {
+    if (!review || el("debug").disabled) return;
+    const {id,request} = review;
+    if (!sameRequest(request,current(dirty.checked))) {
+      setLabel(status,"Sources changed. Review the project again.");
+      controls("error");
+      return;
+    }
+    const selected = entry.value || null;
+    // Transfer the reviewed ticket to the debugger. Its close handler releases it.
+    review = null;
+    void close();
+    debug({...request,id,selected,direct:true});
+  };
   el("stop").onclick = () => {
     controls("error");
     setLabel(status,"Run stopped.");

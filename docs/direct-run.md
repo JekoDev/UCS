@@ -17,6 +17,7 @@ The first command prints `Hello, LeafyPaw` twice. The project examples require a
 1. Select the target profile and choose **Run UC…** in the project toolbar or command palette. Opening the dialog checks the project and lists its tests. It does not execute UC.
 2. Check the project path and profile. Saved files are used by default. **Include all unsaved UC edits** also uses modified UC buffers and displays their relative paths. This option starts off each time you open the dialog.
 3. Choose `main` or one `@test` and click **Run UC**. Studio rechecks the reviewed sources before execution. If they changed, use **Review again**.
+   For breakpoints and stepping, choose [Debug UC](../DEBUGGING.md#direct-uc-debugger) instead.
 4. Inspect the output and elapsed time. For a runtime failure, **Go to error** checks the source content before moving the cursor. If a saved run failed while that file had unsaved edits, the jump can be refused.
 5. **Stop**, Escape or closing the dialog cancels execution. After stopping, use **Review again** to start a new session.
 

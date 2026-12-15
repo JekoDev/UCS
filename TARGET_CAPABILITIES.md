@@ -1,5 +1,7 @@
 # Target capabilities
 
+Studio supports [direct UC debugging](DEBUGGING.md#direct-uc-debugger) for Python, JavaScript and Rust profiles. Target selection filters UC declarations. Debugging the generated JavaScript or Rust runtime remains unsupported.
+
 Studio and the CLI share the [UC interpreter](docs/direct-run.md). Studio uses the active target for filtering, accepts opted-in unsaved sources and can run a single test without a target runtime.
 
 [Direct execution](docs/direct-run.md) supports standalone UC and resolved projects, including a named test, with no external target process. The target profile selects declarations. Database operations are rejected and no HTTP adapter is started.

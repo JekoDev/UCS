@@ -1,5 +1,7 @@
 # UC Studio
 
+Choose **Run UC… → Debug UC** for [source-level debugging](../../DEBUGGING.md#direct-uc-debugger) with any configured profile. In German, use **UC starten… → UC debuggen**.
+
 Choose [Run UC…](../../docs/direct-run.md#run-an-open-project-in-studio) to run the open project's main function or a test without a target runtime. Unsaved UC edits are optional.
 
 Mit **UC starten…** führst du das geöffnete Projekt oder einen einzelnen Test direkt aus. Ungespeicherte UC-Änderungen kannst du ausdrücklich einbeziehen.

@@ -1,3 +1,4 @@
+import { directDebugTransport } from "./direct-debug.js";
 import {Channel, invoke} from "@tauri-apps/api/core";
 import {debugTransport} from "./debug-transport.js";
 
@@ -13,7 +14,7 @@ export function openDebugger(input) {
   const dialog = document.createElement("dialog");
   dialog.id = "debug-dialog";
   dialog.className = "modal";
-  dialog.setAttribute("aria-label", "Python debugger");
+  dialog.setAttribute("aria-label", input.direct ? "UC debugger" : "Python debugger");
   dialog.innerHTML = `
     <div class="graph-tools"><strong id="debug-title"></strong><span id="debug-state" role="status">Starting…</span>
       <button id="debug-stop">Stop</button><button id="debug-close">Close</button></div>
@@ -44,7 +45,7 @@ export function openDebugger(input) {
   let sources = [], revision = 0, selection = 0, frame, watch = "", sourceToken = 0;
   const pendingBreaks = new Set();
   const points = new Map(), texts = new Map();
-  const session = debugTransport(invoke, handler => new Channel(handler), notify);
+  const session = (input.direct ? directDebugTransport : debugTransport)(invoke, handler => new Channel(handler), notify);
   active = {dialog, session};
   const {client} = session;
   const current = () => active?.session === session && dialog.open;
@@ -206,7 +207,13 @@ export function openDebugger(input) {
     watch = event.currentTarget.querySelector("input").value.trim();
     updateWatch();
   };
-  for (const button of controls) button.onclick = () => client.resume(button.dataset.debug).catch(error);
+  for (const button of controls) button.onclick = () => {
+    if (pendingBreaks.size) {
+      el("hint").textContent = "Wait for breakpoint verification.";
+      return;
+    }
+    void client.resume(button.dataset.debug).catch(error);
+  };
   el("pause").onclick = () => client.pause().catch(error);
   el("stop").onclick = () => session.stop().catch(error);
   el("close").onclick = () => dialog.close();
@@ -215,7 +222,7 @@ export function openDebugger(input) {
     dialog.remove();
     void session.stop().catch(() => {});
   };
-  el("title").textContent = "Python · " + (input.selected || "main");
+  el("title").textContent = (input.direct ? "UC · " + input.target + " · " : "Python · ") + (input.selected || "main");
   dialog.showModal();
   notify({type:"state", phase:"starting"});
   void session.start(input).catch(error);

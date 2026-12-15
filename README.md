@@ -89,7 +89,7 @@ Use **Generation plan → OpenAPI documentation…** or `uc project openapi -o o
 
 ## Current status
 
-Use the [local Python debugger](DEBUGGING.md) from Studio’s Tests panel or an external DAP client. Studio supports breakpoints, stepping, stack inspection and local values for main and selected tests.
+Choose [Run UC… → Debug UC](DEBUGGING.md#direct-uc-debugger) for direct debugging with any profile. Use the [local Python debugger](DEBUGGING.md#local-python-adapter) from Studio’s Tests panel or an external DAP client. Studio supports breakpoints, stepping, stack inspection and local values for main and selected tests.
 
 See [Release readiness](RELEASE_READINESS.md) for verified scope, remaining tests and publication decisions.
 

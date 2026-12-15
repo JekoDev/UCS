@@ -1,3 +1,4 @@
+pub(crate) mod debugger;
 use super::{
     StudioState, checked_tests, current_workspace, native::TestSnapshot, recovery_content_hash,
 };
@@ -22,6 +23,7 @@ const STALE: &str = "Sources changed. Review the project again.";
 pub(super) struct Session {
     snapshot: Mutex<Option<TestSnapshot>>,
     active: AtomicU64,
+    controls: debugger::Controls,
 }
 
 impl Session {
@@ -29,6 +31,7 @@ impl Session {
         let mut slot = self.snapshot.lock().map_err(|_| STALE)?;
         if id.is_none() || slot.as_ref().is_some_and(|s| Some(s.id) == id) {
             self.active.store(0, Ordering::SeqCst);
+            self.controls.clear(id);
             *slot = None;
         }
         Ok(())
@@ -50,6 +53,7 @@ pub(crate) fn review_direct(
         return Err(STALE.into());
     }
     state.direct.active.store(0, Ordering::SeqCst);
+    state.direct.controls.clear(None);
     *slot = Some(snapshot);
     Ok(json!({"id":id,"tests":suite.cases().iter().map(|case| &case.name).collect::<Vec<_>>()}))
 }
@@ -68,8 +72,42 @@ pub(crate) fn run_direct(
     id: u64,
     test: Option<String>,
 ) -> Result<Value, String> {
+    launch(state, workspace, target, overrides, id, test, None)
+}
+
+#[tauri::command(async)]
+pub(crate) fn debug_direct(
+    state: State<'_, StudioState>,
+    workspace: String,
+    target: String,
+    overrides: HashMap<String, String>,
+    id: u64,
+    test: Option<String>,
+    progress: tauri::ipc::Channel<Value>,
+) -> Result<Value, String> {
+    launch(
+        state,
+        workspace,
+        target,
+        overrides,
+        id,
+        test,
+        Some(progress),
+    )
+}
+
+fn launch(
+    state: State<'_, StudioState>,
+    workspace: String,
+    target: String,
+    overrides: HashMap<String, String>,
+    id: u64,
+    test: Option<String>,
+    progress: Option<tauri::ipc::Channel<Value>>,
+) -> Result<Value, String> {
     let (suite, sources) = checked_tests(&state, &workspace, &target, overrides)?;
     let session = &state.direct;
+    let control;
     {
         let slot = session.snapshot.lock().map_err(|_| STALE)?;
         if !slot
@@ -82,11 +120,33 @@ pub(crate) fn run_direct(
             .active
             .compare_exchange(0, id, Ordering::SeqCst, Ordering::SeqCst)
             .map_err(|_| "Already running")?;
+        control = if let Some(channel) = progress {
+            match session.controls.connect(id) {
+                Ok(rx) => Some((channel, rx)),
+                Err(error) => {
+                    session.active.store(0, Ordering::SeqCst);
+                    return Err(error);
+                }
+            }
+        } else {
+            None
+        };
     }
     let result = thread::scope(|scope| {
         thread::Builder::new()
             .stack_size(32 * 1024 * 1024)
-            .spawn_scoped(scope, || {
+            .spawn_scoped(scope, move || {
+                if let Some((channel, rx)) = control {
+                    return debugger::debug(
+                        &suite,
+                        &sources,
+                        test.as_deref(),
+                        id,
+                        session,
+                        rx,
+                        |event| channel.send(event).is_ok(),
+                    );
+                }
                 let deadline = Instant::now() + Duration::from_secs(10);
                 evaluate(&suite, &sources, test.as_deref(), || {
                     if session.active.load(Ordering::SeqCst) != id {
@@ -102,6 +162,7 @@ pub(crate) fn run_direct(
             .join()
             .map_err(|_| "UC execution failed".to_owned())
     });
+    session.controls.clear(Some(id));
     session
         .active
         .compare_exchange(id, 0, Ordering::SeqCst, Ordering::SeqCst)

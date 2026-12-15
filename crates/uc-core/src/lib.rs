@@ -8,7 +8,7 @@ pub mod diagnostic;
 pub mod format;
 pub mod inlay;
 mod interpret;
-pub use interpret::interpret;
+pub use interpret::{interpret, interpret_observed, DebugFrame, DebugHook, DebugScalar};
 pub mod lexer;
 pub mod parser;
 mod parse_cache;
