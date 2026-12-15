@@ -1866,7 +1866,7 @@ fn checked_tests(
 #[tauri::command(async)]
 fn source_graph(
     state: State<'_, StudioState>, target: String, overrides: HashMap<String, String>,
-    workflow: Option<String>,
+    workflow: Option<String>, sqlite: Option<bool>,
 ) -> Result<Value, String> {
     let root = current_workspace(&state)?;
     let project = source_metadata(&root)?;
@@ -1878,6 +1878,26 @@ fn source_graph(
     let hashes: HashMap<_,_> = sources.iter().map(|unit| {
         (&unit.path, recovery_content_hash(unit.source.as_bytes()))
     }).collect();
+    let schema = if sqlite.unwrap_or(false) {
+        let plan = uc_project::sqlite::plan(graph.models.iter().map(|model| (
+            model.name.as_str(), model.fields.iter().map(|field| (field.name.as_str(), &field.ty))
+        )));
+        Some(match plan {
+            Err(message) => json!({"error": if graph.models.is_empty() {
+                "No UC models in this target.".to_owned()
+            } else { message }}),
+            Ok(tables) => {
+                let rows: Vec<_> = tables.iter().map(|table| {
+                    let columns: Vec<_> = table.columns.iter().map(|col| json!({
+                        "name":col.name, "storage":col.storage, "check":col.check,
+                        "primary":col.primary, "reference":col.reference, "cascade":col.cascade,
+                    })).collect();
+                    json!({"name":table.name,"model":table.model,"array":table.array,"columns":columns})
+                }).collect();
+                json!({"tables":rows})
+            }
+        })
+    } else { None };
     let routes: Vec<_> = graph.routes.iter().map(|route| {
         let parameters: Vec<_> = route.parameters.iter().map(|(name, ty)| {
             json!({"name":name, "type":ty.name(), "reference":ty.model_dependency()})
@@ -1905,7 +1925,7 @@ fn source_graph(
         })).collect();
         json!({"index":index, "nodes":nodes})
     });
-    Ok(json!({"routes":routes,"models":models,"imports":graph.imports,"functions":functions,"calls":graph.calls,"flow":flow}))
+    Ok(json!({"schema":schema,"routes":routes,"models":models,"imports":graph.imports,"functions":functions,"calls":graph.calls,"flow":flow}))
 }
 
 #[tauri::command(async)]

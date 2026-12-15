@@ -1,5 +1,7 @@
 # SQLite schema export
 
+In Studio, [Architecture → SQLite schema](../apps/uc-studio/README.md#inspect-sqlite-storage) displays the planned schema for the selected target, including validated edits. It shares the CLI exporter’s table and constraint definitions. Changes made independently to a database or SQL file are outside this diagram.
+
 Save your project and open **Generation plan → SQLite schema…** in Studio. Review the SQL before creating a file. If the file exists, compare it with the current schema. Choose a new name to preserve the old version.
 
 From the project directory, preview, create and check the same schema with these commands.

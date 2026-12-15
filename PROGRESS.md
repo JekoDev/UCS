@@ -1,5 +1,7 @@
 # UC progress
 
+Studio now visualizes the [SQLite storage layout](apps/uc-studio/README.md#inspect-sqlite-storage) from the same schema plan as the CLI. This is a preview and does not inspect a live database.
+
 The [API routes diagram](apps/uc-studio/README.md#trace-an-api-request) links request models, UC handlers and responses. It distinguishes possible database writes from read-only UC access.
 
 Studio has a read-only [Data models view](apps/uc-studio/README.md#explore-data-models) with typed fields, model references, source navigation and export.

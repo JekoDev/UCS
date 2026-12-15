@@ -1,3 +1,25 @@
+// Bind physical columns to the exact source locations from the same graph.
+export function schemaCards(graph) {
+  const sources = new Map(graph.models.map(model => [model.name, {
+    model, fields:new Map(model.fields.map(field => [field.name,field])),
+  }]));
+  return (graph.schema?.tables ?? []).map(table => {
+    const {model, fields} = sources.get(table.model);
+    const origin = table.array ? fields.get(table.array) : model;
+    const columns = table.columns.map(col => {
+      const field = table.array || col.primary ? origin : fields.get(col.name);
+      const flags = [col.storage, col.primary ? "PK"+col.primary : "",
+        col.reference ? "FK" : "", col.cascade ? "ON DELETE CASCADE" : "",
+        col.check ? "CHECK ("+col.check+")" : ""].filter(Boolean).join(" · ");
+      return {name:col.name, type:flags, reference:col.reference,
+        source:field === model ? model.name : table.model+"."+field.name, line:field.line, column:field.column};
+    });
+    return {name:table.name, path:model.path, hash:model.hash, input:true, sql:true,
+      source:table.array ? table.model+"."+table.array : table.model,
+      line:origin.line, column:origin.column, fields:columns};
+  });
+}
+
 // Dependency paths are relative to the selected target's output directory.
 // Its entry point is always at the root of a function-split layout.
 export function graphPage(project, outputs, target, mode, search = "", page = 0, graph) {
@@ -30,12 +52,13 @@ export function graphPage(project, outputs, target, mode, search = "", page = 0,
       if (Math.floor(total / size) === page) rows.push([{...route, effect}, handler, body, result]);
       total++;
     }
-  } else if (mode === "models") {
-    const models = new Map(graph.models.map(model => [model.name, {...model, input:true}]));
+  } else if (mode === "models" || mode === "sqlite") {
+    const cards = mode === "sqlite" ? schemaCards(graph) : graph.models;
+    const models = new Map(cards.map(model => [model.name, {...model, input:true}]));
     for (const owner of models.values()) {
       for (const field of owner.fields) {
         const target = models.get(field.reference);
-        if (needle && !matches(owner) && ![owner.name+"."+field.name, field.type, target?.path]
+        if (needle && !matches(owner) && ![owner.name+"."+field.name, field.type, field.source, owner.source, target?.name, target?.path]
             .some(value => value?.toLowerCase().includes(needle))) continue;
         if (Math.floor(total / size) === page) rows.push([owner, {
           ...field, input:true, path:owner.path, hash:owner.hash,
@@ -192,10 +215,11 @@ function drawModels(rows, heading, open) {
   const {svg, short, link} = diagramFrame(heading, height, open);
   for (const {owner,y,height,fields} of groups) {
     element(svg,"rect",{x:16,y,width:372,height,rx:8,fill:"#202b29",stroke:"#81a778"});
-    const header = link(owner,owner.name,"model "+owner.name);
+    const prefix = owner.sql ? "TABLE " : "model ";
+    const header = link(owner,owner.name,prefix+owner.name);
     element(header,"rect",{x:17,y:y+1,width:370,height:48,rx:7,fill:"#293b32"});
-    element(header,"text",{x:29,y:y+20,fill:"#bdda98","font-weight":"bold"},short("model "+owner.name,46));
-    element(header,"text",{x:29,y:y+37,fill:"#c3d2c8"},short(owner.path+":"+owner.line,46));
+    element(header,"text",{x:29,y:y+20,fill:"#bdda98","font-weight":"bold"},short(prefix+owner.name,46));
+    element(header,"text",{x:29,y:y+37,fill:"#c3d2c8"},short((owner.sql ? owner.source+" · " : "")+owner.path+":"+owner.line,46));
     for (const {field,target,y:top} of fields) {
       const title = owner.name+"."+field.name;
       const row = link(field,title,title+": "+field.type);
@@ -206,10 +230,10 @@ function drawModels(rows, heading, open) {
       if (!target) continue;
       const mid = top+21;
       element(svg,"path",{d:"M389 "+mid+" h91 m-8 -5 l8 5 -8 5",stroke:"#94bdae","stroke-width":1.5,fill:"none"});
-      element(svg,"text",{x:434,y:mid-6,"text-anchor":"middle",fill:"#c7dccb"},field.many ? "0..*" : "1");
-      const ref = link(target,target.name,"model "+target.name);
+      element(svg,"text",{x:434,y:mid-6,"text-anchor":"middle",fill:"#c7dccb"},owner.sql ? "FK" : field.many ? "0..*" : "1");
+      const ref = link(target,target.name,prefix+target.name);
       element(ref,"rect",{x:484,y:top+3,width:260,height:36,rx:6,fill:"#202e33",stroke:"#75aaca"});
-      element(ref,"text",{x:496,y:mid+4,fill:"#9bd6f3"},short(target.name,31));
+      element(ref,"text",{x:496,y:mid+4,fill:"#9bd6f3"},short(target.name+(owner.sql ? "."+target.fields[0].name : ""),31));
     }
   }
   return svg;
@@ -279,6 +303,7 @@ export function architecture(panel, read, open, warn, loadGraph) {
   mode.add(new Option("Workflow","workflow"));
   mode.add(new Option("Data models","models"));
   mode.add(new Option("API routes","routes"));
+  mode.add(new Option("SQLite schema","sqlite"));
   const picker = panel.querySelector("#flow-function");
   let selected = "main", listed;
   const area = panel.querySelector(".graph-view"), status = panel.querySelector("span");
@@ -305,9 +330,10 @@ export function architecture(panel, read, open, warn, loadGraph) {
     const {project, outputs, target, pending, live} = read();
     const workflow = mode.value === "workflow";
     picker.hidden = !workflow;
-    const models = mode.value === "models";
+    const sqlite = mode.value === "sqlite";
+    const models = sqlite || mode.value === "models";
     const routes = mode.value === "routes";
-    search.placeholder = routes ? "Route, handler, type or DB" : models ? "Model, field, type or path" : "Path or function";
+    search.placeholder = sqlite ? "Table, column, PK or FK" : routes ? "Route, handler, type or DB" : models ? "Model, field, type or path" : "Path or function";
     const semantic = routes || models || workflow || mode.value === "calls" || mode.value === "imports";
     if (project?.root !== root) {
       root = project?.root;
@@ -319,7 +345,7 @@ export function architecture(panel, read, open, warn, loadGraph) {
     if (semantic && project && !pending && !graph && !loading && !failure) {
       const request = revision;
       loading = true;
-      loadGraph(target, workflow ? selected : null).then(result => {
+      loadGraph(target, workflow ? selected : null, sqlite).then(result => {
         if (revision !== request) return;
         if (workflow && !result.flow) failure = "No workflow available.";
         else graph = result;
@@ -346,6 +372,7 @@ export function architecture(panel, read, open, warn, loadGraph) {
       area.textContent = !project ? "Open a project to see its structure." : pending ||
         (semantic && !graph ? failure || "Reading source relationships…" :
           routes ? (search.value ? "No matching API routes." : "No explicit @api or @post handlers in this target.") :
+          sqlite ? (graph.schema?.error || "No matching SQLite columns.") :
           models ? (search.value ? "No matching model fields." : "No UC models in this target.") :
           data.missing ? "Unresolved output paths." : search.value ? "No matching connections." :
           mode.value === "calls" ? "No calls between UC functions." :
@@ -353,12 +380,12 @@ export function architecture(panel, read, open, warn, loadGraph) {
           mode.value === "dependencies" ? "No generated dependencies. Use function splitting to see file imports." : "No generation links.");
       return;
     }
-    const relation = routes ? "Request → UC handler → response" : models ? "Model fields → referenced model" : workflow ? "fn "+selected+" · Step → next step" :
+    const relation = sqlite ? "SQLite STRICT · column → foreign key target" : routes ? "Request → UC handler → response" : models ? "Model fields → referenced model" : workflow ? "fn "+selected+" · Step → next step" :
       mode.value === "calls" ? "Caller → callee" :
       mode.value === "imports" ? "Module → imported module" :
       mode.value === "dependencies" ? "Output → dependency" :
       project.split === "function" ? "UC owner → generated file" : "Project input → generated file";
-    const heading = [target,live ? "Unsaved" : "Saved plan",relation,data.total+(routes ? " routes" : models ? " fields" : " links"),
+    const heading = [target,live ? "Unsaved" : "Saved plan",relation,data.total+(sqlite ? " columns" : routes ? " routes" : models ? " fields" : " links"),
       "Page "+(page+1)+"/"+data.pages, data.missing ? data.missing+" unresolved" : ""].filter(Boolean).join("  ·  ");
     svg = (routes ? drawRoutes : models ? drawModels : draw)(data.rows,heading,file => {expand(false); open(file);});
     area.replaceChildren(svg);
@@ -372,7 +399,7 @@ export function architecture(panel, read, open, warn, loadGraph) {
     refresh();
   };
   mode.onchange = () => {
-    if (mode.value === "workflow" && !graph?.flow) { page = 0; refresh(); }
+    if ((mode.value === "workflow" && !graph?.flow) || (mode.value === "sqlite" && !graph?.schema)) { page = 0; refresh(); }
     else reset();
   };
   for (const [action,step] of [["prev",-1],["next",1]]) button(action).onclick = () => {

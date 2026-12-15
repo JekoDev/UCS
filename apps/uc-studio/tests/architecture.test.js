@@ -140,3 +140,36 @@ test("API routes use bound handlers, body and result declarations, and checked e
   assert.equal(page().rows.length,24);
   assert.equal(page("",1).rows[0][0].path,"/api/24");
 });
+
+test("SQLite diagrams follow physical keys and map array storage back to its UC field", () => {
+  const graph = {
+    models:[
+      {name:"Item",path:"item.uc",line:2,column:1,hash:"model",fields:[{name:"name",line:3,column:5}]},
+      {name:"List",path:"list.uc",line:5,column:1,hash:"list",fields:[{name:"items",line:6,column:5}]},
+    ],
+    schema:{tables:[
+      {name:"uc_model_Item",model:"Item",columns:[
+        {name:"uc$key",primary:1,storage:"INTEGER"}, {name:"name",storage:"TEXT"}]},
+      {name:"uc_model_List",model:"List",columns:[{name:"uc$key",primary:1,storage:"INTEGER"}]},
+      {name:"uc_array_4_List_items",model:"List",array:"items",columns:[
+        {name:"uc$owner",primary:1,storage:"INTEGER",reference:"uc_model_List",cascade:true},
+        {name:"uc$position",primary:2,storage:"INTEGER",check:'"uc$position" >= 0'},
+        {name:"uc$value",storage:"INTEGER",reference:"uc_model_Item"}]},
+    ]},
+  };
+  const page = search => graphPage(project, [], "python", "sqlite", search, 0, graph);
+  assert.equal(page("").total,6);
+  assert.equal(page("PK").total,4);
+  assert.equal(page("FK").total,2);
+  assert.equal(page("CASCADE").total,1);
+  assert.equal(page("List.items").total,3);
+  assert.equal(page("uc$model").total,0);
+  const [[table,field,target]] = page("uc$value").rows;
+  assert.equal(table.line,6);
+  assert.deepEqual([field.path,field.line,field.column,field.hash],["list.uc",6,5,"list"]);
+  assert.deepEqual([target.path,target.line,target.hash],["item.uc",2,"model"]);
+  assert.equal(page("uc$position").rows[0][2],undefined);
+  assert.equal(page("text").rows[0][1].line,3);
+  graph.schema = {error:"ambiguous model"};
+  assert.equal(page("").total,0);
+});

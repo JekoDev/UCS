@@ -1,5 +1,7 @@
 # Test plan
 
+Compare the SQLite plan and rendered DDL against table_list, table_info and foreign_key_list in SQLite. Verify compound key order, owner cascades, model reference targets, type checks, ASCII case collisions, array column navigation and SVG/PNG export from both catalog starters.
+
 Verify route graph source locations, typed signatures, rejected invalid bindings and transitive database effects. Filter by method, path, input name, model source, result type and database access. For both catalog frameworks, export the filtered API graph to SVG and PNG, jump to request model, handler and response model, and distinguish page reads from writes.
 
 Check model graph locations in a second source for all three targets. Invalid types must block the diagram. Verify scalar fields, array links, filtering and pagination in Studio. In the Windows catalog preview, filter ProductPage.items, export SVG and PNG, and press Enter to jump to the field.

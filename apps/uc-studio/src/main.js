@@ -650,8 +650,8 @@ const refreshArchitecture = architecture($("#architecture-panel"), () => ({
   if (!file.input) return openOutput(file);
   if (!file.name) return openSource(file.path);
   await openCheckedFunction(file);
-}, message => showToast(message, "warning"), (target, workflow) =>
-  invoke("source_graph", {target, workflow, overrides:otherSources(documents, null, true)}));
+}, message => showToast(message, "warning"), (target, workflow, sqlite) =>
+  invoke("source_graph", {target, workflow, sqlite, overrides:otherSources(documents, null, true)}));
 let testRevision = 0, testTimer, testCases = [];
 let testRun = null, lastBatch = null;
 const openTestHistory = historyDialog($("#test-history-dialog"), () => project?.root);

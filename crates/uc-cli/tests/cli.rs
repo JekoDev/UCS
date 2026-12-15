@@ -2435,6 +2435,14 @@ import sqlite3, pathlib
 db = sqlite3.connect(":memory:")
 db.executescript(pathlib.Path("schema.sql").read_text(encoding="utf-8"))
 assert db.execute("PRAGMA foreign_keys").fetchone() == (1,)
+assert {r[1] for r in db.execute("PRAGMA table_list") if r[1].startswith("uc_") and r[5]} == {
+    "uc_model_Basket", "uc_model_Person", "uc_array_6_Basket_items", "uc_array_6_Basket_flags"}
+assert [(r[1], r[2], r[5]) for r in db.execute("PRAGMA table_info(uc_array_6_Basket_items)")] == [
+    ("uc$owner", "INTEGER", 1), ("uc$position", "INTEGER", 2), ("uc$value", "INTEGER", 0)]
+assert {(r[3], r[2], r[4], r[6]) for r in db.execute("PRAGMA foreign_key_list(uc_array_6_Basket_items)")} == {
+    ("uc$owner", "uc_model_Basket", "uc$key", "CASCADE"), ("uc$value", "uc_model_Person", "uc$key", "NO ACTION")}
+assert [(r[1], r[2]) for r in db.execute("PRAGMA table_info(uc_model_Person)")] == [
+    ("uc$key", "INTEGER"), ("id", "INTEGER"), ("select", "TEXT"), ("price", "REAL"), ("active", "INTEGER")]
 db.executemany("INSERT INTO uc_model_Person VALUES (?,?,?,?,?)",
                [(1, 2**63-1, "Maple 🌿", 1.5, 1), (2, -(2**63), "Oak", 0.0, 0)])
 db.execute("INSERT INTO uc_model_Basket VALUES (10, 1)")

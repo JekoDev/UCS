@@ -638,6 +638,22 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
     if (!diagram().textContent.includes("/api/products/page") || diagram().textContent.includes("/api/products/update")) {
       throw Error("Read-only POST filter failed");
     }
+    filter.value = "uc_array_7_Product_tags";
+    mode.value = "sqlite";
+    mode.dispatchEvent(new Event("change"));
+    const position = () => find('g[aria-label="Open uc_array_7_Product_tags.uc$position in src/main.uc"]');
+    await until("physical array table", position);
+    for (const label of ["PK1", "PK2", "ON DELETE CASCADE", "uc_model_Product.uc$key", "uc$value", "TEXT"]) {
+      if (!diagram().textContent.includes(label)) throw Error("Missing SQLite detail " + label);
+    }
+    for (const format of ["svg", "png"]) {
+      const blob = await graphBlob(diagram(), format);
+      if (blob.size < 100 || !blob.type.startsWith("image/")) throw Error("Empty SQLite " + format);
+    }
+    position().dispatchEvent(new KeyboardEvent("keydown", {key:"Enter"}));
+    await until("array field navigation", () => at("tags: Array<String>"));
+    find('g[aria-label="Open uc_model_Product in src/main.uc"]').dispatchEvent(new MouseEvent("click"));
+    await until("SQLite owner navigation", () => at("model Product {"));
     if (stage === "flask-catalog") localStorage.setItem(id, "fastapi-catalog");
     await report(stage);
     await close();

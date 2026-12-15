@@ -1,4 +1,5 @@
 //! Shared read-only UC project resolution for the command line and desktop editor.
+pub mod sqlite;
 use std::{env, fs, path::{Component, Path, PathBuf}};
 use uc_core::Target;
 

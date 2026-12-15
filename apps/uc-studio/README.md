@@ -19,6 +19,12 @@ Choose **Architecture → API routes** in a validated, single-module Python proj
 
 Filter by HTTP method and path, handler, file, parameter or type. **Reads DB** finds read-only UC database access, including the catalog page POST. **May write DB** finds direct and indirect writes. These labels include statically reachable helper calls, even inside conditional branches. They describe UC code only. The view cannot see native middleware, authentication, implicit framework routes or runtime traffic.
 
+## Inspect SQLite storage
+
+Choose **Architecture → SQLite schema** to preview the tables the compiler would create. This uses the selected target and validated drafts. The CLI export separately validates the saved project across all configured targets. Neither operation opens a database.
+
+Search for `Product.tags` in the catalog. The array lives in a separate table. PK1 and PK2 show the order of the columns in its compound primary key. FK points to the referenced table and key. ON DELETE CASCADE means deleting the owner removes its array rows. Selecting a generated column opens the UC field that created it. The generated model key opens the model declaration. Hover over long labels for the full check expression. SVG and PNG export the filtered page.
+
 ## External output changes
 
 With a valid saved plan, Studio checks planned and obsolete outputs, their manifests and the project reverse checkpoint every 1.5 seconds and on focus. Each pass samples up to 96 paths, so large projects need several passes. Dialogs and busy operations defer polling. A metadata change triggers a read-only compiler plan. Confirmed conflicts disable generation and cancel pending Auto Generate. Restoring an output refreshes its status without replacing tabs, drafts or live preview text. Import always requires manual review.

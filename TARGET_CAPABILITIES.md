@@ -1,5 +1,7 @@
 # Target capabilities
 
+Studio can display the physical SQLite schema for validated UC models independently of the selected output language. The diagram does not imply support for executing UC database calls on every target.
+
 Studio displays explicit GET and POST routes for valid single-module Python output. It does not infer HTTP routes from names, host code or generated files.
 
 Studio reads validated model declarations from the compiler graph for Python, JavaScript and Rust. Array references have multiplicity 0..*. Scalar model references have multiplicity 1.
