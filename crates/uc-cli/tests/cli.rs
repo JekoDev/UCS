@@ -670,7 +670,7 @@ fn main() {
     for (before, after) in [
         ("_caption.clone()", "_caption"),
         ("_uc_index(&_uc_local_", "_uc_index(_uc_local_"),
-        ("_uc_assert_message((", "_uc_assert(("),
+        ("_uc_assert_message(_uc_string_length(", "_uc_assert(_uc_string_length("),
         ("0x3ff8000000000000u64", "0x7ff0000000000000u64"),
         ("String::from(\"tree\")", "\"new\".to_string()"),
         ("vec![1i64, 2i64]", "vec![1, 2]"),
@@ -6219,5 +6219,47 @@ print(bottom());"#;
     let invalid = Command::new(python).current_dir(&dir).args(["-I","-S","invalid.py"]).output().unwrap();
     assert!(!invalid.status.success());
     assert!(String::from_utf8_lossy(&invalid.stderr).contains("UC index out of bounds"));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn reverse_rust_recovers_precedence_from_helper_calls_and_boolean_operands() {
+    let dir = sandbox();
+    let source = r#"fn main() {
+    let total = (2 + 3) * 4;
+    print(20 - (8 - 1));
+    print(!(true || false));
+    print((false || true) && false);
+    print((1 < 2) == (3 < 4));
+    print(-1.5);
+}"#;
+    let revised = source.replace("2 + 3", "2 + 5")
+        .replace("8 - 1", "8 - 6")
+        .replace("true || false", "true || true")
+        .replace("false || true", "false || false")
+        .replace("3 < 4", "3 < 5")
+        .replace("-1.5", "-2.5");
+    for (text, path) in [(&revised[..], "new.rs"), (source, "out.rs")] {
+        fs::write(dir.join("app.uc"),text).unwrap();
+        let build = invoke(&dir,&["build","app.uc","--target","rust","-o",path]);
+        assert!(build.status.success(),"{}",String::from_utf8_lossy(&build.stderr));
+    }
+    let generated = fs::read_to_string(dir.join("out.rs")).unwrap();
+    assert!(generated.contains("_uc_print(!(true || false));"));
+    assert!(generated.contains("_uc_print((false || true) && false);"));
+    let changed = fs::read_to_string(dir.join("new.rs")).unwrap();
+    fs::write(dir.join("out.rs"),changed.replace("(false || false) && false","false || false && false")).unwrap();
+    assert!(!invoke(&dir,&["reverse","apply","app.uc","out.rs","--accept"]).status.success());
+    assert_eq!(fs::read_to_string(dir.join("app.uc")).unwrap(),source);
+    fs::write(dir.join("out.rs"),&changed).unwrap();
+    let review = invoke(&dir,&["reverse","preview","app.uc","out.rs","--json"]);
+    let json: serde_json::Value = serde_json::from_slice(&review.stdout).unwrap();
+    assert_eq!(json["proposal"],revised,"{json}");
+    assert!(invoke(&dir,&["reverse","apply","app.uc","out.rs","--accept"]).status.success());
+    assert_eq!(fs::read_to_string(dir.join("app.uc")).unwrap(),revised);
+    assert!(invoke(&dir,&["build","app.uc","--target","rust","-o","check.rs"]).status.success());
+    assert_eq!(fs::read_to_string(dir.join("check.rs")).unwrap(),changed);
+    assert!(invoke(&dir,&["reverse","undo","app.uc","out.rs"]).status.success());
+    assert_eq!(fs::read_to_string(dir.join("app.uc")).unwrap(),source);
     fs::remove_dir_all(dir).unwrap();
 }

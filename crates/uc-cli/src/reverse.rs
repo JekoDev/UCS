@@ -282,12 +282,38 @@ struct MappedSite {
 }
 
 impl MappedValue {
+    // Rust generation discards source-only parentheses. Restore the ones
+    // required by UC precedence, associativity and non-chainable comparisons.
+    fn uc_operand(&self, parent: Option<BinaryOperator>, right: bool) -> Option<String> {
+        fn rank(op: BinaryOperator) -> u8 {
+            use BinaryOperator::*;
+            match op {
+                Or => 1, And => 2, Equal | NotEqual => 3,
+                Less | LessEqual | Greater | GreaterEqual => 4,
+                Add | Subtract => 5, Multiply | Divide | Remainder => 6,
+            }
+        }
+        let text = self.uc_expression()?;
+        let Self::Binary { op, .. } = self else { return Some(text) };
+        let wrap = parent.is_none_or(|outer|
+            (outer.is_comparison() && op.is_comparison()) ||
+            rank(*op) < rank(outer) || (right && rank(*op) == rank(outer)));
+        Some(if wrap { format!("({text})") } else { text })
+    }
+
+    fn rust_operand(&self) -> String {
+        let text = self.native_expression(Target::Rust);
+        if matches!(self, Self::Binary { mode: BinaryMode::Infix, .. }) {
+            format!("({text})")
+        } else { text }
+    }
+
     fn uc_expression(&self) -> Option<String> {
         match self {
             Self::RustEmptyArray(_) => Some("[]".to_owned()),
             Self::Array(items) => Some(format!("[{}]", items.iter()
                 .map(Self::uc_expression).collect::<Option<Vec<_>>>()?.join(", "))),
-            Self::Index { value, index, .. } => Some(format!("{}[{}]", value.uc_expression()?, index.uc_expression()?)),
+            Self::Index { value, index, .. } => Some(format!("{}[{}]", value.uc_operand(None, false)?, index.uc_expression()?)),
             Self::Length { value, .. } => Some(format!("length({})", value.uc_expression()?)),
             Self::Integer(value) => Some(value.to_string()),
             Self::Float(bits) => Some(canonical_float_literal(Target::Python, *bits)),
@@ -314,13 +340,13 @@ impl MappedValue {
             Self::Unary { op, operand } => Some(format!(
                 "{}{}",
                 if *op == UnaryOperator::Negate { "-" } else { "!" },
-                operand.uc_expression()?,
+                operand.uc_operand(None, false)?,
             )),
             Self::Binary { op, left, right, .. } => Some(format!(
                 "{} {} {}",
-                left.uc_expression()?,
+                left.uc_operand(Some(*op), false)?,
                 uc_binary_token(*op),
-                right.uc_expression()?,
+                right.uc_operand(Some(*op), true)?,
             )),
         }
     }
@@ -390,18 +416,22 @@ impl MappedValue {
             Self::Group(inner) => format!("({})", inner.native_expression(target)),
             Self::Unary { op: UnaryOperator::Negate, operand } => {
                 if matches!(operand.as_ref(), Self::Float(_)) {
-                    format!("(-{})", operand.native_expression(target))
+                    if target == Target::Rust { format!("-{}", operand.rust_operand()) }
+                    else { format!("(-{})", operand.native_expression(target)) }
                 } else {
                     format!("_uc_neg({})", operand.native_expression(target))
                 }
             }
             Self::Unary { op: UnaryOperator::Not, operand } => match target {
                 Target::Python => format!("(not {})", operand.native_expression(target)),
-                Target::JavaScript | Target::Rust => format!("(!{})", operand.native_expression(target)),
+                Target::JavaScript => format!("(!{})", operand.native_expression(target)),
+                Target::Rust => format!("!{}", operand.rust_operand()),
             },
             Self::Binary { op, mode, left, right } => {
                 if let Some(helper) = checked_binary_helper(*op, *mode) {
                     format!("{helper}({}, {})", left.native_expression(target), right.native_expression(target))
+                } else if target == Target::Rust {
+                    format!("{} {} {}", left.rust_operand(), native_binary_token(*op, target), right.rust_operand())
                 } else {
                     format!(
                         "({} {} {})",
@@ -2015,6 +2045,23 @@ fn parse_generated_expression(value: &str, target: Target, depth: usize) -> Opti
     }
     let value = value.trim();
     let parse_child = |text: &str| parse_generated_expression(text, target, depth + 1);
+    if target == Target::Rust {
+        // Only a single infix operator is emitted at each nesting level.
+        // The canonical rendering check rejects ambiguous ungrouped edits.
+        if let Some((left, op, right)) = split_generated_binary(value, target) {
+            return Some(MappedValue::Binary {
+                op, mode: BinaryMode::Infix,
+                left: Box::new(parse_child(left)?),
+                right: Box::new(parse_child(right)?),
+            });
+        }
+        if let Some(inner) = outer_parentheses_content(value) {
+            return parse_child(inner);
+        }
+        if let Some(operand) = value.strip_prefix('!') {
+            return Some(MappedValue::Unary { op: UnaryOperator::Not, operand: Box::new(parse_child(operand)?) });
+        }
+    }
     if target == Target::JavaScript {
         for (prefix, op) in [(uc_core::JS_ARRAY_EQUAL, BinaryOperator::Equal),
                              (uc_core::JS_ARRAY_NOT_EQUAL, BinaryOperator::NotEqual)] {
@@ -2566,6 +2613,7 @@ fn typed_initializer_value(expression: &TypedExpression, typed: &TypedProgram, t
                     .collect::<Option<Vec<_>>>()?,
             })
         }
+        TypedExpressionKind::Group(inner) if target == Target::Rust => typed_initializer_value(inner, typed, target),
         TypedExpressionKind::Group(inner) => Some(MappedValue::Group(Box::new(typed_initializer_value(inner, typed, target)?))),
         TypedExpressionKind::Unary { op: UnaryOperator::Negate, operand } if expression.ty == uc_core::ast::Type::Float => {
             let TypedExpressionKind::Float(bits) = &operand.kind else { return None };

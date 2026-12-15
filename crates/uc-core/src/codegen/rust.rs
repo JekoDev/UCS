@@ -357,16 +357,11 @@ fn generate_expression(
             }
             output.push(')');
         }
-        TypedExpressionKind::Group(inner) => {
-            output.push('(');
-            generate_expression(inner, functions, output);
-            output.push(')');
-        }
+        TypedExpressionKind::Group(inner) => generate_expression(inner, functions, output),
         TypedExpressionKind::Unary { op, operand } => match op {
             UnaryOperator::Negate if operand.ty == Type::Float => {
-                output.push_str("(-");
-                generate_expression(operand, functions, output);
-                output.push(')');
+                output.push('-');
+                generate_operand(operand, functions, output);
             }
             UnaryOperator::Negate => {
                 output.push_str("_uc_neg(");
@@ -374,9 +369,8 @@ fn generate_expression(
                 output.push(')');
             }
             UnaryOperator::Not => {
-                output.push_str("(!");
-                generate_expression(operand, functions, output);
-                output.push(')');
+                output.push('!');
+                generate_operand(operand, functions, output);
             }
         },
         TypedExpressionKind::Binary { left, op, right } => match op {
@@ -441,6 +435,26 @@ fn generate_checked_call(
     output.push(')');
 }
 
+// Statements and call arguments already delimit their expressions. In an
+// operand position, keep the exact binary tree even across UC groups.
+fn generate_operand(
+    mut expression: &TypedExpression,
+    functions: &HashMap<&str, SymbolId>,
+    output: &mut String,
+) {
+    while let TypedExpressionKind::Group(inner) = &expression.kind {
+        expression = inner;
+    }
+    let wrap = matches!(expression.kind, TypedExpressionKind::Binary {
+        op: BinaryOperator::Less | BinaryOperator::LessEqual | BinaryOperator::Greater |
+            BinaryOperator::GreaterEqual | BinaryOperator::Equal | BinaryOperator::NotEqual |
+            BinaryOperator::And | BinaryOperator::Or, ..
+    });
+    if wrap { output.push('('); }
+    generate_expression(expression, functions, output);
+    if wrap { output.push(')'); }
+}
+
 fn generate_infix(
     left: &TypedExpression,
     operator: &str,
@@ -448,13 +462,11 @@ fn generate_infix(
     functions: &HashMap<&str, SymbolId>,
     output: &mut String,
 ) {
-    output.push('(');
-    generate_expression(left, functions, output);
+    generate_operand(left, functions, output);
     output.push(' ');
     output.push_str(operator);
     output.push(' ');
-    generate_expression(right, functions, output);
-    output.push(')');
+    generate_operand(right, functions, output);
 }
 
 fn generate_models(program: &TypedProgram, output: &mut String) {

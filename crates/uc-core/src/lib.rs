@@ -1651,6 +1651,14 @@ fn main() {
     print(word);
     print(false && danger());
     print(true || danger());
+    var n = (0);
+    while ((n < 2)) { n = (n + 1); }
+    let valid = ((n == 2) && !(false || false));
+    if ((valid && (n >= 1))) { assert((!false)); }
+    assert(((n < 1) == false));
+    assert(!((n == 2) && false));
+    assert((-1.5) < 0.0);
+    assert(((true || danger()) && true));
 }
 "#;
         let result = compile_for(source, Target::Rust);
@@ -1668,7 +1676,7 @@ fn main() {
         let executable_path = std::env::temp_dir().join(if cfg!(windows) { format!("{stem}.exe") } else { stem.clone() });
         fs::write(&source_path, generated).expect("write generated Rust source");
         let compilation = Command::new(rustc)
-            .args(["--edition=2021"])
+            .args(["--edition=2021", "-Dunused-parens"])
             .arg(&source_path)
             .arg("-o")
             .arg(&executable_path)
