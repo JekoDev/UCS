@@ -115,7 +115,25 @@ The converter handles direct iteration over lists and Unicode strings, Boolean `
 
 Numeric locals updated by a loop generally start each iteration with the full range of their type. Guards can narrow this range. A zero-based integer counter with one possible `+= 1` per item is bounded by the input length. This exception excludes updates inside nested loops. The conversion does not prove termination.
 
-Loop `else` clauses, `range`, comprehensions, nested lists, indexing, list mutation and indirect calls remain native. A caller relying on Python list identity or aliasing needs manual review.
+Loop `else` clauses, comprehensions, nested lists, list mutation and indirect calls remain native. A caller relying on Python list identity or aliasing needs manual review.
+
+### Ranges and indexing
+
+Use the unshadowed Python builtin `range` directly in a `for` loop with one, two or three signed 64-bit integer arguments. The step must be provably positive or provably negative. The stop value is exclusive. For example, this function reads Unicode characters in reverse order.
+
+```python
+def reverse_order(text: str) -> str:
+    out = ""
+    for i in range(len(text) - 1, -1, -1):
+        out += text[i]
+    return out
+```
+
+The draft evaluates the range arguments once, in order, and uses a UC `while` loop without materializing the sequence. Each iteration saves the current item before advancing the cursor. A `continue` therefore cannot repeat an item. If the next mathematical cursor would exceed the integer range, the loop uses the exclusive stop as its terminal cursor. Empty ranges retain a previously assigned target. The one-increment counter rule applies only when the maximum possible number of iterations fits UC Int.
+
+Lists and strings accept integer reads such as `values[i]` and `text[-1]`. A proven nonnegative index uses UC indexing directly. For a possibly negative index the draft includes a private helper per required sequence type. It evaluates the receiver and index once, adds the sequence length only to negative offsets and uses the ordinary UC bounds check. Both an index beyond the end and a negative index before the beginning trap. Python exception handling is outside this mapping. The JSON report counts these generated helpers separately in `helperCount`. They are not imported Python functions.
+
+Slices, index writes, calls through a shadowed builtin, standalone range objects and steps that might be zero still require manual review.
 
 ### Calls between Python functions
 

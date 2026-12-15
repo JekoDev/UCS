@@ -6086,3 +6086,138 @@ print(double_update([3, 4]));"#;
     assert_eq!(reference.stdout,generated.stdout);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn migrate_range_captures_arguments_and_preserves_python_indexing() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
+    let exe = String::from_utf8(exe.stdout).unwrap();
+    let dir = sandbox();
+    let original = r#"def reverse_order(text: str) -> str:
+    out = ""
+    for i in range(len(text) - 1, -1, -1):
+        out += text[i]
+    return out
+
+def every_other(words: list[str]) -> str:
+    result = ""
+    for i in range(0, len(words), 2):
+        if i == 2:
+            continue
+        result += words[i]
+    return result
+
+def at(values: list[int], i: int) -> int:
+    return values[i]
+
+def end(values: list[int]) -> int:
+    return values[-1]
+
+def letter(text: str, i: int) -> str:
+    return text[i]
+
+def stride(n: int, step: int) -> int:
+    if step <= 0:
+        return -1
+    count = 0
+    for i in range(0, n, step):
+        n = 0
+        count += 1
+    return count
+
+def prior(n: int) -> int:
+    range_cursor = 42
+    for range_cursor in range(n):
+        if range_cursor == 3:
+            break
+    return range_cursor
+
+def top() -> int:
+    n = 0
+    for i in range(9223372036854775806, 9223372036854775807, 2):
+        n += 1
+    return n
+
+def bottom() -> int:
+    n = 0
+    for i in range(-9223372036854775807, -9223372036854775808, -2):
+        n += 1
+    return n
+
+def python_index_int_list(value: int) -> int:
+    return value
+
+def zero() -> int:
+    for i in range(1, 2, 0):
+        return i
+    return 0
+def unchecked(step: int) -> int:
+    for i in range(0, 5, step):
+        return i
+    return 0
+def leaked(n: int) -> int:
+    for i in range(n):
+        pass
+    return i
+def shadow(range: int) -> int:
+    for i in range(5):
+        return i
+    return 0
+def wrapped() -> int:
+    count = 0
+    for i in range(-9223372036854775808, 9223372036854775807):
+        count += 1
+    return count
+def slice_value(s: str) -> str:
+    return s[1:]
+def stale(n: int) -> int:
+    for n in range(0):
+        pass
+    return n + 1
+def invalid_index(s: str) -> str:
+    return s[1.0]
+"#;
+    fs::write(dir.join("ranges.py"),original).unwrap();
+    let out = invoke(&dir,&["migrate",".","--python",exe.trim()]);
+    assert!(out.status.success(), "{}",String::from_utf8_lossy(&out.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["functionCount"],10,"{report}");
+    assert_eq!(report["helperCount"],2);
+    let symbols = report["files"][0]["symbols"].as_array().unwrap();
+    for (i,symbol) in symbols.iter().enumerate() {
+        assert_eq!(symbol["conversion"] == "function-candidate", i < 10, "{symbol}");
+    }
+    assert_eq!(symbols[10]["conversion"],"range step may be zero");
+    assert_eq!(symbols[14]["conversion"],"possible signed 64-bit overflow");
+    let source = report["source"].as_str().unwrap_or_else(|| panic!("{report}"));
+    assert!(source.contains("fn python_index_int_list_("));
+    assert!(source.contains("var range_cursor_ = 0;"));
+    let calls = r#"print(reverse_order("abc"));
+print(reverse_order(""));
+print(every_other(["a", "b", "c", "d", "e"]));
+print(at([4, 7, 9], -3));
+print(at([4, 7, 9], 1));
+print(end([42, 17]));
+print(letter("word", -1));
+print(stride(10, 3));
+print(stride(3, -1));
+print(prior(0));
+print(prior(12));
+print(top());
+print(bottom());"#;
+    fs::write(dir.join("reference.py"),format!("{original}\n{calls}")).unwrap();
+    let reference = Command::new(python).current_dir(&dir).args(["-I","-S","reference.py"]).output().unwrap();
+    assert!(reference.status.success(), "{}",String::from_utf8_lossy(&reference.stderr));
+    fs::write(dir.join("ranges.uc"),format!("{source}\nfn main() {{\n{calls}\n    assert(reverse_order(\"🐾ä\") == \"ä🐾\");\n    assert(letter(\"🐾ä\", -2) == \"🐾\");\n}}\n")).unwrap();
+    let build = invoke(&dir,&["build","ranges.uc","-o","generated.py"]);
+    assert!(build.status.success(), "{}",String::from_utf8_lossy(&build.stderr));
+    let generated = Command::new(python).current_dir(&dir).args(["-I","-S","generated.py"]).output().unwrap();
+    assert!(generated.status.success(), "{}",String::from_utf8_lossy(&generated.stderr));
+    assert_eq!(reference.stdout,generated.stdout);
+    fs::write(dir.join("invalid.uc"),format!("{source}\nfn main() {{ print(at([1, 2], -3)); }}\n")).unwrap();
+    assert!(invoke(&dir,&["build","invalid.uc","-o","invalid.py"]).status.success());
+    let invalid = Command::new(python).current_dir(&dir).args(["-I","-S","invalid.py"]).output().unwrap();
+    assert!(!invalid.status.success());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("UC index out of bounds"));
+    fs::remove_dir_all(dir).unwrap();
+}

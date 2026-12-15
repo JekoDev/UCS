@@ -34,6 +34,8 @@ pub fn run(args: &[OsString]) -> Result<i32, String> {
         .map_err(|_| "invalid scanner response")?;
     let models = report["models"].take();
     let functions = report["functions"].take();
+    let helpers = report["helpers"].take();
+    let helpers = helpers.as_array().ok_or("missing scanner helpers")?;
     let models = models.as_array().ok_or("missing scanner models")?;
     let functions = functions.as_array().ok_or("missing scanner functions")?;
     let mut errors = Vec::new();
@@ -41,7 +43,7 @@ pub fn run(args: &[OsString]) -> Result<i32, String> {
     let source = if functions.is_empty() {
         schema.clone()
     } else if errors.is_empty() {
-        let combined = models.iter().chain(functions).cloned().collect::<Vec<_>>();
+        let combined = models.iter().chain(functions).chain(helpers).cloned().collect::<Vec<_>>();
         checked_source(&combined, &mut errors)?
     } else { None };
     match args.get(3) {
@@ -50,6 +52,7 @@ pub fn run(args: &[OsString]) -> Result<i32, String> {
         None => {
             report["models"] = json!(schema);
             report["functionCount"] = json!(functions.len());
+            report["helperCount"] = json!(helpers.len());
             report["source"] = json!(source);
             report["diagnostics"] = json!(errors);
             println!("{}", serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?);

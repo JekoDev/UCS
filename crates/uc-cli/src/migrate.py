@@ -222,6 +222,27 @@ def arithmetic(op, lhs, left, rhs, right):
     raise NativeOnly("unsupported integer operator")
 
 
+class CallTargets(dict):
+    def __init__(self, names):
+        super().__init__()
+        self.names = names
+        self.helpers = {}
+
+    def index(self, kind, element, receiver, offset):
+        suffix = "text" if kind == "String" else element.lower() + "_list"
+        name = self.names["index_" + suffix]
+        values, pos = self.names["sequence"], self.names["offset"]
+        self.helpers[kind] = "\n".join([
+            f"fn {name}({values}: {kind}, {pos}: Int) -> {element} {{",
+            f"    if ({pos} < 0) {{",
+            f"        return {values}[length({values}) + {pos}];",
+            "    }",
+            f"    return {values}[{pos}];",
+            "}",
+        ])
+        return f"{name}({receiver}, {offset})"
+
+
 def expression(node, scope, targets, depth=0, expected=None):
     require(depth < 32, "expression nesting limit")
 
@@ -231,6 +252,17 @@ def expression(node, scope, targets, depth=0, expected=None):
     if isinstance(node, ast.Name):
         require(node.id in scope, "external or unresolved binding")
         return node.id, *scope[node.id]
+    if isinstance(node, ast.Subscript):
+        receiver, kind, _ = child(node.value)
+        require(kind == "String" or kind.startswith("Array<"), "expected a list or string")
+        offset, index_kind, bounds = child(node.slice)
+        require(index_kind == "Int", "index must be an integer")
+        element = "String" if kind == "String" else kind[6:-1]
+        if bounds[0] >= 0:
+            text = f"{receiver}[{offset}]"
+        else:
+            text = targets.index(kind, element, receiver, offset)
+        return text, element, NUMERIC_BOUNDS.get(element)
     if isinstance(node, ast.List):
         if not node.elts:
             require(expected and expected.startswith("Array<"), "empty list needs type context")
@@ -241,7 +273,8 @@ def expression(node, scope, targets, depth=0, expected=None):
                 "expected a homogeneous scalar list")
         return "[" + ", ".join(item[0] for item in values) + "]", f"Array<{item_kind}>", None
     if isinstance(node, ast.Call):
-        if targets[node] is None:
+        require(targets[node] != "range", "range is supported only in a for loop")
+        if targets[node] == "len":
             require(len(node.args) == 1, "len expects one argument")
             text, kind, _ = child(node.args[0])
             require(kind == "String" or kind.startswith("Array<"), "len needs a string or list")
@@ -335,6 +368,42 @@ class FunctionDraft:
         self.writes = Counter(n.id for n in ast.walk(node)
                               if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store))
 
+    def range_loop(self, call, scope, iterator, pad):
+        require(1 <= len(call.args) <= 3, "range expects one to three arguments")
+        args = [expression(arg, scope, self.calls) for arg in call.args]
+        require(all(kind == "Int" for _, kind, _ in args), "range arguments must be integers")
+        if len(args) == 1:
+            args.insert(0, ("0", "Int", (0, 0)))
+        if len(args) == 2:
+            args.append(("1", "Int", (1, 1)))
+        (start, _, a), (stop, _, b), (step, _, stride) = args
+        require(stride[0] > 0 or stride[1] < 0, "range step may be zero")
+        forward = stride[0] > 0
+        low, high = (a[0], b[1] - 1) if forward else (b[0] + 1, a[1])
+        distance = high - low + 1
+        smallest = stride[0] if forward else -stride[1]
+        trips = max(0, (distance + smallest - 1) // smallest)
+        limits = (low, high) if trips else NUMERIC_BOUNDS["Int"]
+        cursor, end, delta = (self.fresh("range_" + key) for key in ("cursor", "stop", "step"))
+        setup = [pad + f"var {cursor} = {start};", pad + f"let {end} = {stop};",
+                 pad + f"let {delta} = {step};"]
+        compare = "<" if forward else ">"
+        header = f"while ({cursor} {compare} {end})"
+        # Advance before the body, even if it continues. Saturate at the
+        # exclusive stop if the mathematical next cursor would exceed i64.
+        indent = pad + "    "
+        advance = [indent + f"let {iterator} = {cursor};"]
+        update = f"{cursor} = {cursor} + {delta};"
+        if stride in ((1, 1), (-1, -1)):
+            advance.append(indent + update)
+        else:
+            extreme = INT_MAX if forward else INT_MIN
+            exceeds = ">" if forward else "<"
+            advance.extend([indent + f"if ({cursor} {exceeds} {extreme} - {delta}) {{",
+                            indent + f"    {cursor} = {end};",
+                            indent + "} else {", indent + "    " + update, indent + "}"])
+        return setup, header, advance, limits, trips
+
     def loop(self, stmt, scope, depth):
         require(not stmt.orelse, "loop else requires manual review")
         pad = "    " * depth
@@ -347,32 +416,36 @@ class FunctionDraft:
             kind, _ = scope[name]
             body[name] = (kind, NUMERIC_BOUNDS.get(kind))
         after = body.copy()
-        prefix = []
+        setup, prefix = [], []
         if isinstance(stmt, ast.For):
             require(isinstance(stmt.target, ast.Name), "unsupported loop target")
             name = identifier(stmt.target.id)
-            text, kind, _ = expression(stmt.iter, scope, self.calls)
-            require(kind == "String" or kind.startswith("Array<"), "expected a list or string")
-            element = "String" if kind == "String" else kind[6:-1]
-            slot = (element, NUMERIC_BOUNDS.get(element))
+            copy_target = name in scope or name in writes
+            iterator = self.fresh("item_" + name) if copy_target else name
+            if isinstance(stmt.iter, ast.Call) and self.calls[stmt.iter] == "range":
+                setup, header, prefix, limits, trips = self.range_loop(stmt.iter, scope, iterator, pad)
+                element = "Int"
+            else:
+                text, kind, _ = expression(stmt.iter, scope, self.calls)
+                require(kind == "String" or kind.startswith("Array<"), "expected a list or string")
+                element = "String" if kind == "String" else kind[6:-1]
+                limits, trips = NUMERIC_BOUNDS.get(element), INT_MAX
+                header = f"for {iterator} in {text}"
             if name in scope:
                 require(scope[name][0] == element, "loop changes target type: " + name)
-                after[name] = slot
-            iterator = name
-            if name in scope or name in writes:
+                after[name] = (element, NUMERIC_BOUNDS.get(element))
+            if copy_target:
                 if name not in scope:
                     require(self.hoisted.setdefault(name, element) == element, "loop target type mismatch")
-                iterator = self.fresh("item_" + name)
                 prefix.append(pad + f"    {name} = {iterator};")
-            body[name] = slot
+            body[name] = (element, limits)
             # A zero-based counter incremented at most once per item is
             # bounded by length. Check the update cannot be inside another loop.
             for counter in self.counters(stmt.body):
-                if (counter != name and writes[counter] == 1 and
+                if (trips <= INT_MAX and counter != name and writes[counter] == 1 and
                         scope.get(counter) == ("Int", (0, 0))):
                     body[counter] = ("Int", (0, INT_MAX - 1))
-                    after[counter] = ("Int", (0, INT_MAX))
-            header = f"for {iterator} in {text}"
+                    after[counter] = ("Int", (0, trips))
         else:
             text, kind, _ = expression(stmt.test, body, self.calls)
             require(kind == "Bool", "Python truthiness")
@@ -381,7 +454,7 @@ class FunctionDraft:
         self.loop_depth += 1
         lines, _ = self.block(stmt.body, body, depth + 1)
         self.loop_depth -= 1
-        return [pad + header + " {", *prefix, *lines, pad + "}"], after
+        return [*setup, pad + header + " {", *prefix, *lines, pad + "}"], after
 
     @staticmethod
     def counters(body):
@@ -535,6 +608,7 @@ def module_bindings(body):
                   and isinstance(node.value.value, str)):
             return {}
     names.setdefault("len", "builtin")
+    names.setdefault("range", "builtin")
     return names
 
 
@@ -550,7 +624,7 @@ def call_target(node, path, modules, entries, locals_):
     require(name not in locals_, "local binding shadows call target: " + name)
     binding = modules[path].get(name)
     if binding == "builtin" and member is None:
-        return path, None
+        return path, name
     if isinstance(binding, FUNCTION) and member is None:
         return path, binding
     require(isinstance(binding, tuple), "unresolved or ambiguous call: " + name)
@@ -577,12 +651,15 @@ def call_target(node, path, modules, entries, locals_):
 def convert_functions(records, modules, files):
     function_names = {node.name for _, _, node in records}
     entries = {item["path"] for item in files}
+    occupied = {s["name"] for item in files for s in item.get("symbols", [])}
+    helper_names, helpers = {}, {}
     pending = {}
     converted = {}
     for item, symbol, node in records:
         try:
             local_names = {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
             local_names.update(a.arg for a in node.args.posonlyargs + node.args.args)
+            occupied.update(local_names)
             calls = {}
             for stmt in node.body:
                 for call in ast.walk(stmt):
@@ -591,6 +668,12 @@ def convert_functions(records, modules, files):
             pending[node] = item, symbol, calls
         except NativeOnly as exc:
             symbol["conversion"] = str(exc)
+
+    for key in ["sequence", "offset", "index_text", *("index_" + t.lower() + "_list" for t in TYPES.values())]:
+        name = "python_" + key
+        while name in occupied:
+            name += "_"
+        helper_names[key] = name
 
     # Convert leaves first. Cycles, missing definitions and rejected callees
     # must never produce a dangling call in an otherwise valid UC draft.
@@ -602,23 +685,24 @@ def convert_functions(records, modules, files):
         for node in ready:
             item, symbol, calls = pending.pop(node)
             try:
-                targets = {}
+                targets = CallTargets(helper_names)
                 links = []
                 for call, (path, target) in calls.items():
-                    if target is None:
-                        targets[call] = None
+                    if isinstance(target, str):
+                        targets[call] = target
                         continue
                     require(target in converted, "callee stays native: " + target.name)
                     targets[call] = (target.name, *converted[target][1:])
                     links.append(dict(line=call.lineno, path=path, name=target.name, targetLine=target.lineno))
                 converted[node] = function_source(node, targets, function_names)
+                helpers.update(targets.helpers)
                 symbol.update(conversion="function-candidate", calls=links)
                 item["status"] = "function-candidate"
             except NativeOnly as exc:
                 symbol["conversion"] = str(exc)
     for _, symbol, _ in pending.values():
         symbol["conversion"] = "recursive or deep call chain"
-    return [result[0] for result in converted.values()]
+    return [result[0] for result in converted.values()], sorted(helpers.values())
 
 
 def inspect_module(source, item, duplicates, frameworks):
@@ -702,8 +786,8 @@ def scan(root):
                     modules[item["path"]] = bindings
             except (UnicodeError, SyntaxError, RecursionError, OSError) as exc:
                 item.update(status="skipped", reason=type(exc).__name__)
-    functions = convert_functions(records, modules, files)
-    return dict(version=1, files=sorted(files, key=lambda x: x["path"]),
+    functions, helpers = convert_functions(records, modules, files)
+    return dict(version=1, helpers=helpers, files=sorted(files, key=lambda x: x["path"]),
                 frameworkHints=sorted(frameworks), models=sorted(models), functions=sorted(functions),
                 matchingFunctions=[sorted(group, key=lambda x: (x["path"], x["line"]))
                                    for _, group in sorted(duplicates.items()) if len(group) > 1])
