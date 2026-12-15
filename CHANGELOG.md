@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Scale the entire Studio interface from 80% to 200% and switch between four panes when space is limited.
+
 - Preview and save Studio themes, editor fonts and text sizes through [Appearance](IDE_SPEC.md#appearance).
 
 - Add manual [linter extensions](docs/plugin-development.md) to the CLI and Studio, with built-in fixture checks and navigation to warnings.

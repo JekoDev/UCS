@@ -1,6 +1,6 @@
 # UC Studio
 
-Open **Appearance** from the top bar or command palette to preview themes, choose a local editor font and set text size. Apply saves the local profile. With an editor focused use Ctrl/Cmd with +, − or 0 to increase, decrease or reset text size. See [Appearance](../../IDE_SPEC.md#appearance).
+Open **Appearance** from the top bar or command palette to preview themes, choose a local editor font and set text size. Apply saves the local profile. With an editor focused use Ctrl/Cmd with +, − or 0 to increase, decrease or reset text size. Outside the editor the same keys zoom the whole interface. Use **Appearance → Interface zoom** or the **Reset interface zoom** command from any workspace. Compact windows show Files, Editor, Plan and Tools one at a time. See [Appearance](../../IDE_SPEC.md#appearance).
 
 [Linter extensions](../../docs/plugin-development.md) can be tested, installed, disabled and removed locally. Open **Linter extensions…** to check saved sources and select a warning to navigate.
 

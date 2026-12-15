@@ -4,7 +4,11 @@
 
 Open **Appearance** in the top bar or command palette, even with no project open. Preview LeafyPaw (default), Dark, Light, High contrast, or a Custom palette based on Light or Dark. Changing the custom base resets the accent and keyword colours to the corresponding preset. Custom colours require a contrast ratio of at least 4.5 against the working surfaces and primary button foreground. The preview keeps the last valid colours while a value is invalid. This check covers specified colour pairs only.
 
-The editor accepts one local font family and integer sizes of 10–32 px. Unavailable fonts fall back to Consolas or the platform monospace font. With an editor focused, Ctrl/Cmd and + or − changes editor size by one pixel. Ctrl/Cmd and 0 restores 13 px. This is editor zoom only. Application-wide zoom remains open.
+The editor accepts one local font family and integer sizes of 10–32 px. Unavailable fonts fall back to Consolas or the platform monospace font. With an editor focused, Ctrl/Cmd and + or − changes editor size by one pixel. Ctrl/Cmd and 0 restores 13 px.
+
+Outside the editor, Ctrl/Cmd with +, − or 0 controls the whole interface. With editor focus, use the command palette to zoom the interface separately. **Appearance → Interface zoom** previews 80%, 90%, 100%, 110%, 125%, 150%, 175% or 200%. Cancel restores the saved level, even when the previous change is still in flight. Profiles created before interface zoom default to 100%.
+
+Below 980 logical pixels of width or 580 of height, Studio switches to a single workspace pane. Use **Files**, **Editor**, **Plan** and **Tools** to switch. Opening a document selects Editor. Dock commands select Tools. The toolbars scroll horizontally. The native window remains subject to its platform minimum size.
 
 Apply persists settings in the local profile. Cancel or Escape discards the preview. Defaults previews LeafyPaw with the default font and size, then Apply saves it. Theme changes remeasure editors without reopening documents or clearing history. On-screen architecture diagrams follow the palette. SVG and PNG exports keep their standalone colours.
 

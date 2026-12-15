@@ -681,3 +681,60 @@ button:disabled { opacity: .43; cursor: not-allowed !important; }
 :root[data-theme]:not([data-theme="leafypaw"]) .graph-view text[fill="#f2c284"] { fill: var(--ui-warning); }
 :root[data-theme]:not([data-theme="leafypaw"]) .graph-view [stroke] { stroke: var(--ui-strong); }
 :root[data-theme]:not([data-theme="leafypaw"]) .graph-view path[fill="#a0c9b9"] { fill: var(--ui-strong); }
+
+/* Allow every tool to be reached when zoom reduces the logical viewport. */
+#appearance .zoom-row { margin-top: 16px; }
+.app-shell { grid-template-columns: minmax(0, 1fr); }
+.toolbar, .topbar, .statusbar, .language-tabs, .editor-titlebar {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.toolbar-group, .toolbar-group > *, .dock-tab, .statusbar > span { flex-shrink: 0; white-space: nowrap; }
+.toolbar-status { flex: 0 0 auto; }
+.pane-switch { display: none; }
+body:has(.compact.app-shell) { min-width: 0; }
+.app-shell.compact {
+  min-height: 0;
+  grid-template-rows: 46px 46px 32px minmax(0, 1fr) 22px;
+}
+.compact .brand-lockup, .compact .project-identity { display: none; }
+.compact .top-actions { margin: 0; gap: 5px; }
+.compact .topbar, .compact .toolbar { padding: 0 8px; }
+.compact .pane-switch {
+  display: flex;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.pane-switch button {
+  flex: 1;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+  border: none;
+  border-bottom: 2px solid transparent;
+}
+.pane-switch button[aria-pressed=true] {
+  background: var(--surface-soft);
+  color: var(--green);
+  border-color: var(--green);
+}
+.compact .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.compact:not([data-current="files"]) .explorer,
+.compact:not([data-current="plan"]) .right-rail,
+.compact:not([data-current="editor"]) .editor-workspace,
+.compact:not([data-current="tools"]) .bottom-dock,
+.compact[data-current="tools"] .workspace { display: none; }
+.compact .editor-host:has(.welcome-screen) { overflow: auto; }
+.compact .welcome-screen { min-height: min-content; padding: 12px 0; justify-content: flex-start; }
+.compact .welcome-screen h1 { font-size: 22px; }
+.compact .editor-panes:has(#side-preview:not([hidden])) { overflow: auto; }
+.compact .editor-panes:has(#side-preview:not([hidden])) > * { min-height: 135px; }
+@media (max-width: 979px), (max-height: 579px) {
+  body dialog[open] { max-width: calc(100vw - 20px) !important; max-height: calc(100vh - 20px) !important; overflow: auto !important; }
+  .modal-actions { flex-wrap: wrap; }
+  #appearance form { padding: 12px; }
+  #appearance .modal-heading, #appearance .modal-actions { margin-block: 4px; }
+  #appearance .modal-actions { position: sticky; bottom: -12px; padding: 8px 0; background: var(--surface-raised); }
+  #appearance pre { max-height: 18vh; margin: 8px 0; }
+}

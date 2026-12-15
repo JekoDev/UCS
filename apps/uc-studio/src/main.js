@@ -1,3 +1,5 @@
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { setupPanes } from "./interface-zoom.js";
 import { linterDialog } from "./linter-plugins.js";
 import { generationChoice, generationDelays } from "./generation-preferences.js";
 import { autocompletion, closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
@@ -188,7 +190,10 @@ let commandPaletteMatches = [];
 let commandPaletteIndex = 0;
 const collapsedTreeFolders = new Set();
 
-const openAppearance = setupAppearance();
+const { openAppearance, zoom } = setupAppearance(
+  factor => getCurrentWebview().setZoom(factor),
+  message => showToast(message, "warning"),
+);
 window.addEventListener("ucs-appearance", () => {
   for (const host of document.querySelectorAll(".cm-content")) EditorView.findFromDOM(host)?.requestMeasure();
 });
@@ -222,6 +227,12 @@ root.innerHTML = `
         <button id="command-palette" class="button button-quiet" title="Command palette (Ctrl/Cmd+Shift+P)" aria-keyshortcuts="Control+Shift+p Meta+Shift+p">Commands</button>
       </div>
       <div class="toolbar-status" id="toolbar-status">Open a project to begin</div>
+    </nav>
+    <nav class="pane-switch" aria-label="Workspace panels">
+      <button type="button" data-pane="files">Files</button>
+      <button type="button" data-pane="editor">Editor</button>
+      <button type="button" data-pane="plan">Plan</button>
+      <button type="button" data-pane="tools">Tools</button>
     </nav>
     <div class="workspace">
       <aside class="explorer panel" aria-label="Project explorer">
@@ -5153,6 +5164,7 @@ function openOutput(output) {
 function activateDocument(key) {
   const docEntry = documents.get(key);
   if (!docEntry) return;
+  showPane("editor");
   navigation.activate(docEntry);
   currentHints = {};
   currentSymbols = {};
@@ -6045,6 +6057,9 @@ function availableCommands() {
   const hasOutputs = Boolean(displayedOutputs().length);
   const hasConflicts = hasOutputConflicts(project);
   return [
+    { label: "Zoom in interface", category: "Settings", enabled: true, run: () => zoom(1) },
+    { label: "Zoom out interface", category: "Settings", enabled: true, run: () => zoom(-1) },
+    { label: "Reset interface zoom", category: "Settings", enabled: true, run: () => zoom(0) },
     { label: "Appearance…", category: "Settings", enabled: true, run: openAppearance },
     { label: "Toolchains and versions…", category: "Build", enabled: !actionBusy, run: openToolchains },
     { label: "Recent projects…", category: "Workspace", enabled: !actionBusy, run: showRecent },
@@ -6530,6 +6545,7 @@ const openToolchains = toolchainDialog($("#tool-dialog"), invoke, () => ({
   targets: project?.targets?.length ? project.targets : project ? [project.target] : [],
   active: editorTarget,
 }), openNativeOrigin);
+const showPane = setupPanes();
 $("#appearance-button").onclick = openAppearance;
 $("#toolchains").onclick = openToolchains;
 $("#command-palette").addEventListener("click", openCommandPalette);
@@ -6856,6 +6872,7 @@ $("#new-target").addEventListener("change", refreshCreateTargetChoices);
 $("#new-framework").addEventListener("change", refreshCreateTargetChoices);
 for (const tab of document.querySelectorAll(".dock-tab")) {
   tab.addEventListener("click", () => {
+    showPane("tools");
     const activePanel = tab.dataset.panel;
     document.querySelectorAll(".dock-tab").forEach((item) => item.classList.toggle("active", item === tab));
     $("#logs-panel").classList.toggle("hidden", activePanel !== "logs");

@@ -869,6 +869,36 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
         if (document.documentElement.dataset.theme !== name ||
             getComputedStyle(editor.contentDOM).fontSize !== size + "px") throw Error("Theme preview failed: " + name);
       };
+      const normalWidth = window.innerWidth;
+      const resizeUI = percent => {
+        const control = find('#appearance [name="zoom"]');
+        control.value = String(percent);
+        control.dispatchEvent(new Event("input",{bubbles:true}));
+      };
+      const zoomed = () => window.innerWidth <= normalWidth * 0.53 && find(".app-shell.compact");
+      find("#appearance-button").click();
+      resizeUI(200);
+      await until("200% preview", zoomed);
+      const bounds = find("#appearance").getBoundingClientRect();
+      if (bounds.left < 0 || bounds.top < 0 || bounds.bottom > innerHeight + 1 || bounds.right > innerWidth + 1)
+        throw Error("Zoomed settings outside viewport " + JSON.stringify(bounds));
+      find("#appearance [data-cancel]").click();
+      await until("cancel interface zoom", () => !find("#appearance") && innerWidth === normalWidth && !find(".app-shell.compact"));
+      find("#appearance-button").click();
+      resizeUI(200);
+      find("#appearance [type=submit]").click();
+      await until("save interface zoom", () => !find("#appearance") && zoomed());
+      for (const [pane, selector] of Object.entries({files:".explorer", plan:".right-rail", tools:".bottom-dock", editor:".editor-workspace"})) {
+        const button = find('[data-pane="' + pane + '"]');
+        button.click();
+        if (button.getAttribute("aria-pressed") !== "true" || !find(selector).offsetHeight ||
+            find(selector).getBoundingClientRect().right > innerWidth + 1) throw Error("Inaccessible pane " + pane);
+      }
+      find("#appearance-button").click();
+      if (find('#appearance [name="zoom"]').value !== "200") throw Error("Zoom preference lost");
+      resizeUI(100);
+      find("#appearance [type=submit]").click();
+      await until("restore interface zoom", () => !find("#appearance") && innerWidth === normalWidth && !find(".app-shell.compact"));
       changeTheme("light",18);
       if (getComputedStyle(editor.dom).backgroundColor !== "rgb(255, 255, 255)") throw Error("Light editor surface");
       find("#appearance [type=submit]").click();

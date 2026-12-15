@@ -1,3 +1,5 @@
+import { zoomQueue, zoomSteps, nextZoom } from "./interface-zoom.js";
+
 // Ordered by role. LeafyPaw retains the original per-element shades via CSS fallbacks.
 const roles = ["base","panel","raised","hover","selected","border","strong","text","muted","accent","ink","warning","error","blue","purple","teal"];
 const palettes = {
@@ -5,7 +7,7 @@ const palettes = {
   light:    ["f3f5f8","ffffff","f1f4f8","e4ebf3","d4e5f8","c3cfda","71869b","152235","394e63","104c94","ffffff","794000","9b1d33","074877","602786","00544b"],
   contrast: ["000000","000000","080808","192029","1d2c43","bfcad2","ffffff","ffffff","f1f1f1","ffef54","000000","ffd195","ffaaaa","83eaff","edbaff","83ffda"],
 };
-export const defaults = { theme: "leafypaw", font: "", size: 13, base: "dark", accent: "#9fbfff", keyword: "#d4b8ff" };
+export const defaults = { theme: "leafypaw", font: "", size: 13, zoom: 100, base: "dark", accent: "#9fbfff", keyword: "#d4b8ff" };
 const key = "ucs.appearance.v1";
 const hex = value => typeof value === "string" && /^#[a-f0-9]{6}$/i.test(value);
 
@@ -22,7 +24,8 @@ export function readable(color, background) {
 }
 
 export function appearance(value) {
-  const { theme, font, size, base, accent, keyword } = value || {};
+  const { theme, font, size, zoom = 100, base, accent, keyword } = value || {};
+  if (!zoomSteps.includes(zoom)) throw Error("Unsupported interface zoom.");
   if (!["leafypaw","dark","light","contrast","custom"].includes(theme) ||
       !["dark","light"].includes(base) || !hex(accent) || !hex(keyword) ||
       !Number.isInteger(size) || size < 10 || size > 32 ||
@@ -33,7 +36,7 @@ export function appearance(value) {
     [...palettes[base].slice(0,5), palettes[base][10]].some(bg => !readable(c, "#" + bg)))) {
     throw Error("Increase contrast for the accent or keyword colour, or switch the base.");
   }
-  return { theme, font:font.trim(), size, base, accent, keyword };
+  return { theme, font:font.trim(), size, zoom, base, accent, keyword };
 }
 
 export function themeTokens(settings) {
@@ -57,7 +60,8 @@ export function zoomSize(size, key) {
   if (key === "-") return Math.max(10, size - 1);
 }
 
-export function setupAppearance() {
+export function setupAppearance(setScale, notify) {
+  const scale = zoomQueue(setScale);
   let saved = defaults;
   try { saved = appearance(JSON.parse(localStorage.getItem(key))); } catch { /* Missing or invalid profile */ }
   const root = document.documentElement;
@@ -70,9 +74,32 @@ export function setupAppearance() {
     window.dispatchEvent(new Event("ucs-appearance"));
   }
   apply(saved);
+  const failed = () => notify("Could not change interface zoom. Try resetting it to 100%.");
+  scale(saved.zoom).catch(failed);
+  let desired = saved.zoom;
+  async function zoom(direction) {
+    const target = nextZoom(desired, direction);
+    desired = target;
+    try {
+      if (!await scale(target)) return;
+    } catch {
+      if (desired === target) desired = saved.zoom;
+      failed();
+      return;
+    }
+    saved = { ...saved, zoom:target };
+    try { localStorage.setItem(key,JSON.stringify(saved)); }
+    catch { notify("Interface zoom changed for this session only."); }
+  }
   window.addEventListener("keydown", event => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.defaultPrevented ||
-        !event.target.closest?.(".cm-editor") || document.querySelector("dialog[open]")) return;
+        document.querySelector("dialog[open]")) return;
+    if (!event.target.closest?.(".cm-editor")) {
+      if (!["+", "=", "-", "0"].includes(event.key)) return;
+      event.preventDefault();
+      void zoom(event.key === "0" ? 0 : event.key === "-" ? -1 : 1);
+      return;
+    }
     const size = zoomSize(saved.size, event.key);
     if (size === undefined) return;
     event.preventDefault();
@@ -80,7 +107,7 @@ export function setupAppearance() {
     apply(saved);
     try { localStorage.setItem(key,JSON.stringify(saved)); } catch { /* Session only */ }
   });
-  return function openAppearance() {
+  function openAppearance() {
     const dialog = document.createElement("dialog");
     dialog.id = "appearance";
     dialog.className = "modal";
@@ -95,6 +122,7 @@ export function setupAppearance() {
         <label>Keywords<input name="keyword" type="color"></label>
         <button type="button" class="button button-quiet" data-palette>Reset colours</button>
       </div>
+      <label class="zoom-row">Interface zoom<select name="zoom">${zoomSteps.map(value => `<option value="${value}">${value}%</option>`).join("")}</select></label>
       <div class="font-row"><label>Local editor font<input name="font" placeholder="System monospace" maxlength="64"></label>
         <label>Size (px)<input type="number" min="10" max="32" name="size" required></label></div>
       <pre><b>fn</b> main() {\n  print(<span>"Hello from UC"</span>);\n}</pre>
@@ -109,8 +137,9 @@ export function setupAppearance() {
     function preview() {
       form.querySelector("[data-custom]").hidden = control("theme").value !== "custom";
       try {
-        const value = appearance({ ...Object.fromEntries(new FormData(form)), size:control("size").valueAsNumber });
+        const value = appearance({ ...Object.fromEntries(new FormData(form)), size:control("size").valueAsNumber, zoom:Number(control("zoom").value) });
         apply(value);
+        scale(value.zoom).catch(() => { status.textContent = "Could not preview interface zoom."; });
         status.textContent = "Live preview · Applies to this Studio profile.";
         return value;
       } catch (error) { status.textContent = error.message; }
@@ -130,18 +159,22 @@ export function setupAppearance() {
     control("base").onchange = resetPalette;
     form.querySelector("[data-reset]").onclick = () => fill(defaults);
     form.querySelector("[data-cancel]").onclick = () => dialog.close();
-    form.onsubmit = event => {
+    form.onsubmit = async event => {
       event.preventDefault();
       const value = preview();
       if (!value) return;
+      try { if (!await scale(value.zoom) || !dialog.open) return; }
+      catch { status.textContent = "Could not apply interface zoom."; return; }
       try { localStorage.setItem(key,JSON.stringify(value)); }
       catch { status.textContent = "Could not save appearance in this profile."; return; }
       saved = value;
+      desired = saved.zoom;
       dialog.close();
     };
-    dialog.onclose = () => { apply(saved); dialog.remove(); };
+    dialog.onclose = () => { apply(saved); desired = saved.zoom; scale(saved.zoom).catch(failed); dialog.remove(); };
     document.body.append(dialog);
     fill(saved);
     dialog.showModal();
-  };
+  }
+  return { openAppearance, zoom };
 }
