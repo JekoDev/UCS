@@ -2409,6 +2409,61 @@ fn rust_target_uses_the_matching_output_extension_and_manifest() {
 }
 
 #[test]
+fn typescript_models_export_all_saved_models_independently_of_routes() {
+    let dir = sandbox();
+    let mut previous = None;
+    for split in ["single", "function"] {
+        assert!(invoke(&dir, &["project", "init", split, "--source-root", "lib",
+            "--targets", "python,javascript,rust", "--split", split]).status.success());
+        let root = dir.join(split);
+        let source = root.join("lib/types.uc");
+        fs::write(root.join("lib/main.uc"), "fn main() {}").unwrap();
+        let preview = || invoke(&root, &["project", "typescript-models"]);
+        assert!(!preview().status.success());
+        let person = "model Person { id: Int; name: String; price: Float; active: Bool }";
+        fs::write(&source, person).unwrap();
+        fs::write(root.join("lib/orders.uc"), "model Basket { owner: Person; items: Array<Person>; flags: Array<Bool> }").unwrap();
+        let result = preview();
+        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+        let text = String::from_utf8(result.stdout).unwrap();
+        assert!(text.contains("export interface UcModel_Basket"));
+        assert!(text.contains("readonly \"owner\": UcModel_Person;"));
+        assert!(text.contains("readonly \"items\": ReadonlyArray<UcModel_Person>;"));
+        assert!(text.contains("readonly \"flags\": ReadonlyArray<boolean>;"));
+        assert!(text.contains("readonly \"id\": string;"));
+        assert!(text.contains("readonly \"price\": number;"));
+        assert!(!text.contains("fetch("));
+        if let Some(old) = previous.replace(text.clone()) { assert_eq!(text, old); }
+        let path = root.join("models.d.ts");
+        let create = || invoke(&root, &["project", "typescript-models", "-o", "models.d.ts"]);
+        let check = || invoke(&root, &["project", "typescript-models", "--check", "models.d.ts"]);
+        for name in ["../outside.d.ts", "client.ts", "uc.project", "src/main.uc"] {
+            assert!(!invoke(&root, &["project", "typescript-models", "-o", name]).status.success());
+        }
+        let apply = || {
+            let mut child = Command::new(env!("CARGO_BIN_EXE_uc")).current_dir(&root)
+                .args(["project","typescript-models","-o","models.d.ts","--reviewed-stdin"])
+                .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+            child.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+            child.wait_with_output().unwrap()
+        };
+        fs::write(&source, format!("{person} @target(rust) fn broken() -> Int {{ return false; }}")).unwrap();
+        assert!(!create().status.success());
+        fs::write(&source, format!("{person} model Internal {{ tag: String }}")).unwrap();
+        assert!(String::from_utf8(preview().stdout).unwrap().contains("UcModel_Internal"));
+        assert!(!apply().status.success());
+        assert!(!path.exists());
+        fs::write(&source, person).unwrap();
+        assert!(apply().status.success());
+        assert!(check().status.success());
+        fs::write(&path, "edited").unwrap();
+        assert!(!check().status.success());
+        assert!(!create().status.success());
+        assert_eq!(fs::read_to_string(path).unwrap(), "edited");
+    }
+}
+
+#[test]
 fn sqlite_schema_preserves_nested_values_and_order_in_memory() {
     let dir = sandbox();
     let mut previous = None;

@@ -81,6 +81,8 @@ The executable is `target/release/uc.exe` on Windows and `target/release/uc` on 
 
 ## Use
 
+Share [TypeScript model declarations](docs/typescript-models.md) with a frontend using `uc project typescript-models -o models.d.ts`. No web framework is required.
+
 ```powershell
 cargo run -p uc -- check examples/hello.uc
 cargo run -p uc -- check examples/arrays.uc

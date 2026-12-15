@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Export standalone TypeScript declarations for all saved models from Studio or `uc project typescript-models`, including projects without web routes.
+
 - Choose an Auto Generate delay and optionally initialize Git in New Project. Both actions are opt-in.
 
 Studio now lets you search, pin and reopen recent projects with their own source and generated tabs.

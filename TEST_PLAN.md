@@ -1,5 +1,7 @@
 # Test plan
 
+Check `uc project typescript-models` for both layouts across Python, JavaScript and Rust. A Rust-only error must prevent output. Verify stale preview rejection, edited files, strict TypeScript consumption and read-only arrays. The Windows catalog test creates and reopens `models.d.ts` in Studio.
+
 Run the Windows catalog preview with `UC_PREVIEW_CATALOG=1`. The Flask fixture selects two seconds and local Git. Verify the stored delay, toolbar state, empty Git index and absence of remotes. The FastAPI fixture must start in manual mode with no repository.
 
 Open a test project, create a catalog, search by folder and pin the original. Attempt to switch with edits, cancel, check the draft and undo it. Switch back through Recent and check that open tabs and the selected caller are restored. Reopen the catalog and remove the original from Recent. Test pin and list limits, malformed storage and exclusion of source text and generated contents.

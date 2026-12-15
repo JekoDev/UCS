@@ -3200,7 +3200,9 @@ fn validate_export_filename(path: &str, action: &str) -> Result<(), String> {
             Ok(())
         } else { Err("Use a project-root filename like uc_db.py or uc_db_v2.py.".into()) };
     }
-    let stem = if action == "sqlite-schema" {
+    let stem = if action == "typescript-models" {
+        path.strip_suffix(".d.ts").unwrap_or_default()
+    } else if action == "sqlite-schema" {
         path.strip_suffix(".sql").unwrap_or_default()
     } else if action == "openapi" {
         if path == "openapi.json" { "openapi" } else { path.strip_suffix(".openapi.json").unwrap_or_default() }
@@ -3215,7 +3217,8 @@ fn validate_export_filename(path: &str, action: &str) -> Result<(), String> {
     if device || path.len() > 120 || stem.ends_with('.') || (action == "api-client" && stem.to_ascii_lowercase().ends_with(".d")) ||
         !stem.as_bytes().first().is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_') ||
         !stem.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.')) {
-        return Err(if action == "sqlite-schema" { "Use a project-root filename like schema.sql." }
+        return Err(if action == "typescript-models" { "Use a project-root filename like models.d.ts." }
+            else if action == "sqlite-schema" { "Use a project-root filename like schema.sql." }
             else if action == "openapi" { "Use openapi.json or a name like next.openapi.json." }
             else { "Use a project-root filename like client.ts or client.next.ts." }.into());
     }
@@ -6184,6 +6187,14 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn model_declarations_require_a_project_root_declaration_file() {
+        assert!(super::validate_export_filename("models.next.d.ts", "typescript-models").is_ok());
+        for path in ["models.ts", "../models.d.ts", ".d.ts", "NUL.d.ts", "other/file.d.ts"] {
+            assert!(super::validate_export_filename(path, "typescript-models").is_err());
+        }
+    }
+
     #[test]
     fn recovered_copy_never_replaces_existing_files() {
         let root = std::env::temp_dir().join(format!("uc-copy-{}", std::process::id()));

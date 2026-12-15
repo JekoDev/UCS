@@ -185,10 +185,11 @@ pub fn tests_command(args: &[OsString]) -> Result<i32, String> {
 pub fn run(args: &[OsString]) -> Result<i32, String> {
     let action = args
         .first()
-        .ok_or("usage: uc project <init|sources|plan|build|api-client|openapi|sqlite-schema|sqlite-python|framework-plan|framework-switch> [path] [options]")?
+        .ok_or("usage: uc project <init|sources|plan|build|typescript-models|api-client|openapi|sqlite-schema|sqlite-python|framework-plan|framework-switch> [path] [options]")?
         .to_string_lossy();
     match action.as_ref() {
         "init" => init(&args[1..]),
+        "typescript-models" => crate::api_client::run(&args[1..], crate::api_client::Format::Models),
         "api-client" => crate::api_client::run(&args[1..], crate::api_client::Format::TypeScript),
         "sqlite-python" => crate::api_client::run(&args[1..], crate::api_client::Format::SqlitePython),
         "sqlite-schema" => crate::api_client::run(&args[1..], crate::api_client::Format::Sqlite),
@@ -198,7 +199,7 @@ pub fn run(args: &[OsString]) -> Result<i32, String> {
         "sources" => sources(&args[1..]),
         "plan" => plan(&args[1..]),
         "build" => build(&args[1..]),
-        _ => Err(format!("unknown project command '{action}'; choose init, sources, plan, build, api-client, openapi, sqlite-schema, sqlite-python, framework-plan or framework-switch")),
+        _ => Err(format!("unknown project command '{action}'; choose init, sources, plan, build, typescript-models, api-client, openapi, sqlite-schema, sqlite-python, framework-plan or framework-switch")),
     }
 }
 

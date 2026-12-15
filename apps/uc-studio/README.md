@@ -231,6 +231,8 @@ GitHub Actions runs the compiler tests and release build, the Studio frontend pr
 
 ## Project behavior
 
+Choose **TypeScript models…** in the generation plan to preview all saved UC models as a declaration file. Review internal models before sharing. Studio compares an existing file and only creates a new filename. See [field mappings](../../docs/typescript-models.md).
+
 New Project lets you keep generation manual or save valid edits and regenerate after 0.5, 1, 2 or 3 seconds of inactivity. Live preview works in both modes. The toolbar can change this preference later on this device. Select **Initialize a local Git repository** to start with untracked files. Studio creates no commit or remote.
 
 - Open or create a local UC project and edit its `.uc` source with CodeMirror.

@@ -80,6 +80,8 @@ Manual preview with unsaved edits immediately queues validation through the same
 
 ## Manual generation
 
+The TypeScript models action in the generation plan previews all saved model declarations without requiring routes. Limit creation to a new project-root `.d.ts` file after checking the preview again. Compare existing files without modifying them.
+
 New Project defaults to manual generation and no Git initialization. Changing templates retains these choices until the dialog closes. Store the selected delay locally per project after successful creation. Imported projects start in manual mode. Git initialization runs separately after creation, so a Git error leaves the project open and reports a warning.
 
 With dirty sources, Generate cancels the typing timer and queues an immediate validation of the current buffers for all configured targets. It shares the live validator and waits for any running request. A replaced, stale or failed check cannot authorize a save. Compiler errors open Problems and preserve the dirty buffers, saved sources and generated files. Explicit Save and Save and quit still allow drafts.

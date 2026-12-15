@@ -836,6 +836,20 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
         find("#auto-generate").checked !== optIn || Number(find("#auto-generate-debounce").value) !== wizardPrefs.debounceMs ||
         find("#git-init").disabled !== optIn) throw Error("Wizard settings mismatch " + JSON.stringify(wizardPrefs));
     if (optIn) find("#auto-generate").click();
+    find('[data-reverse="models"]').click();
+    await until("model declarations", () => find("#client-dialog").open && !find("#client-check").disabled);
+    if (find("#client-path").value !== "models.d.ts" || find("#client-create").disabled ||
+        !find("#client-code").textContent.includes('readonly "items": ReadonlyArray<UcModel_Product>;')) {
+      throw Error("Unexpected TypeScript model preview " + find("#client-status").textContent);
+    }
+    find("#client-create").click();
+    await until("model declaration export", () => !find("#client-dialog").open && !view().state.readOnly);
+    find('[data-reverse="models"]').click();
+    await until("model declaration comparison", () => find("#client-dialog").open && !find("#client-check").disabled);
+    if (!find("#client-create").disabled || !find("#client-status").textContent.includes("matches the saved UC models")) {
+      throw Error("Expected current model declarations");
+    }
+    find("#client-close").click();
     const previous = lastBuild();
     find("#build-project").click();
     await until("catalog generation", () => lastBuild() !== previous);

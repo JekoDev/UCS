@@ -1,12 +1,12 @@
 use std::{ffi::OsString, fs, io::Read, path::PathBuf};
 use serde_json::{json, Value};
 use uc_core::{ast::Type, semantic::TypedProgram, ParseCache, SourceUnit, Target};
-use uc_project::{parse_relative_path, resolve_file, resolve_project};
+use uc_project::{ResolvedProject, SplitMode, parse_relative_path, resolve_file, resolve_project};
 
 use crate::{output, project};
 
 #[derive(Clone, Copy)]
-pub enum Format { TypeScript, OpenApi, Sqlite, SqlitePython }
+pub enum Format { Models, TypeScript, OpenApi, Sqlite, SqlitePython }
 
 // Emit only models reachable from public route results.
 fn public_models(program: &TypedProgram) -> Vec<&uc_core::ast::Model> {
@@ -71,16 +71,37 @@ fn guard(ty: &Type) -> String {
     }
 }
 
+fn model_interface(model: &uc_core::ast::Model) -> String {
+    let mut fields = String::new();
+    for field in &model.fields {
+        fields.push_str(&format!("  readonly {}: {};\n", json!(field.name), ts_type(&field.ty)));
+    }
+    format!("export interface UcModel_{} {{\n{fields}}}\n", model.name)
+}
+
+fn declarations(models: &[uc_core::ast::Model]) -> Result<String, String> {
+    if models.is_empty() {
+        return Err("no models declared in this project".into());
+    }
+    let mut sorted = models.iter().collect::<Vec<_>>();
+    sorted.sort_by_key(|model| model.name.as_str());
+    let mut text = String::from("// UC wire models. Int values use signed decimal strings.\n");
+    for model in sorted {
+        text.push('\n');
+        text.push_str(&model_interface(model));
+    }
+    Ok(text)
+}
+
 fn model_client(model: &uc_core::ast::Model) -> String {
     let name = &model.name;
-    let mut fields = String::new();
+    let interface = model_interface(model);
     let mut checks = String::new();
     for field in &model.fields {
         let key = json!(field.name);
-        fields.push_str(&format!("  readonly {key}: {};\n", ts_type(&field.ty)));
         checks.push_str(&format!("\n    && Object.prototype.hasOwnProperty.call(value, {key}) && {}(record[{key}])", guard(&field.ty)));
     }
-    format!("export interface UcModel_{name} {{\n{fields}}}\n\nfunction isModel_{name}(value: unknown): value is UcModel_{name} {{\n  if (typeof value !== \"object\" || value === null || Array.isArray(value)) return false;\n  const record = value as Record<string, unknown>;\n  return Object.keys(record).length === {}{checks};\n}}\n", model.fields.len())
+    format!("{interface}\nfunction isModel_{name}(value: unknown): value is UcModel_{name} {{\n  if (typeof value !== \"object\" || value === null || Array.isArray(value)) return false;\n  const record = value as Record<string, unknown>;\n  return Object.keys(record).length === {}{checks};\n}}\n", model.fields.len())
 }
 
 fn response(property: &str, description: &str, ty: &Type) -> Value {
@@ -183,8 +204,34 @@ fn render(program: &TypedProgram) -> Option<String> {
         .replace("/* UC_MODELS */", &models))
 }
 
+fn export_models(project: &ResolvedProject, sources: &[SourceUnit], render: impl Fn(&[uc_core::ast::Model]) -> Result<String, String>) -> Result<Option<String>, String> {
+    let mut cache = ParseCache::default();
+    let mut artifact = None;
+    for target in &project.config.targets {
+        let inspect = |program: &TypedProgram| {
+            // Models are project-wide and cannot carry target directives.
+            if artifact.is_none() { artifact = Some(render(&program.models)); }
+        };
+        let (valid, diagnostics) = match project.for_target(*target).config.split {
+            SplitMode::Single => {
+                let result = cache.compile_validated(&mut Default::default(), sources, *target,
+                    inspect, |program| project.config.framework.and_then(|f| f.validate(program)));
+                (result.generated_source.is_some(), result.diagnostics)
+            }
+            SplitMode::Function => {
+                let result = cache.compile_split(&mut Default::default(), sources, *target, inspect);
+                (result.generated_files.is_some(), result.diagnostics)
+            }
+        };
+        crate::project::print_source_diagnostics(&project.root, &diagnostics, false);
+        if !valid { return Ok(None); }
+    }
+    artifact.transpose()
+}
+
 pub fn run(args: &[OsString], format: Format) -> Result<i32, String> {
     let (label, usage) = match format {
+        Format::Models => ("TypeScript models", "usage: uc project typescript-models [uc.project] [-o models.d.ts [--reviewed-stdin] | --check models.d.ts]"),
         Format::TypeScript => ("TypeScript client", "usage: uc project api-client [uc.project] [-o client.ts [--reviewed-stdin] | --check client.ts]"),
         Format::SqlitePython => ("SQLite Python adapter", "usage: uc project sqlite-python [uc.project] [-o uc_db.py [--reviewed-stdin] | --check uc_db.py]"),
         Format::Sqlite => ("SQLite schema", "usage: uc project sqlite-schema [uc.project] [-o schema.sql [--reviewed-stdin] | --check schema.sql]"),
@@ -200,6 +247,7 @@ pub fn run(args: &[OsString], format: Format) -> Result<i32, String> {
             flag @ ("-o" | "--check") if destination.is_none() => {
                 let name = args.next().and_then(|s| s.to_str()).ok_or(usage)?;
                 let valid = match format {
+                    Format::Models => name.ends_with(".d.ts"),
                     Format::TypeScript => name.ends_with(".ts") && !name.ends_with(".d.ts"),
                     Format::OpenApi => name.ends_with(".json"),
                     Format::Sqlite => name.ends_with(".sql"),
@@ -224,9 +272,12 @@ pub fn run(args: &[OsString], format: Format) -> Result<i32, String> {
     }
     let project = resolve_project(manifest.unwrap_or_else(|| PathBuf::from("uc.project")))?;
     let sources = project::read_project_sources(&project)?;
-    let artifact = if matches!(format, Format::Sqlite | Format::SqlitePython) {
-        let Some(sql) = crate::sqlite::export(&project, &sources, matches!(format, Format::SqlitePython))? else { return Ok(1) };
-        sql
+    let artifact = if matches!(format, Format::Models | Format::Sqlite | Format::SqlitePython) {
+        let Some(text) = export_models(&project, &sources, |models| match format {
+            Format::Models => declarations(models),
+            _ => crate::sqlite::export(models, matches!(format, Format::SqlitePython)),
+        })? else { return Ok(1) };
+        text
     } else {
         let framework = project.config.framework.ok_or_else(|| format!("{label} requires a Flask or FastAPI project"))?;
         let mut artifact = None;

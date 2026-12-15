@@ -4535,6 +4535,7 @@ async function writeReverse(request, review) {
 
 function openProjectExport(action) {
   const openapi = action === "openapi";
+  const models = action === "typescript-models";
   const sqlite = action === "sqlite-schema";
   const adapter = action === "sqlite-python";
   const workspace = project?.root;
@@ -4547,7 +4548,7 @@ function openProjectExport(action) {
   const compareButton = $("#client-compare");
   const close = $("#client-close");
   const check = $("#client-check");
-  const label = adapter ? "SQLite Python adapter" : sqlite ? "SQLite schema" : openapi ? "OpenAPI document" : "TypeScript API client";
+  const label = models ? "TypeScript model declarations" : adapter ? "SQLite Python adapter" : sqlite ? "SQLite schema" : openapi ? "OpenAPI document" : "TypeScript API client";
   $("#client-title").textContent = label;
   close.setAttribute("aria-label", "Close " + label + " preview");
   code.setAttribute("aria-label", label + " generated from saved UC files");
@@ -4585,11 +4586,11 @@ function openProjectExport(action) {
       }
       review = { ...result, path };
       status.textContent = result.status === "new"
-        ? (adapter ? "New Python file · Review alongside schema.sql before importing." : sqlite ? "New SQL file · Review all model tables. No database will be opened." : openapi ? "New file · Review the UC routes and /// comments before sharing." : "New file · Review the client generated from saved UC routes.")
-        : result.status === "current" ? path + (sqlite || adapter ? " matches the saved UC models." : " matches the saved UC routes.")
+        ? (models ? "Review all saved models, including those outside API routes. Int fields use decimal strings." : adapter ? "New Python file · Review alongside schema.sql before importing." : sqlite ? "New SQL file · Review all model tables. No database will be opened." : openapi ? "New file · Review the UC routes and /// comments before sharing." : "New file · Review the client generated from saved UC routes.")
+        : result.status === "current" ? path + (models || sqlite || adapter ? " matches the saved UC models." : " matches the saved UC routes.")
         : path + " differs. Compare the files or preview a new filename to keep both.";
       code.textContent = result.text;
-      code.scrollTop = openapi || sqlite || adapter ? 0 : code.scrollHeight;
+      code.scrollTop = models || openapi || sqlite || adapter ? 0 : code.scrollHeight;
       compareButton.hidden = result.status !== "different";
       create.disabled = result.status !== "new";
     } catch (error) {
@@ -4600,7 +4601,7 @@ function openProjectExport(action) {
       setBusy(false);
     }
   };
-  field.value = adapter ? "uc_db.py" : sqlite ? "schema.sql" : openapi ? "openapi.json" : "client.ts";
+  field.value = models ? "models.d.ts" : adapter ? "uc_db.py" : sqlite ? "schema.sql" : openapi ? "openapi.json" : "client.ts";
   field.oninput = () => reset("Preview the new filename before creating a file.");
   $("#client-form").onsubmit = event => { event.preventDefault(); void run(false); };
   create.onclick = () => void run(true);
@@ -4665,6 +4666,7 @@ function renderPlan() {
     reverseButton(host, "client", "TypeScript API client…", () => openProjectExport("api-client"));
     reverseButton(host, "openapi", "OpenAPI documentation…", () => openProjectExport("openapi"));
   }
+  reverseButton(host, "models", "TypeScript models…", () => openProjectExport("typescript-models"));
   reverseButton(host, "sqlite-python", "SQLite Python adapter…", () => openProjectExport("sqlite-python"));
   reverseButton(host, "sqlite", "SQLite schema…", () => openProjectExport("sqlite-schema"));
   const reversible = project.source_root && project.split === "single";

@@ -227,6 +227,7 @@ async function runPreview() {
       assert.ok(readFileSync(join(project, "uc.project"), "utf8").includes("framework=" + stage.split("-")[0] + "\n"));
       assert.match(readFileSync(join(project, "uc_routes.py"), "utf8"), /\/api\/products/);
       assert.ok(existsSync(join(project, "CATALOG.md")));
+      assert.match(readFileSync(join(project, "models.d.ts"), "utf8"), /export interface UcModel_ProductPage/);
       assert.ok(!existsSync(join(project, "demo.db")));
       console.log("Verified project wizard, generation and clean exit for", stage);
       continue;
