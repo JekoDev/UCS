@@ -2,7 +2,7 @@
 
 The read-only API diagram covers checked UC handlers, input and response types, and reachable UC database operations. Native routes and runtime tracing remain outside this view.
 
-The Architecture dock includes a view of UC models and typed field relationships. The SQLite view shows physical tables and foreign keys from the shared export plan. The first diagram edits add models and fields. Coordinated constructor rewrites, database migrations and broader UML operations remain open.
+The Architecture dock includes a view of UC models and typed field relationships. The SQLite view shows physical tables and foreign keys from the shared export plan. The first diagram edits add models and fields. Optional initial values update UC constructors across project targets. Database migrations and broader UML operations remain open.
 
 The first [SQLite export](docs/sqlite-schema.md) covers schema generation and comparison. Python adapter export adds transactional storage, checked updates and deletes, and bounded reads. The UC read pilot covers dbGet and dbPage in single-module Python. The write extension adds insert, update and delete with optimistic checks and host-managed transactions. The local catalog verifies both live servers. Migration planning, multi-user access and deployment remain open.
 

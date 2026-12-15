@@ -13,6 +13,7 @@ pub struct TypedProgram { pub functions: Vec<TypedFunction>, pub models: Vec<ast
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TypedFunction {
+    pub constructors: Vec<(String, Span)>,
     pub database_calls: Vec<Span>,
     pub writes_database: bool,
     pub api_path: Option<String>,
@@ -232,6 +233,7 @@ impl<'a> Checker<'a> {
         }
         let visible_functions = self.visible_functions_for(function);
         let mut context = FunctionChecker {
+            constructors: Vec::new(),
             database_calls: Vec::new(),
             writes_database: false,
             signatures: &self.signatures,
@@ -264,6 +266,7 @@ impl<'a> Checker<'a> {
             context.diagnostics.push(Diagnostic::error("UC2012", format!("function '{}' can reach its end without returning {}", function.name, return_type.name()), function.span));
         }
         Some(TypedFunction {
+            constructors: context.constructors,
             database_calls: context.database_calls,
             writes_database: context.writes_database,
             api_path: function.api_path.clone(),
@@ -366,6 +369,7 @@ struct FunctionChecker<'a, 'd> {
     models: &'a HashMap<String, &'a ast::Model>,
     signatures: &'a HashMap<String, Signature>,
     visible_functions: HashSet<String>,
+    constructors: Vec<(String, Span)>,
     database_calls: Vec<Span>,
     writes_database: bool,
     diagnostics: &'d mut Vec<Diagnostic>,
@@ -811,7 +815,10 @@ impl FunctionChecker<'_, '_> {
         for (arg, expected) in typed_args.iter().zip(signature.parameters.iter()) {
             if arg.ty != Type::Error && arg.ty != *expected { self.type_mismatch(expected.clone(), arg.ty.clone(), arg.span); }
         }
-        let kind = if constructor { TypedExpressionKind::Construct(typed_args) }
+        let kind = if constructor {
+            self.constructors.push((name.to_owned(), span));
+            TypedExpressionKind::Construct(typed_args)
+        }
             else { TypedExpressionKind::Call { name: name.to_owned(), arguments: typed_args } };
         (kind, signature.return_type)
     }

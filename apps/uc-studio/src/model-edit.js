@@ -1,3 +1,77 @@
+import {StateEffect} from "@codemirror/state";
+import {invertedEffects} from "@codemirror/commands";
+
+// Keep secondary buffers attached to the declaration's undo/redo history.
+export const relatedEdits = StateEffect.define();
+export const relatedHistory = invertedEffects.of(transaction => transaction.effects
+  .filter(effect => effect.is(relatedEdits))
+  .map(effect => relatedEdits.of(effect.value.map(({entry,before,after}) =>
+    ({entry,before:after,after:before})))));
+
+export function applyRelated(documents, edits) {
+  if (edits.some(({entry,before}) => documents.get(entry.key) !== entry ||
+      entry.diskStatus || entry.text !== before)) return false;
+  for (const {entry,after} of edits) {
+    entry.text = after;
+    entry.dirty = after !== entry.savedText;
+    documents.set(entry.key,entry);
+  }
+  return true;
+}
+
+export function initialValue(models, type, many, raw) {
+  let parsed;
+  try { parsed = JSON.parse(raw); }
+  catch { throw Error('Enter JSON, for example 0, true, "text" or [].'); }
+  function literal(kind, value) {
+    if (kind.startsWith("Array<") && Array.isArray(value)) {
+      return "[" + value.map(item => literal(kind.slice(6,-1),item)).join(", ") + "]";
+    }
+    if (kind === "String" && typeof value === "string") {
+      if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value)) throw Error("Unsupported control character.");
+      return JSON.stringify(value);
+    }
+    if (kind === "Bool" && typeof value === "boolean") return String(value);
+    if (kind === "Int" && (Number.isSafeInteger(value) ||
+        (typeof value === "string" && /^-?(0|[1-9]\d{0,18})$/.test(value)))) {
+      const n = BigInt(value);
+      if (BigInt.asIntN(64,n) === n) return n.toString();
+    }
+    if (kind === "Float" && Number.isFinite(value)) {
+      const text = Object.is(value,-0) ? "-0" : String(value);
+      return /[.eE]/.test(text) ? text : text+".0";
+    }
+    const model = models.find(m => m.name === kind);
+    if (model && value && typeof value === "object" && !Array.isArray(value) &&
+        Object.keys(value).length === model.fields.length && model.fields.every(f => Object.hasOwn(value,f.name))) {
+      return kind+"("+model.fields.map(f => literal(f.type, value[f.name])).join(", ")+")";
+    }
+    throw Error("Expected "+kind+"."+ (kind === "Int" ? " Quote large integers to preserve all digits." : ""));
+  }
+  return literal(many ? "Array<"+type+">" : type, parsed);
+}
+
+// Convert scalar columns to editor offsets in one pass, including calls on the same line.
+export function constructorEdits(source, sites, value) {
+  if (!sites.length) return [];
+  let pos = 0, line = 1, column = 1;
+  return [...sites].sort((a,b) => a.line-b.line || a.column-b.column).map(site => {
+    while (pos < source.length && (line < site.line || line === site.line && column < site.column)) {
+      const ch = source.codePointAt(pos);
+      pos += ch > 65535 ? 2 : 1;
+      if (ch === 13 || ch === 10) {
+        if (ch === 13 && source[pos] === "\n") pos++;
+        line++;
+        column = 1;
+      } else column++;
+    }
+    if (source[pos] !== ")" || line !== site.line || column !== site.column) {
+      throw Error("A constructor changed. Refresh the diagram.");
+    }
+    return {from:pos, insert:", "+value};
+  });
+}
+
 const identifier = /^[A-Za-z_][A-Za-z_0-9]*$/;
 
 export function declaration(models, owner, name, field, type, many) {
@@ -44,6 +118,12 @@ export function modelDialog(graph, activePath, auto, apply) {
     <label class="field-label" for="model-field">Field name</label><input id="model-field" placeholder="items">
     <label class="field-label" for="model-type">Field type</label><select id="model-type"></select>
     <label class="target-choice"><input type="checkbox" id="model-many">Array of values</label>
+    <div id="model-calls" hidden>
+      <label class="target-choice"><input type="checkbox" id="model-update">Update existing constructor calls</label>
+      <label class="field-label" for="model-initial">Initial value (JSON)</label>
+      <input id="model-initial" placeholder='0, true, "text", [] or a model object'>
+      <pre id="model-sites"></pre>
+    </div>
     <pre id="model-preview"></pre>
     <p class="modal-note" id="model-note"></p>
     <p id="model-error" role="alert"></p>
@@ -59,9 +139,17 @@ export function modelDialog(graph, activePath, auto, apply) {
   for (const name of ["String","Int","Float","Bool",...graph.models.map(m => m.name)]) type.add(new Option(name,name));
   const selected = () => graph.models.find(m => m.name === owner.value);
   const code = () => declaration(graph.models, selected(), get("name").value, get("field").value, type.value, get("many").checked);
+  const calls = () => graph.constructors.filter(site => site.model === selected()?.name);
+  const initial = () => calls().length && get("update").checked ?
+    initialValue(graph.models,type.value,get("many").checked,get("initial").value) : null;
   let busy = false;
   function preview() {
     const model = selected();
+    const sites = calls();
+    get("calls").hidden = !sites.length;
+    get("initial").disabled = !get("update").checked;
+    get("sites").textContent = sites.length+" call(s) across project targets\n"+sites.map(site =>
+      site.path+":"+site.line+":"+site.column).join("\n");
     get("new").hidden = !!model;
     path.disabled = !!model;
     if (model) path.value = model.path;
@@ -70,7 +158,9 @@ export function modelDialog(graph, activePath, auto, apply) {
       "Inserts an editor draft. Use Undo to revert.");
     get("error").textContent = "";
     try {
-      get("preview").textContent = code();
+      const line = code();
+      const value = initial();
+      get("preview").textContent = line+(value === null ? "" : "\n"+model.name+"(…, "+value+")");
       submit.disabled = busy || !path.value;
     } catch (error) {
       get("preview").textContent = error.message;
@@ -89,7 +179,7 @@ export function modelDialog(graph, activePath, auto, apply) {
     controls.forEach(control => control.disabled = true);
     get("error").textContent = "Checking project…";
     try {
-      await apply(path.value, selected(), code());
+      await apply(path.value, selected(), code(), calls(), initial());
       dialog.close();
     } catch (error) {
       busy = false;

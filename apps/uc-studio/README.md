@@ -19,7 +19,9 @@ In **Architecture → Data models**, choose **Add model / field…**. This works
 
 For example, add Order with an items field of type Product and select the array option. Review the UC declaration, then choose **Validate and insert**. Studio checks the candidate for every configured target before placing it in the editor. Each insertion is one undo step. The usual Auto Generate setting applies. Turn it off first to review drafts before saving.
 
-Adding a field can invalidate existing constructors. Studio leaves the source unchanged if validation fails. It does not update constructor arguments, migrate existing databases or rewrite native code to match new API contracts. Review and regenerate affected outputs separately.
+When adding a field to an existing model, review the list of UC constructor calls across all project targets. Select **Update existing constructor calls** and enter a JSON value to append at each call. For a String field, enter "guest" including quotes. For arrays, use [] or a list of typed values. For model references, provide an object with exactly the declared fields. Quote large 64-bit integers to keep every digit.
+
+Validation errors leave the draft unchanged. Undo and redo from the declaration tab also update the related buffers while they remain open and unchanged. If a related buffer changed or closed, Studio warns and only edits the declaration file. Review any remaining diagnostics before saving. Existing databases and native API clients require separate updates.
 
 ## Trace an API request
 

@@ -18,7 +18,7 @@ import { lspOffset, prepareFix } from "./quick-fix.js";
 import { applyFormatting } from "./format-source.js";
 import { nativeOffset, toolchainDialog } from "./toolchains.js";
 import { previewBase, previewFiles, syncPreviewTabs, validationInput, previewResult, livePlanChanges, previewTimer, splitDelay, previewWarning, validationQueue } from "./live-preview.js";
-import { modelDialog, modelInsertion } from "./model-edit.js";
+import { applyRelated, constructorEdits, modelDialog, modelInsertion, relatedEdits, relatedHistory } from "./model-edit.js";
 import { architecture } from "./architecture.js";
 import { bindSourceView, rememberSourceView, resumeSource } from "./tab-history.js";
 import { adjacentProblem, offsetForColumn, problemPosition } from "./problem-navigation.js";
@@ -643,13 +643,20 @@ async function openCheckedFunction(file) {
   await navigateToDiagnostic({source:file.path, line:file.line, column:file.column});
 }
 
-function editDiagram(graph) {
+async function editDiagram(graph) {
   const root = project?.root;
   const auto = autoGenerateEnabled;
   const current = () => root && project?.root === root && !actionBusy &&
     !diskConflict() && autoGenerateEnabled === auto;
   if (!current()) return showToast("Finish pending work and resolve disk changes first.", "warning");
-  modelDialog(graph, documents.get(activeKey)?.path, auto, async (path, owner, code) => {
+  try {
+    const constructors = graph.models.length ? await invoke("model_constructors", {
+      hashes:graph.hashes, overrides:otherSources(documents,null,true),
+    }) : [];
+    if (!current() || document.querySelector("dialog[open]")) return;
+    graph = {...graph, constructors};
+  } catch (error) { return showToast(String(error), "warning"); }
+  modelDialog(graph, documents.get(activeKey)?.path, auto, async (path, owner, code, sites, value) => {
     const key = "source:" + path;
     if (!current() || (activeKey !== key && !(await openSource(path)))) {
       throw Error("Cannot open this source. Refresh the diagram.");
@@ -662,21 +669,50 @@ function editDiagram(graph) {
     }
     const doc = view.state.doc;
     const edit = modelInsertion(doc, owner, code);
-    const contents = view.state.changes(edit).apply(doc).toString();
     const overrides = otherSources(documents, null, true);
+    const byFile = new Map();
+    if (value !== null) {
+      if ((value.length+2)*sites.length > 10*1024*1024) throw Error("Constructor updates exceed 10 MiB.");
+      for (const site of sites) {
+        if (!byFile.has(site.path)) byFile.set(site.path,[]);
+        byFile.get(site.path).push(site);
+      }
+    }
+    const changes = view.state.changes([edit, ...constructorEdits(doc.toString(), byFile.get(path) ?? [], value)]
+      .sort((a,b) => a.from-b.from));
+    const contents = changes.apply(doc).toString();
+    const related = [];
+    for (const [file,hits] of byFile) {
+      if (file === path) continue;
+      const existing = documents.get("source:"+file);
+      const before = existing?.text ?? await invoke("read_source", {relativePath:file});
+      if (recoveryContentHash(before) !== graph.hashes[file]) throw Error("Source changed. Refresh the diagram.");
+      const parts = [];
+      let start = 0;
+      for (const {from,insert} of constructorEdits(before,hits,value)) {
+        parts.push(before.slice(start,from),insert);
+        start = from;
+      }
+      parts.push(before.slice(start));
+      related.push({entry:existing ?? new SourceDocument(file,before), existing, before, after:parts.join("")});
+    }
     const {diagnostics} = await invoke("validate_source", {
       relativePath:path, contents, overrides, modelHashes:graph.hashes,
+      modelChanges:Object.fromEntries(related.map(({entry,after}) => [entry.path,after])),
     });
     const error = diagnostics.find(item => item.severity === "error");
     if (error) throw Error([error.target, error.code, error.message || "Invalid model edit"].filter(Boolean).join(" · "));
     const latest = otherSources(documents, null, true);
     if (!current() || view !== editorView || activeKey !== key || doc !== view.state.doc ||
+        related.some(({entry,existing,before}) => documents.get(entry.key) !== existing || entry.text !== before) ||
         view.state.readOnly || Object.keys(latest).length !== Object.keys(overrides).length ||
         Object.keys(overrides).some(p => overrides[p] !== latest[p])) {
       throw Error("Project changed during validation. Refresh the diagram.");
     }
-    const pos = edit.from + edit.insert.indexOf(code);
-    view.dispatch({changes:edit, selection:EditorSelection.cursor(pos),
+    const pos = changes.mapPos(edit.from,-1) + edit.insert.indexOf(code);
+    for (const {entry} of related) documents.set(entry.key,entry);
+    view.dispatch({changes, selection:EditorSelection.cursor(pos),
+      effects:related.length ? relatedEdits.of(related.map(({entry,before,after}) => ({entry,before,after}))) : [],
       annotations:isolateHistory.of("full"), scrollIntoView:true});
     showToast(owner ? "Field inserted in "+owner.name : "Model inserted in "+path, "success");
   });
@@ -5120,7 +5156,7 @@ function activateDocument(key) {
         bracketMatching(),
         syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
         isSource ? [
-          ucLanguage, typeHints, semanticHighlighting, ucHoverTooltip, history(), indentOnInput(), indentUnit.of("    "), closeBrackets(),
+          ucLanguage, typeHints, semanticHighlighting, ucHoverTooltip, history(), relatedHistory, indentOnInput(), indentUnit.of("    "), closeBrackets(),
           signatureHelp(async (view, pos) => {
             const response = await requestEditorFeature("signatureHelp", view, pos);
             return editorView === view && response?.target === editorTarget ? response?.result : null;
@@ -5166,6 +5202,13 @@ function activateDocument(key) {
             sidePreview.follow(sourceLocation(update.state, docEntry.path));
           }
           if (!update.docChanged || docEntry.kind !== "source") return;
+          for (const tr of update.transactions) for (const effect of tr.effects) {
+            if (!effect.is(relatedEdits)) continue;
+            if (!applyRelated(documents,effect.value)) {
+              showToast("Other sources changed. Only the active file was updated. Review constructor calls.", "warning");
+            }
+            renderFileTabs();
+          }
           currentHints = {};
           currentSymbols = {};
           docEntry.text = update.state.doc;

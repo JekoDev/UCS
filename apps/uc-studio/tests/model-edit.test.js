@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Text} from "@codemirror/state";
+import {history, undo, redo} from "@codemirror/commands";
+import {SourceDocument} from "../src/source-document.js";
+import {applyRelated, relatedEdits, relatedHistory, constructorEdits, initialValue} from "../src/model-edit.js";
+import {EditorState, Text} from "@codemirror/state";
 import {declaration, modelInsertion} from "../src/model-edit.js";
 
 const owner = {name:"Order",line:1,closeLine:4,closeColumn:1,fields:[{name:"items",line:2}]};
@@ -37,4 +40,44 @@ test("reject duplicate names, injection and unavailable types before requesting 
     assert.throws(() => declaration(models,owner,"",bad,"Bool",false));
   }
   assert.throws(() => declaration(models,owner,"","tags","Unknown",true));
+});
+
+test("initial values follow declared order and preserve literal strings and i64", () => {
+  const types = [{name:"Row",fields:[{name:"id",type:"Int"},{name:"tags",type:"Array<String>"}]}];
+  const input = JSON.stringify([{tags:['")', "a\nb"],id:"9223372036854775807"}]);
+  assert.equal(initialValue(types,"Row",true,input),'[Row(9223372036854775807, ["\\")", "a\\nb"])]');
+  assert.equal(initialValue(types,"Float",false,"2"),"2.0");
+  assert.equal(initialValue(types,"Bool",false,"false"),"false");
+  assert.throws(() => initialValue(types,"Int",false,"9223372036854775807"));
+  assert.throws(() => initialValue(types,"String",false,"print(1)"));
+  assert.throws(() => initialValue(types,"Row",false,'{"id":1}'));
+  assert.throws(() => initialValue(types,"Row",false,'{"id":1,"tags":[],"extra":false}'));
+});
+
+test("scalar locations convert to UTF16 in nested calls with CRLF", () => {
+  const source = 'x\r\nA(B("😀"))';
+  const sites = [{line:2,column:9},{line:2,column:8}];
+  assert.deepEqual(constructorEdits(source,sites,"0"),[{from:11,insert:", 0"},{from:12,insert:", 0"}]);
+  assert.throws(() => constructorEdits(source,[{line:2,column:7}],"0"));
+});
+
+test("constructor buffers follow undo and redo, and reject stale batches", () => {
+  const entry = new SourceDocument("call.uc","A(1)");
+  const documents = new Map([[entry.key,entry]]);
+  const edit = {entry,before:entry.text,after:"A(1, true)"};
+  let state = EditorState.create({doc:"model A { x: Int }",extensions:[history(),relatedHistory]});
+  const dispatch = tr => {
+    state = tr.state;
+    for (const effect of tr.effects) if (effect.is(relatedEdits)) assert.ok(applyRelated(documents,effect.value));
+  };
+  dispatch(state.update({changes:{from:16,insert:" flag: Bool"},effects:relatedEdits.of([edit])}));
+  assert.equal(entry.text,edit.after);
+  assert.ok(undo({state,dispatch}));
+  assert.equal(entry.text,edit.before);
+  assert.equal(entry.dirty,false);
+  assert.ok(redo({state,dispatch}));
+  assert.equal(entry.text,edit.after);
+  const closed = new SourceDocument("other.uc","");
+  assert.equal(applyRelated(documents,[{entry,before:edit.after,after:""}, {entry:closed,before:"",after:"x"}]),false);
+  assert.equal(entry.text,edit.after);
 });

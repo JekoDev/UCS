@@ -665,12 +665,28 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
       find("#model-"+id).dispatchEvent(new Event("input",{bubbles:true}));
     };
     editButton().click();
+    await until("model editor", () => find("#model-dialog[open]"));
     set("owner", "ProductPage");
     set("field", "extra");
     find("#model-apply").click();
     await until("invalidated constructor rejected", () => !find("#model-apply")?.disabled &&
       find("#model-error")?.textContent.includes("UC2"));
     if (view().state.doc.toString() !== original) throw Error("Rejected diagram edit changed source");
+    find("#model-update").click();
+    set("initial",JSON.stringify("guest"));
+    find("#model-apply").click();
+    const extra = () => find('g[aria-label="Open ProductPage.extra in src/main.uc"]');
+    await until("constructor repair", () => !find("#model-dialog") && extra() && !editButton().disabled);
+    const repaired = view().state.doc.toString();
+    if (!repaired.includes('ProductPage(items, keys, true, last, "guest")') ||
+        !repaired.includes('ProductPage(items, keys, false, 0, "guest")') ||
+        await saved() !== original || !undo(view()) || view().state.doc.toString() !== original) {
+      throw Error("Constructor update or undo failed");
+    }
+    await until("constructor undo", () => !editButton().disabled && !extra() &&
+      find('g[aria-label="Open ProductPage.items in src/main.uc"]'));
+    editButton().click();
+    await until("model editor", () => find("#model-dialog[open]"));
     set("owner", "");
     set("name", "Order");
     set("field", "items");
@@ -682,6 +698,7 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
     const added = view().state.doc.toString();
     if (await saved() !== original || !added.includes("model Order {\n    items: Array<Product>")) throw Error("Unexpected model draft");
     editButton().click();
+    await until("model editor", () => find("#model-dialog[open]"));
     set("owner", "Order");
     set("field", "quantity");
     set("type", "Int");

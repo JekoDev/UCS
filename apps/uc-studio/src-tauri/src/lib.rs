@@ -1746,6 +1746,32 @@ fn source_metadata(root: &Path) -> Result<uc_project::ResolvedProject, String> {
         .map_err(|error| format!("cannot resolve UC project sources: {error}"))
 }
 
+fn check_model_sources(sources: &[SourceUnit], hashes: &HashMap<String, String>) -> Result<(), String> {
+    if sources.len() != hashes.len() || sources.iter().any(|unit| {
+        hashes.get(&unit.path) != Some(&recovery_content_hash(unit.source.as_bytes()))
+    }) {
+        return Err("The model diagram is out of date. Refresh it before editing.".into());
+    }
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn model_constructors(
+    state: State<'_, StudioState>, overrides: HashMap<String, String>,
+    hashes: HashMap<String, String>,
+) -> Result<Value, String> {
+    let root = current_workspace(&state)?;
+    let project = source_metadata(&root)?;
+    let sources = load_editor_sources(&root, project.source_paths(), overrides)?;
+    check_model_sources(&sources, &hashes)?;
+    let sites = uc_core::model_constructor_sites(
+        &sources, project.config.split == uc_project::SplitMode::Function, &project.config.targets
+    ).map_err(|_| "Resolve diagnostics for all targets before editing models.")?;
+    Ok(Value::Array(sites.into_iter().map(|(model,path,line,column)| {
+        json!({"model":model, "path":path, "line":line, "column":column})
+    }).collect()))
+}
+
 #[tauri::command(async)]
 fn validate_source(
     state: State<'_, StudioState>,
@@ -1757,6 +1783,7 @@ fn validate_source(
     cursor: Option<PreviewCursor>,
     preview_base: Option<String>,
     model_hashes: Option<HashMap<String, String>>,
+    model_changes: Option<HashMap<String, String>>,
 ) -> Result<LiveCompilation, String> {
     if contents.len() as u64 > MAX_SOURCE_BYTES {
         return Err("source file exceeds the 10 MiB editor limit".to_owned());
@@ -1767,14 +1794,18 @@ fn validate_source(
     let source_paths = project.source_paths();
     let sources = if let Some(hashes) = model_hashes {
         let mut sources = load_editor_sources(&root, source_paths, overrides)?;
-        if sources.len() != hashes.len() || sources.iter().any(|unit| {
-            hashes.get(&unit.path) != Some(&recovery_content_hash(unit.source.as_bytes()))
-        }) {
-            return Err("The model diagram is out of date. Refresh it before editing.".into());
+        check_model_sources(&sources, &hashes)?;
+        let mut changes = model_changes.unwrap_or_default();
+        changes.insert(relative_path, contents);
+        for unit in &mut sources {
+            if let Some(text) = changes.remove(&unit.path) {
+                if text.len() as u64 > MAX_SOURCE_BYTES {
+                    return Err("Model edit exceeds the source size limit.".into());
+                }
+                unit.source = text;
+            }
         }
-        let unit = sources.iter_mut().find(|unit| unit.path == relative_path)
-            .ok_or("The selected source is no longer in this project.")?;
-        unit.source = contents;
+        if !changes.is_empty() { return Err("Model edit refers to an unknown source.".into()); }
         sources
     } else {
         let mut unsaved_sources = overrides;
@@ -5951,6 +5982,7 @@ pub fn run() {
             search_project_sources,
             validate_source,
             source_graph,
+            model_constructors,
             discover_tests,
             native::begin_test,
             native::cancel_test,

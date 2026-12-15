@@ -2,7 +2,7 @@
 
 ## Unreleased SQLite support
 
-Add a model or append a field directly from Data models. Studio checks all targets before inserting a single undoable UC edit.
+Add a model or append a field directly from Data models. Review affected constructor calls and optionally provide a JSON initial value. Studio validates all affected sources across targets before applying the edit.
 
 Added SQLite schema diagrams with column types, key relationships and navigation from generated columns to UC declarations.
 

@@ -1,6 +1,6 @@
 # Target capabilities
 
-Studio can add a UC model or field from the Data models view after validation across all configured targets. It supports primitives, model references and arrays. It does not update existing constructors or perform database migrations.
+Studio can add a UC model or field from the Data models view after validation across all configured targets. It supports primitives, model references and arrays. Studio can append a typed initial value to UC constructors. Database migrations remain manual.
 
 Studio can display the physical SQLite schema for validated UC models independently of the selected output language. The diagram does not imply support for executing UC database calls on every target.
 

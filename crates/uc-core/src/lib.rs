@@ -507,6 +507,26 @@ pub struct ProjectGraph {
     pub workflow: Option<(usize, Vec<workflow::Step>)>,
 }
 
+/// Model, source path and one-based scalar coordinates of the closing parenthesis.
+/// Shared call sites appear once even if they are compiled for multiple targets.
+pub fn model_constructor_sites(sources: &[SourceUnit], split: bool, targets: &[Target])
+    -> Result<BTreeSet<(String, String, usize, usize)>, Vec<SourceDiagnostic>>
+{
+    let mut sites = BTreeSet::new();
+    let mut cache = ParseCache::default();
+    for &target in targets {
+        let (typed, diagnostics, segments, _) = typecheck_sources(&mut cache, sources, split, target);
+        let Some(program) = typed else { return Err(diagnostics) };
+        for function in program.functions {
+            for (model, span) in function.constructors {
+                let unit = segment_at(&segments, span.start.offset).expect("constructor belongs to a source");
+                sites.insert((model, unit.path.clone(), span.end.line - unit.line_base, span.end.column - 1));
+            }
+        }
+    }
+    Ok(sites)
+}
+
 pub fn project_graph(sources: &[SourceUnit], split: bool, target: Target) -> Result<ProjectGraph, Vec<SourceDiagnostic>> {
     project_graph_with_flow(sources, split, target, None)
 }
@@ -1772,6 +1792,32 @@ fn main() {}"#.into() }];
         assert!(project_graph(&sources, false, Target::Rust).is_err());
         sources[0].source.push_str("\n@api(\"/api/find\") fn duplicate() -> String { return \"x\"; }");
         assert!(project_graph(&sources, false, Target::Python).is_err());
+    }
+
+    #[test]
+    fn model_edits_collect_nested_and_target_specific_constructors_once() {
+        let sources = [
+            SourceUnit { path:"types.uc".into(), source:"model Item { id: Int }\nmodel Boxed { item: Item }".into() },
+            SourceUnit { path:"main.uc".into(), source:concat!(
+                "// Item(7)\nfn common() -> Boxed { return Boxed(Item(1)); }\n",
+                "@target(python) fn main() { print(\"Item(2)\"); let a = Item(3); }\n",
+                "@target(rust) fn main() { let b = Item(\n    4\n); }"
+            ).into() },
+        ];
+        let sites = model_constructor_sites(&sources, false, &[Target::Python, Target::Rust]).unwrap();
+        assert_eq!(sites.len(), 4);
+        for (model,path,line,column) in sites {
+            assert_eq!(path, "main.uc");
+            let text = sources[1].source.lines().nth(line-1).unwrap();
+            assert_eq!(text.chars().nth(column-1), Some(')'));
+            if model == "Boxed" {
+                assert_eq!(line, 2);
+                assert!(text[..column-1].ends_with("Item(1)"));
+            } else {
+                assert_eq!(model, "Item");
+                assert!(matches!(line, 2 | 3 | 6));
+            }
+        }
     }
 
     #[test]
