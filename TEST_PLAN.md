@@ -1,5 +1,22 @@
 # Test plan
 
+## Windows x64 hosted candidate check · 15 December 2026
+
+[Installation job 152276393321](https://github.com/JekoDev/UCS/actions/runs/49466579966/job/152276393321) ran on commit `e571742`. Its ephemeral build produced these SHA-256 values. They identify that job's output only. Do not use them to verify a local ZIP or a later release.
+
+| Hosted candidate | SHA-256 |
+| --- | --- |
+| MSI | `305e596c693e49e06c0a6c5039d3cfdfd16227ee881dc41460073731a2878a58` |
+| Portable ZIP | `6e0edcbc476ec279832dfa4bff1f3254912e58e4e4080c8df7c81d012177ab2a` |
+
+The runner checked the installed files, Windows registration and shortcut targets, then used the installed compiler to create a project and generate Python. It forced repair, checked the installation again and uninstalled. Hashes of the sample project and synthetic app data matched after removal. This test did not simulate missing files, disable networking, validate an upgrade or open the production UI.
+
+Repeat with **Windows alpha candidate** on the reviewed commit and leave `retain_packages` off. Inspect both jobs independently and check the artifacts count. A successful installer test cannot establish editor test results or distribution approval.
+
+The [first hosted editor job](https://github.com/JekoDev/UCS/actions/runs/49466579966/job/152276393713) passed all 84 native tests and then failed when switching from an unsaved Python preview to UC and back. Keep the immediate five-node graph assertion in the Windows harness. Navigation must leave the accepted graph available without waiting for another response. Check that edits, renamed paths, stale states and intermediate frames invalidate reuse.
+
+After the navigation fix, the local Windows WebView2 run completed all stages on 15 December. The eleven split-preview samples had a 99 ms median. Twelve generation rounds took 414 to 580 ms each. These fixture measurements are not general performance guarantees.
+
 Compare TypeScript dynamic index reads on all three targets for empty lists, fractional indices, negative zero, nested rows and both safe integer limits. Reject missing checks, unrelated arrays, zero offsets, insufficient lengths and shadowed names. In Studio, verify last and selected catalog keys preserve decimal text.
 
 Compare the TypeScript array fixture with optimized function-split Python, JavaScript and Rust programs. Cover empty and populated arrays, nested fields, aliases, calls and early returns. Reject stale or unrelated bounds, shadowed locals, partial disjunctions and an unguarded inner list. Verify the Windows catalog import offers only the guarded key reader.

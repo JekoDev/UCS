@@ -80,6 +80,8 @@ Manual preview with unsaved edits immediately queues validation through the same
 
 ## Manual generation
 
+Switching from generated code to an unchanged UC input may refresh hints without hiding a checked generation graph. The accepted preview must still match its source path, contents, dirty state and all dirty overrides. Never reuse an intermediate split frame or a paused preview for this purpose.
+
 For dynamic TypeScript array reads, report the missing integer check, lower bound, upper bound or end offset check in the native function details. The source preview includes the checked index conversion when needed.
 
 The migration wizard keeps unguarded TypeScript literal index reads native and shows the reason for the affected function. Checked consumers of the same model can still enter the draft.

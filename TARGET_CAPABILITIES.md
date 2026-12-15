@@ -1,5 +1,7 @@
 # Target capabilities
 
+Studio can retain the generation graph for the latest accepted unsaved outputs across source navigation on all three targets. Paused validation, renamed source paths and changed buffers invalidate reuse.
+
 [TypeScript consumers of UC declarations](docs/typescript-models.md#import-a-typescript-consumer) can reference original models in parameters, model fields and arrays of models. Scalar wire integer reads use a shared UC decimal conversion on Python, JavaScript and Rust. [Checked literal indices and array lengths](docs/migration-guide.md#checked-array-access) work for dense arrays of scalars and models. [Variable indices and offsets from the end](docs/migration-guide.md#variable-indices-and-offsets-from-the-end) require bounds checks. Array mutation and general computed indices remain unsupported.
 
 `uc migrate` recognizes [UC wire models v1](docs/typescript-models.md#bring-models-back-into-uc) in `.d.ts` files and checks recovered models on all three compiler targets. Arbitrary ambient TypeScript and older unmarked declarations remain native.

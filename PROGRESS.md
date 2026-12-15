@@ -1,5 +1,7 @@
 # UC progress
 
+The first hosted Windows installer check verified silent installation, compiler generation, repair, removal and preservation of synthetic project and recovery data. The separate editor job exposed a tab-switch race. Source navigation now keeps an accepted graph visible while refreshing hints for unchanged buffers.
+
 TypeScript migration checks variable indices for integrality, a nonnegative value and a strict upper bound on the same array. Reads relative to the end use a proven minimum length. Short-circuit expressions, early returns and nested scopes retain only applicable checks.
 
 TypeScript migration now tracks array length checks through nested conditions, early returns and short-circuit evaluation. It accepts typed arrays of models or scalars and preserves the decimal representation of indexed UC wire integers.

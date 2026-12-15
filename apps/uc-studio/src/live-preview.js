@@ -61,13 +61,14 @@ export function validationQueue(run) {
 // Keep validation tied to the exact set of dirty buffers the compiler received.
 export function validationInput(documents, source) {
   const overrides = otherSources(documents, source, true);
+  const path = source.path;
   const contents = source.text;
   const dirty = source.dirty;
   const paths = Object.keys(overrides);
   return {
     args: { relativePath: source.path, contents, overrides, preview: dirty || paths.length > 0 },
     isCurrent() {
-      if (documents.get(source.key) !== source || source.dirty !== dirty || source.text !== contents) return false;
+      if (documents.get(source.key) !== source || source.path !== path || source.dirty !== dirty || source.text !== contents) return false;
       let count = 0;
       for (const entry of documents.values()) {
         if (entry === source || entry.kind !== "source" || !entry.dirty) continue;
@@ -79,12 +80,19 @@ export function validationInput(documents, source) {
   };
 }
 
+// Only accepted full previews have a navigation receipt. Intermediate split
+// frames and retained output after errors cannot validate a source switch.
+const checkedInputs = new WeakMap();
+export function currentPreview(files, state) {
+  return !state && checkedInputs.get(files)?.isCurrent() === true;
+}
+
 const revisions = new WeakMap();
 export function previewBase(files) {
   return revisions.get(files) ?? null;
 }
 
-export function previewResult(previous, {diagnostics, outputs, preview_base, preview_revision}) {
+export function previewResult(previous, {diagnostics, outputs, preview_base, preview_revision}, input) {
   const error = diagnostics.find(item => item.severity === "error");
   if (error) {
     return { files: previous, pathsChanged: false, label: "Preview paused", error };
@@ -95,6 +103,7 @@ export function previewResult(previous, {diagnostics, outputs, preview_base, pre
     if (typeof output.contents !== "string") throw new Error("Missing preview contents");
   }
   if (preview_revision) revisions.set(outputs, preview_revision);
+  if (input?.args.preview) checkedInputs.set(outputs, input);
   const pathsChanged = !previous || outputs.length !== previous.length ||
     outputs.some((item, index) => item.path !== previous[index].path);
   return { files: outputs, pathsChanged, label: "", error: null };

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the unsaved generation graph visible when switching between an unchanged UC source and its live output.
+
 - Import guarded TypeScript array reads with variable indices or offsets from the end, including reads of UC integer keys.
 
 - Import TypeScript functions that read array lengths and access literal indices after checking that those elements exist.

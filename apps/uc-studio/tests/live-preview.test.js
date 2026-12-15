@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { EditorState } from "@codemirror/state";
 import { projectProblems, splitFrame } from "../src/live-preview.js";
-import { previewBase, livePlanChanges, previewEdit, previewFiles, previewResult, syncPreviewTabs, validationInput, previewTimer, splitDelay, previewWarning, validationQueue } from "../src/live-preview.js";
+import { currentPreview, previewBase, livePlanChanges, previewEdit, previewFiles, previewResult, syncPreviewTabs, validationInput, previewTimer, splitDelay, previewWarning, validationQueue } from "../src/live-preview.js";
 
 test("preview reuse follows the accepted revision and preserves fresh metadata", () => {
   const first = previewResult(null, {diagnostics: [], preview_revision: "1",
@@ -303,4 +303,27 @@ test("display projections are shared per reply and invalidated by new metadata",
   assert.notEqual(first, second);
   assert.equal(second[0].source, "moved.uc");
   assert.equal(previewFiles(reply, null), reply);
+});
+
+test("source navigation preserves a graph only for its accepted unmodified input", () => {
+  const {source, documents} = setup();
+  source.path = "main.uc";
+  const helper = {key:"source:other.uc", path:"other.uc", kind:"source", dirty:true, text:"draft"};
+  documents.set(helper.key, helper);
+  const input = validationInput(documents, source);
+  const result = () => ({diagnostics:[], outputs:[{path:"main.py",contents:"preview"}]});
+  const files = previewResult(null, result(), input).files;
+  assert.equal(currentPreview(files, ""), true);
+  assert.equal(currentPreview(files, "Updating preview…"), false);
+  assert.equal(currentPreview(files, "Preview paused"), false);
+  assert.equal(currentPreview(previewResult(files, result()).files, ""), false);
+  assert.equal(currentPreview(null, ""), false);
+  helper.text = "other draft";
+  assert.equal(currentPreview(files, ""), false);
+  helper.text = "draft";
+  source.path = "renamed.uc";
+  assert.equal(currentPreview(files, ""), false);
+  source.path = "main.uc";
+  source.text = "new source";
+  assert.equal(currentPreview(files, ""), false);
 });

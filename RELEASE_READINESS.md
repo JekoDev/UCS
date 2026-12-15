@@ -2,7 +2,7 @@
 
 The [SQLite schema export](docs/sqlite-schema.md) passed both CLI tests and Windows web template checks. The Python adapter passed local tests for storage, conflicting edits across two connections and deletion with foreign keys. Application authorization and migrations remain the developer's responsibility.
 
-Assessment on 14 December 2026. Package version 0.1.0. Internal Windows alpha. No public release has been made from this checkout.
+Assessment on 15 December 2026. Package version 0.1.0. Internal Windows alpha. No public release has been made from this checkout.
 
 ## What works locally
 
@@ -20,15 +20,15 @@ Assessment on 14 December 2026. Package version 0.1.0. Internal Windows alpha. N
 
 - Python, JavaScript and Rust generation, project plans, file ownership checks and function splitting have automated coverage. See [target capabilities](TARGET_CAPABILITIES.md) for language limits.
 - Windows Studio builds as an executable with its compiler. The WebView2 test uses a disposable project to exercise live edits, generation, save conflicts, session restore, recovery and exit. It uses a separate test build.
-- The [CI definition](.github/workflows/ci.yml) covers Windows, macOS and Linux. A workflow file alone does not demonstrate a passing run.
+- The [CI matrix for 8427f24](https://github.com/JekoDev/UCS/actions/runs/49465409668) passed on Windows, Ubuntu and macOS. This covers source builds and tests. See [draft Windows alpha notes](docs/windows-alpha.md) for the candidate workflow and limits.
 - Local Git actions, read-only MCP tools and reviewed agent proposals exist. Reverse import covers a limited subset of generated Python, JavaScript and Rust. The project pilot requires a stable source-root file set and one output per target. Concurrent edits require an opt-in `--reverse-baseline` build.
 
 ## Before sharing a source alpha
 
-- [x] Run Windows workspace and Studio tests locally with CPython 3.12.13, Node.js 24.13.1 and Rust 1.85.0. See [toolchain verification](TEST_PLAN.md#windows-toolchain-verification). Hosted and other platform runs remain pending.
+- [x] Run Windows workspace and Studio tests locally with CPython 3.12.13, Node.js 24.13.1 and Rust 1.85.0. See [toolchain verification](TEST_PLAN.md#windows-toolchain-verification). See the CI matrix above for the separate hosted checks.
 
 - [x] Build the Windows app from a fresh copy of the Git-visible source files, regenerate the parser and verify the bundled compiler. This used a cached Cargo registry and a fresh npm install, with no inherited build output. See [test details](TEST_PLAN.md#isolated-windows-build).
-- [x] Add source inventory checks and a manual Windows packaging workflow. The source inventory passed local checks for paths, file types, selected token formats and version agreement on 14 December. Repeat the check on the reviewed release commit. The hosted job remains untested.
+- [x] Add source inventory checks and a manual Windows packaging workflow. The source inventory passed local checks for paths, file types, selected token formats and version agreement on 14 December. Repeat the check on the reviewed release commit. The hosted Windows test is tracked below.
 
 - [x] Generate a [draft dependency inventory](THIRD_PARTY_NOTICES.txt) for Windows x64. After both locked Cargo builds and Studio npm ci, run `node scripts/notices.mjs` to check it offline. Use `node scripts/notices.mjs --write` to refresh it and inspect the diff.
 - [x] Add pinned upstream references for the 11 packages without root notices and verify the draft in both Windows artifacts. The [supplemental records](scripts/notice-sources.json) bind each crate version to the repository, revision and declared license. SHA-256 keys identify original UTF-8 texts. For `selectors`, use its `lib.rs` header and the published Mozilla MPL 2.0 text. The generated inventory normalizes line endings and trailing whitespace for shared sections.
@@ -36,17 +36,17 @@ Assessment on 14 December 2026. Package version 0.1.0. Internal Windows alpha. N
 - [ ] Review all supplemental evidence, nested assets, toolchains, WebView2, generated templates and source availability. Approve the final notices and rebuild before public distribution. A zero missing-evidence count does not establish legal clearance.
 - [ ] Establish a vulnerability reporting channel in [SECURITY.md](SECURITY.md).
 - [ ] Review the exact Git file set for private data, machine paths, build artifacts and credentials. The public [UCS repository](https://github.com/JekoDev/UCS) and its local source checks do not constitute a public release.
-- [ ] Verify builds from a clean checkout, including regenerating the ignored parser files. Run the CI matrix using Rust 1.85, Python 3.12 and Node 24.
-- [ ] Run the manual workflow on a reviewed commit, verify its artifacts, and prepare approved release notes. Publishing requires explicit approval.
+- [x] Verify clean checkouts and ignored parser regeneration on [all three runners](https://github.com/JekoDev/UCS/actions/runs/49465409668). Each built with Rust 1.85.0 and regenerated both parser files. Ubuntu used Python 3.12.16 and Node 24.22.3. Windows and macOS used Python 3.12.10 and Node 24.23.0.
+- [ ] Review a final candidate, verify the artifacts intended for distribution and approve the [draft release notes](docs/windows-alpha.md). Publishing requires explicit approval.
 
 Run `node scripts/check-source.mjs` from the repository root. It checks tracked and non-ignored untracked paths, versions and common indicators of private data. It does not inspect history, ignored files or image metadata. Review the final staged diff and dependency notices manually.
 
-The [Windows alpha workflow](.github/workflows/windows-alpha.yml) runs only on manual dispatch. It tests and packages a Windows x64 candidate and retains unsigned artifacts with checksums for seven days on GitHub Actions. Only dispatch it after approval for hosting those artifacts. It creates no tag or GitHub Release.
+The [Windows alpha workflow](.github/workflows/windows-alpha.yml) runs only on manual dispatch. The verify job runs the test suites. A separate disposable Windows x64 runner builds, checks and installs the candidate. The default run keeps no package artifacts. Only enable `retain_packages` after approval for hosting unsigned artifacts with checksums for seven days on the public repository. It creates no tag or GitHub Release.
 
 ## Before distributing the Windows app
 
 - [x] Inspect the MSI install destinations, registered shortcut targets, explicit removal rules, upgrade and downgrade rows, action order and WebView2 conditions. Reconstruct the expected installed Studio digest from the portable binary and verify all three extracted payloads. Eleven in-memory negative cases passed.
-- [ ] Run the manual [Windows alpha workflow](.github/workflows/windows-alpha.yml) and review the separate install job. It checks installation, the installed compiler, shortcuts, repair and removal using synthetic data on a fresh hosted runner. Local read-only inspection does not exercise these operations. The hosted runner may already have WebView2 and network access.
+- [x] Run the [Windows installer job at e571742](https://github.com/JekoDev/UCS/actions/runs/49466579966/job/152276393321). Silent installation, shortcut targets, payload digests, installed compiler generation, forced repair and uninstall passed on a fresh GitHub-hosted Windows runner. The project, synthetic settings and recovery file retained their hashes. The runner may have WebView2 and network access. No package artifacts were uploaded.
 
 - [x] Observe an external Python edit and restoration while Studio retains a live unsaved UC draft. Verify that generation is disabled during the confirmed conflict.
 
@@ -55,11 +55,11 @@ The [Windows alpha workflow](.github/workflows/windows-alpha.yml) runs only on m
 - [x] Build local unsigned Windows x64 MSI and ZIP artifacts. Check extracted Studio and compiler payloads, verify the embedded Microsoft runtime signature and test the unpacked CLI. See [packaging instructions](apps/uc-studio/README.md#windows-x64-alpha-packages).
 - [x] Check the original MSI tables for controls reported missing by WiX DARK1059. All 131 event records resolved to controls. The Windows packaging script checks the button bindings directly.
 - [ ] Verify MSI installation without network access, WebView2 setup, portable startup and compiler discovery on clean Windows systems. Inspect dialog layout, conditions and navigation during actual installation.
-- [ ] Check upgrade and uninstall with existing projects, settings and recovery data. Define signing and update verification.
+- [ ] Check upgrade and subsequent removal with prior-version projects, settings and recovery data. Define signing and update verification.
 - [x] Measure twelve consecutive Generate and Alt+F12 cycles per Windows preview run and capture UI state on timeout. See [measurements](TEST_PLAN.md).
 - [x] Verify repeated quit requests while Generate is active with valid and invalid edits. Verify exit and cancellation with blocked recovery cleanup in Windows WebView2.
 - [x] Verify Ctrl+Q during a Toolchains scan and test cancellation of running version and validation subprocesses separately.
-- [x] Verify end-to-end Windows exit with a running test checker, confirm process termination and check temporary validation directory cleanup. The manual packaging workflow runs the twenty-four-phase test before building packages. Hosted execution remains pending.
+- [x] Verify end-to-end Windows exit with a running test checker, confirm process termination and check temporary validation directory cleanup. The manual workflow runs WebView2 checks separately from package validation. The [first hosted editor job](https://github.com/JekoDev/UCS/actions/runs/49466579966/job/152276393713) detected a stale pending state after source navigation.
 - [ ] Investigate historical Generate and Alt+F12 timeouts under load and one missing UC text assertion after the twelve cycles. Test long editing sessions and exit during other operations.
 - [x] Verify that the previous session, recovery snapshot and history survive simulated storage exhaustion while staging. Check session replacement against a real Windows file lock.
 - [ ] Verify accessibility, large workspaces, actual volume exhaustion and interrupted multi-file writes. Document platform limits.

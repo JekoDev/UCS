@@ -20,7 +20,7 @@ import { showSymbols, semanticHighlighting } from "./semantic-tokens.js";
 import { lspOffset, prepareFix } from "./quick-fix.js";
 import { applyFormatting } from "./format-source.js";
 import { nativeOffset, toolchainDialog } from "./toolchains.js";
-import { previewBase, previewFiles, syncPreviewTabs, validationInput, previewResult, livePlanChanges, previewTimer, splitDelay, previewWarning, validationQueue } from "./live-preview.js";
+import { currentPreview, previewBase, previewFiles, syncPreviewTabs, validationInput, previewResult, livePlanChanges, previewTimer, splitDelay, previewWarning, validationQueue } from "./live-preview.js";
 import { applyRelated, relatedConflict, relatedEdits, relatedHistory, renamePlan } from "./project-edits.js";
 import { constructorEdits, modelDialog, modelInsertion } from "./model-edit.js";
 import { architecture } from "./architecture.js";
@@ -3846,9 +3846,10 @@ function showGeneratedStatement(view) {
   return true;
 }
 
-function scheduleLiveValidation(docEntry, delay = splitEnabled ? splitWait : 400, reveal = false) {
+function scheduleLiveValidation(docEntry, delay = splitEnabled ? splitWait : 400, reveal = false, { navigation = false } = {}) {
   if (!project || docEntry?.kind !== "source") return;
-  if (dirtySource()) {
+  // Navigation still requests fresh hints. It should not blank an unchanged graph.
+  if (dirtySource() && !(navigation && currentPreview(liveOutputs, previewState))) {
     previewState = "Updating preview…";
     refreshGraph();
     previewError = null;
@@ -3895,7 +3896,7 @@ async function runLiveValidation({ docEntry, workspaceRoot, request, reveal }) {
     }
     const { diagnostics } = result;
     if (input.args.preview) {
-      const { files, pathsChanged, label, error } = previewResult(liveOutputs, result);
+      const { files, pathsChanged, label, error } = previewResult(liveOutputs, result, input);
       previewError = error;
       previewState = label;
       liveOutputs = files;
@@ -5296,7 +5297,7 @@ function activateDocument(key) {
   if (docEntry.diagnostics?.length) {
     editorView.dispatch({ effects: setDiagnosticsEffect.of(docEntry.diagnostics) });
   }
-  if (isSource) scheduleLiveValidation(docEntry, 0);
+  if (isSource) scheduleLiveValidation(docEntry, 0, false, { navigation: true });
   else validationTimer.flush();
   editorView.focus();
 }
