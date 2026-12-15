@@ -144,7 +144,23 @@ def pairs(text: str) -> list[str]:
 
 The draft builds a fresh array with `arrayAppend`. Loops run from left to right. Each filter must produce a Boolean and runs before the next filter, inner loop or result expression. The two guards in `squares` keep the multiplication within signed 64-bit bounds. In `pairs`, the first filter excludes `!` only from the first position.
 
-An iterator can reuse an outer name without changing its value after the comprehension. Its own iterable sees the previous binding. Asynchronous iteration, unpacking, nested list results, generator expressions and comprehensions embedded inside call arguments stay native. Building a large result by repeated appends can take quadratic time.
+An iterator can reuse an outer name without changing its value after the comprehension. Its own iterable sees the previous binding. Asynchronous iteration, unpacking, nested list results, standalone generators and comprehensions passed to arbitrary functions stay native. Building a large result by repeated appends can take quadratic time.
+
+### Checking Boolean sequences
+
+The importer recognizes the unshadowed Python built-ins `any` and `all` in a return, assignment, `if` or `while` condition, optionally preceded by `not`. The argument must be a Boolean list, a Boolean list comprehension or a generator expression yielding Booleans.
+
+```python
+def contains_a(words: list[str]) -> bool:
+    return any(word[0] == "a" for word in words if len(word) > 0)
+
+def valid(text: str) -> bool:
+    return all(c != "!" for c in text)
+```
+
+A generator stops at the first true result for `any` or the first false result for `all`, even across nested loops. Empty input yields false for `any` and true for `all`. A list comprehension inside brackets evaluates every item before the check starts. This difference matters when later items can raise an indexing error. A `while` condition evaluates the sequence again after each iteration, including after `continue`.
+
+Implicit truth tests on numbers or strings, calls inside larger Boolean expressions and generators stored for later iteration stay native.
 
 ### Ranges and indexing
 

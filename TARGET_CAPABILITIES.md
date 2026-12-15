@@ -1,5 +1,7 @@
 # Target capabilities
 
+Python migration emits UC loops for Boolean `any` and `all` on all three targets. Generator expressions stop as soon as the result is known. List comprehensions build the complete array first. The generated code requires no target-specific iterator runtime.
+
 Python migration lowers scalar list comprehensions to UC loops with Boolean filters and immutable array extension for Python, JavaScript and Rust. The generated loops use the existing reverse mappings. They do not reconstruct the original Python comprehension.
 
 `arrayAppend(values, item)` returns a new array on all three targets. Python concatenates tuples, JavaScript freezes a new array built with spread syntax and Rust pushes onto an owned vector. The reverse importer accepts the generated forms for supported expressions, including nested appends. Repeated appends may copy a growing prefix on every iteration.

@@ -1,5 +1,7 @@
 # Test plan
 
+Compare Python `any` and `all` with migrated Boolean generators. Cover empty inputs, nested loop exits, filters, negation, reassignment and repeated while conditions. Use a later invalid index to distinguish early generator exit from eager list evaluation. Reject shadowed built-ins, implicit truth tests and escaped iteration names.
+
 Compare direct Python list comprehensions with migrated output for multiple generators, sequential filters, shadowing, reassignment, Unicode text and empty inputs. Reject unsafe arithmetic, non-Boolean filters, escaped bindings, nested list output, unpacking and annotation mismatches.
 
 Round-trip nested appends and reassignments on Python, JavaScript and Rust. Verify quoted delimiters, disjoint edits, overlapping conflicts, rejection of noncanonical code, unchanged native bytes and undo to the concurrent UC version.

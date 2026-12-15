@@ -275,6 +275,7 @@ def expression(node, scope, targets, depth=0, expected=None):
         return "[" + ", ".join(item[0] for item in values) + "]", f"Array<{item_kind}>", None
     if isinstance(node, ast.Call):
         require(targets[node] != "range", "range is supported only in a for loop")
+        require(targets[node] not in ("any", "all"), "nested Boolean reduction requires manual review")
         if targets[node] == "len":
             require(len(node.args) == 1, "len expects one argument")
             text, kind, _ = child(node.args[0])
@@ -455,10 +456,15 @@ class FunctionDraft:
                     body[counter] = ("Int", (0, INT_MAX - 1))
                     after[counter] = ("Int", (0, trips))
         else:
-            text, kind, _ = expression(stmt.test, body, self.calls)
+            prefix, text, kind, _ = self.value(stmt.test, body, depth + 1, "Bool")
             require(kind == "Bool", "Python truthiness")
             refine(body, stmt.test, True)
-            header = f"while ({text})"
+            if prefix:
+                # A continue must re-evaluate the condition from scratch.
+                prefix.append(pad + f"    if (!({text})) {{ break; }}")
+                header = "while (true)"
+            else:
+                header = f"while ({text})"
         self.loop_depth += 1
         lines, _ = self.block(stmt.body, body, depth + 1)
         self.loop_depth -= 1
@@ -484,14 +490,56 @@ class FunctionDraft:
         return name
 
     def value(self, node, scope, depth, expected):
-        if not isinstance(node, ast.ListComp):
-            return [], *expression(node, scope, self.calls, expected=expected)
+        negate = isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not)
+        call = node.operand if negate else node
+        reduction = self.calls.get(call)
+        if reduction in ("any", "all"):
+            require(len(call.args) == 1, reduction + " expects one iterable")
+            source = call.args[0]
+            if isinstance(source, ast.GeneratorExp):
+                lines, result, _, _ = self.comprehension(source, scope, depth, reduction)
+            else:
+                # Python fully evaluates a list before passing it to any/all.
+                if isinstance(source, ast.ListComp):
+                    lines, values, kind, _ = self.comprehension(source, scope, depth)
+                else:
+                    lines = []
+                    values, kind, _ = expression(source, scope, self.calls, expected="Array<Bool>")
+                require(kind == "Array<Bool>", reduction + " needs a Boolean list")
+                iterator = self.fresh("flag")
+                pad = "    " * depth
+                if values == "[]":
+                    values = self.fresh("empty_flags")
+                    lines.append(f"{pad}let {values}: Array<Bool> = [];")
+                loop = [pad + f"for {iterator} in {values} {{"]
+                result = self.reduce_flags(loop, iterator, reduction, pad, 1)
+                lines.extend(loop)
+            return lines, f"(!{result})" if negate else result, "Bool", None
+        if isinstance(node, ast.ListComp):
+            return self.comprehension(node, scope, depth)
+        return [], *expression(node, scope, self.calls, expected=expected)
 
+    def reduce_flags(self, lines, item, reduction, pad, levels):
+        result = self.fresh("matched")
+        initial, decisive = ("false", "true") if reduction == "any" else ("true", "false")
+        test = item if reduction == "any" else f"!({item})"
+        lines.insert(0, f"{pad}var {result} = {initial};")
+        inner = pad + "    " * levels
+        lines.append(f"{inner}if ({test}) {{ {result} = {decisive}; break; }}")
+        # A break only leaves its nearest loop. Propagate the decision before
+        # evaluating another outer iterable, filter or element.
+        for remaining in reversed(range(levels)):
+            inner = inner[:-4]
+            lines.append(inner + "}")
+            if remaining:
+                lines.append(f"{inner}if ({result} == {decisive}) {{ break; }}")
+        return result
+
+    def comprehension(self, node, scope, depth, reduction=None):
         # A comprehension owns its bindings. Each iterable sees the previous
         # binding, even when the new iterator shadows that same name.
         require(depth + len(node.generators) <= 16, "comprehension nesting limit")
         local = scope.copy()
-        result = self.fresh("collected")
         pad = "    " * depth
         lines = []
         for generator in node.generators:
@@ -512,6 +560,11 @@ class FunctionDraft:
         item, kind, _ = expression(node.elt, local, self.calls)
         require(kind in TYPES.values(), "comprehension needs scalar elements")
         self.calls.aliases.clear()
+        if reduction:
+            require(kind == "Bool", reduction + " needs Boolean generator elements")
+            result = self.reduce_flags(lines, item, reduction, "    " * depth, len(node.generators))
+            return lines, result, "Bool", None
+        result = self.fresh("collected")
         lines.append(f"{pad}{result} = arrayAppend({result}, {item});")
         for _ in node.generators:
             pad = pad[:-4]
@@ -570,7 +623,8 @@ class FunctionDraft:
                 require(scope[name][0] == "Array<" + kind + ">", "append item type mismatch")
                 lines.append(f"{pad}{name} = arrayAppend({name}, {text});")
             elif isinstance(stmt, ast.If):
-                test, kind, _ = expression(stmt.test, scope, self.calls)
+                setup, test, kind, _ = self.value(stmt.test, scope, depth, "Bool")
+                lines.extend(setup)
                 require(kind == "Bool", "Python truthiness")
                 branch = scope.copy()
                 refine(branch, stmt.test, True)
@@ -662,6 +716,8 @@ def module_bindings(body):
             return {}
     names.setdefault("len", "builtin")
     names.setdefault("range", "builtin")
+    names.setdefault("any", "builtin")
+    names.setdefault("all", "builtin")
     return names
 
 

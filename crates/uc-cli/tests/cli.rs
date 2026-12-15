@@ -6434,3 +6434,93 @@ print(reassigned([0, 1, 2])[0]);"#;
     assert_eq!(fs::read_to_string(dir.join("builders.py")).unwrap(), original);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn migrate_boolean_generators_short_circuit_across_nested_loops_and_keep_lists_eager() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
+    let exe = String::from_utf8(exe.stdout).unwrap();
+    let dir = sandbox();
+    let original = r#"def found(words: list[str]) -> bool:
+    return any(word[0] == "a" for word in words)
+def every(words: list[str]) -> bool:
+    return all(word[0] != "a" for word in words)
+def nested(words: list[str]) -> bool:
+    return any(word[i] == "a" for word in words for i in range(2))
+def nested_all(words: list[str]) -> bool:
+    return all(word[i] != "a" for word in words for i in range(2))
+def filtered(words: list[str]) -> bool:
+    matched = any(word[0] == "b" for word in words if len(word) > 0)
+    return matched
+def eager(words: list[str]) -> bool:
+    return any([word[0] == "a" for word in words])
+def flags(values: list[bool]) -> bool:
+    if not any(values):
+        return all([])
+    return all(values)
+def clear(values: list[bool]) -> bool:
+    visited = False
+    while any(flag for flag in values):
+        if visited:
+            return False
+        visited = True
+        values = []
+        continue
+    return not any(values)
+def guarded(text: str) -> bool:
+    if all(c != "!" for c in text):
+        return True
+    return False
+def bad_truth(values: list[int]) -> bool:
+    return any(x for x in values)
+def wrong_list(values: list[str]) -> bool:
+    return all(values)
+def wrong_count() -> bool:
+    return any([], [])
+def shadow(any: bool) -> bool:
+    return any([True])
+def escape(values: list[bool]) -> bool:
+    ok = all(x for x in values)
+    return x
+def unsupported(values: list[bool]) -> bool:
+    return True and any(values)
+"#;
+    fs::write(dir.join("flags.py"), original).unwrap();
+    let out = invoke(&dir, &["migrate",".","--python",exe.trim()]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["functionCount"], 9, "{report}");
+    for (i, symbol) in report["files"][0]["symbols"].as_array().unwrap().iter().enumerate() {
+        assert_eq!(symbol["conversion"] == "function-candidate", i < 9, "{symbol}");
+    }
+    let source = report["source"].as_str().unwrap();
+    assert_eq!(source.matches("arrayAppend(").count(), 1);
+    let calls = r#"print(found(["a", ""]));
+print(found([]));
+print(every(["a", ""]));
+print(every([]));
+print(nested(["a", ""]));
+print(nested_all(["a", ""]));
+print(filtered(["", "b"]));
+print(eager(["b", "c"]));
+print(flags([]));
+print(clear([]));
+print(guarded("ab"));
+print(guarded("a!"));"#;
+    fs::write(dir.join("reference.py"),format!("{original}\n{calls}\nprint(clear([True]))\nprint(flags([True,False]))")).unwrap();
+    fs::write(dir.join("flags.uc"),format!("{source}\nfn main() {{\n{calls}\nprint(clear([true]));\nprint(flags([true,false]));\n}}\n")).unwrap();
+    let build = invoke(&dir,&["build","flags.uc","-o","generated.py"]);
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let run = |file: &str| Command::new(python).current_dir(&dir).args(["-I","-S",file]).output().unwrap();
+    let reference = run("reference.py");
+    let actual = run("generated.py");
+    assert!(reference.status.success());
+    assert!(actual.status.success(), "{}", String::from_utf8_lossy(&actual.stderr));
+    assert_eq!(reference.stdout.to_ascii_lowercase(), actual.stdout.to_ascii_lowercase());
+    fs::write(dir.join("trap.uc"),format!("{source}\nfn main() {{ print(eager([\"a\", \"\"])); }}")).unwrap();
+    assert!(invoke(&dir,&["build","trap.uc","-o","trap.py"]).status.success());
+    let trap = run("trap.py");
+    assert!(!trap.status.success());
+    assert!(String::from_utf8_lossy(&trap.stderr).contains("UC index out of bounds"));
+    fs::remove_dir_all(dir).unwrap();
+}
