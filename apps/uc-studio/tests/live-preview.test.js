@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EditorState } from "@codemirror/state";
-import { splitFrame } from "../src/live-preview.js";
+import { projectProblems, splitFrame } from "../src/live-preview.js";
 import { previewBase, livePlanChanges, previewEdit, previewFiles, previewResult, syncPreviewTabs, validationInput, previewTimer, splitDelay, previewWarning, validationQueue } from "../src/live-preview.js";
 
 test("preview reuse follows the accepted revision and preserves fresh metadata", () => {
@@ -267,4 +267,40 @@ test("preview edits retain unchanged runtime lines and avoid splitting UTF-16 pa
   for (const [a, b] of [["🌳", "🌱"], ["😀", "🨀"], ["", "hi"], ["old\n", ""]]) {
     assert.deepEqual(previewEdit(a, b), {from: 0, to: a.length, insert: b});
   }
+});
+
+test("live problems preserve source order and suppress stale saved issues without empty groups", () => {
+  const saved = [{path:"/a.uc"}, {path:"/b.uc"}, {path:"/outside"}, {path:"/project"}, {message:"global"}];
+  const project = {files:["a.uc","b.uc"], diagnostics:saved};
+  let visits = 0;
+  const absolute = path => { visits++; return "/" + path; };
+  assert.deepEqual(projectProblems(project, null, absolute), saved);
+  assert.deepEqual(projectProblems(project, new Map(), absolute), saved.slice(2));
+  const live = new Map([["/outside",["external"]], ["/b.uc",["b"]], ["/a.uc",["a1","a2"]], ["/other",["other"]]]);
+  assert.deepEqual(projectProblems(project, live, absolute), [...saved.slice(3),"a1","a2","b","external","other"]);
+  assert.equal(visits, 2);
+  project.files = ["b.uc"];
+  assert.deepEqual(projectProblems(project, live, absolute), [saved[3], saved[4], "b","external","a1","a2","other"]);
+  assert.equal(visits, 3);
+  assert.deepEqual(projectProblems(project, null, absolute), saved);
+});
+
+test("clean edits and single diagnostics do not scan the workspace", () => {
+  const project = {files:["a.uc"], diagnostics:[]};
+  assert.deepEqual(projectProblems(project, new Map(), assert.fail), []);
+  const group = [{message:"error"}];
+  assert.deepEqual(projectProblems(project, new Map([["a.uc",group]]), assert.fail), group);
+  syncPreviewTabs(new Map([["a", {kind:"source"}]]), [{get path() { assert.fail(); }}], "a", null);
+});
+
+test("display projections are shared per reply and invalidated by new metadata", () => {
+  const reply = [{path:"app.py", contents:"a", status:"conflict"}];
+  const first = previewFiles([], reply);
+  assert.equal(first, previewFiles([], reply));
+  assert.equal(first[0].status, "live");
+  assert.equal(reply[0].status, "conflict");
+  const second = previewFiles([], [{...reply[0],source:"moved.uc"}]);
+  assert.notEqual(first, second);
+  assert.equal(second[0].source, "moved.uc");
+  assert.equal(previewFiles(reply, null), reply);
 });

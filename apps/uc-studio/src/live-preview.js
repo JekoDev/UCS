@@ -120,10 +120,43 @@ export function previewWarning(error, hasOutput, sourcePath) {
   };
 }
 
+// Each accepted compiler reply owns a new immutable array of output records.
+// Share its display projection between the tabs, plan and split editor.
+const displayed = new WeakMap();
+
 // The on-disk plan owns write permissions and conflicts. Live output is display-only.
 export function previewFiles(saved, live) {
   if (!live) return saved;
-  return live.map(output => ({ ...output, status: "live" }));
+  let files = displayed.get(live);
+  if (!files) {
+    files = live.map(output => ({ ...output, status: "live" }));
+    displayed.set(live, files);
+  }
+  return files;
+}
+
+// A live validation covers every project source, including files with no
+// problems. Keep only actual findings and retain saved non-source diagnostics.
+const sourceOrders = new WeakMap();
+export function projectProblems(project, live, absolutePath) {
+  const saved = project?.diagnostics ?? [];
+  if (!live || !project) return saved.slice();
+  if (!saved.length && live.size < 2) return live.size ? [...live.values().next().value] : [];
+
+  let order = sourceOrders.get(project);
+  if (!order || order.files !== project.files) {
+    const paths = new Map();
+    for (const file of project.files) paths.set(absolutePath(file), paths.size);
+    order = { files: project.files, paths };
+    sourceOrders.set(project, order);
+  }
+  const { paths } = order;
+  const problems = saved.filter(item => !paths.has(item.path) && !live.has(item.path));
+  // Stable sorting leaves other diagnostic paths in compiler order.
+  const rank = path => paths.get(path) ?? paths.size;
+  const entries = [...live].sort(([a], [b]) => rank(a) - rank(b));
+  for (const [, group] of entries) for (const item of group) problems.push(item);
+  return problems;
 }
 
 // Compare generated code only. Ownership, obsolete files and manifests are
@@ -164,9 +197,10 @@ export function previewEdit(before, after) {
 }
 
 export function syncPreviewTabs(documents, outputs, activeKey, view) {
-  const byPath = new Map(outputs.map(output => [output.path, output]));
+  let byPath;
   for (const entry of documents.values()) {
     if (entry.kind !== "output") continue;
+    byPath ??= new Map(outputs.map(output => [output.path, output]));
     const output = byPath.get(entry.path);
     entry.unavailable = !output;
     const contents = output?.contents ?? "";

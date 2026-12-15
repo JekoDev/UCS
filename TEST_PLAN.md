@@ -1,5 +1,7 @@
 # Test plan
 
+Run the Studio live preview tests for saved and live diagnostic ordering, empty workspaces, source list replacement and output metadata changes. Compare the selected JavaScript steps using `node apps/uc-studio/benchmarks/live-bookkeeping.js`. Keep those measurements separate from the Windows WebView2 edit and close tests.
+
 Compare Python `any` and `all` with migrated Boolean generators. Cover empty inputs, nested loop exits, filters, negation, reassignment and repeated while conditions. Use a later invalid index to distinguish early generator exit from eager list evaluation. Reject shadowed built-ins, implicit truth tests and escaped iteration names.
 
 Compare direct Python list comprehensions with migrated output for multiple generators, sequential filters, shadowing, reassignment, Unicode text and empty inputs. Reject unsafe arithmetic, non-Boolean filters, escaped bindings, nested list output, unpacking and annotation mismatches.

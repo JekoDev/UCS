@@ -7,7 +7,7 @@ import { editorSearch, openReplace } from "./editor-search.js";
 import { importWizard } from "./migration.js";
 import { describeBuild } from "./build-report.js";
 import { outputPoller } from "./output-watch.js";
-import { splitFrame } from "./live-preview.js";
+import { projectProblems, splitFrame } from "./live-preview.js";
 import { sourcePoller, unavailableOnClose } from "./source-watch.js";
 import { highlightPreview, previewLanguage, previewTarget, previewNavigation } from "./preview-language.js";
 import { dismissSignature, signatureHelp, plainDocs } from "./signature-help.js";
@@ -50,7 +50,7 @@ const MAX_RECOVERY_BUFFER_FILES = 128;
 const MAX_RECOVERY_BUFFER_BYTES = 32 * 1024 * 1024;
 const MAX_SOURCE_BUFFER_BYTES = 10 * 1024 * 1024;
 const documents = new Map();
-const liveDiagnostics = new Map();
+let liveDiagnostics = null;
 const logEntries = [];
 const editorEditability = new Compartment();
 const overview = new Compartment();
@@ -3605,7 +3605,7 @@ async function applyAgentProposal() {
       expectedPreview: agentPreviewResult,
       acceptedPaths: paths,
     });
-    liveDiagnostics.clear();
+    liveDiagnostics = null;
     renderProject(report.project);
     await reloadAgentSourceBuffers(paths);
     agentPreviewResult = null;
@@ -3641,7 +3641,7 @@ async function undoAgentProposal() {
       expectedAudit: undoState,
       acceptedPaths: paths,
     });
-    liveDiagnostics.clear();
+    liveDiagnostics = null;
     renderProject(report.project);
     await reloadAgentSourceBuffers(paths);
     agentReviewError = null;
@@ -3772,10 +3772,7 @@ let diagnosticsInvalidated = false;
 
 function clearLiveDiagnostics() {
   diagnosticsInvalidated = true;
-  liveDiagnostics.clear();
-  for (const sourcePath of project?.files || []) {
-    liveDiagnostics.set(absoluteSourcePath(sourcePath), []);
-  }
+  liveDiagnostics = new Map();
   for (const docEntry of documents.values()) {
     if (docEntry.kind === "source") docEntry.diagnostics = [];
   }
@@ -3896,14 +3893,7 @@ async function runLiveValidation({ docEntry, workspaceRoot, request, reveal }) {
       entries.push(diagnostic);
       diagnosticsByPath.set(absolutePath, entries);
     }
-    liveDiagnostics.clear();
-    for (const sourcePath of project.files) {
-      const absolutePath = absoluteSourcePath(sourcePath);
-      liveDiagnostics.set(absolutePath, diagnosticsByPath.get(absolutePath) || []);
-    }
-    for (const [absolutePath, entries] of diagnosticsByPath) {
-      liveDiagnostics.set(absolutePath, entries);
-    }
+    liveDiagnostics = diagnosticsByPath;
     for (const openDocument of documents.values()) {
       if (openDocument.kind === "source") {
         openDocument.diagnostics = liveDiagnostics.get(absoluteSourcePath(openDocument.path)) || [];
@@ -4510,7 +4500,7 @@ async function writeReverse(request, review) {
     const report = await invoke("reverse_project", { ...request, review });
     written = true;
     if (!finish) invalidateAgentPreviewForSavedPaths(request.paths);
-    liveDiagnostics.clear();
+    liveDiagnostics = null;
     if (report.project) renderProject(report.project);
     else renderPlan();
     if (!finish) await reloadAgentSourceBuffers(request.paths);
@@ -4734,9 +4724,7 @@ function renderPlan() {
 }
 
 function currentProblems() {
-  const livePaths = new Set(liveDiagnostics.keys());
-  const savedDiagnostics = (project?.diagnostics || []).filter((diagnostic) => !livePaths.has(diagnostic.path || ""));
-  return [...savedDiagnostics, ...liveDiagnostics.values()].flat();
+  return projectProblems(project, liveDiagnostics, absoluteSourcePath);
 }
 
 function renderProblems() {
@@ -5019,7 +5007,7 @@ function closeDocument(key) {
     if (remaining) scheduleLiveValidation(remaining, 0);
     else {
       cancelPendingAutoGeneration();
-      liveDiagnostics.clear();
+      liveDiagnostics = null;
       renderProblems();
     }
   } else if (closing.kind === "source" && dirtySource()) {
@@ -5216,7 +5204,7 @@ function activateDocument(key) {
           docEntry.text = update.state.doc;
           bindSourceView(update.view, docEntry);
           if (currentReferenceResults) clearReferenceResults();
-          if (!docEntry.dirty || !diagnosticsInvalidated || !liveDiagnostics.size) clearLiveDiagnostics();
+          if (!docEntry.dirty || !diagnosticsInvalidated || !liveDiagnostics) clearLiveDiagnostics();
           if (!docEntry.dirty) {
             docEntry.dirty = true;
             $("#dirty-indicator").textContent = "Unsaved";
@@ -6391,7 +6379,7 @@ function resetOpenDocuments() {
   autoGenerationPending = false;
   autoGenerationDeadline = 0;
   autoGenerationTimer = null;
-  liveDiagnostics.clear();
+  liveDiagnostics = null;
   documents.clear();
   activeKey = null;
   navigation.reset();
@@ -6639,7 +6627,15 @@ const windowClose = createWindowCloseHandler({
   restoreRecovery: () => project && offerRecoveryForWorkspace(project.root),
   ask: () => askWorkspaceTransition("Closing UC Studio"),
   save: saveDirtyDocuments,
-  lock: () => setBusy(true, "Closing UC Studio…"),
+  lock() {
+    // The save/discard decision is final. Invalidate queued and in-flight
+    // previews before flushing the session, without waiting for compilation.
+    validationTimer.cancel();
+    validationSequence++;
+    window.clearTimeout(autoGenerationTimer);
+    autoGenerationTimer = null;
+    setBusy(true, "Closing UC Studio…");
+  },
   flushSession: flushWorkspaceSessionSave,
   clearRecovery: clearRecoverySnapshotForCurrentWorkspace,
   confirmKeepRecovery(error, choice) {
@@ -6658,6 +6654,8 @@ const windowClose = createWindowCloseHandler({
   },
   resume(preserveRecovery) {
     setBusy(false);
+    const source = dirtySource() ?? documents.get(activeKey);
+    if (source?.kind === "source") scheduleLiveValidation(source, 0);
     scheduleWorkspaceSessionSave();
     if (!preserveRecovery) scheduleRecoverySnapshot();
   },

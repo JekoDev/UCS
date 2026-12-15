@@ -189,6 +189,8 @@ npm run tauri:dev
 
 Run the frontend parser/highlighting regression tests with `npm test`. The UC grammar in `src/uc.grammar` is compiled automatically before tests, development, and production builds.
 
+Run `node benchmarks/live-bookkeeping.js` from this directory to compare the previous and current cost of processing one live reply. The script uses a single diagnostic, an open source tab and a visible split. It measures grouping diagnostics, preparing display records and synchronizing output tabs. It excludes compilation, transfer, plan comparison and rendering. Use `npm run test:preview:windows` for the hidden WebView2 integration checks on Windows.
+
 The Tauri dev hook builds the UC compiler for development and release-resource use, then starts Vite. Build the desktop executable without an installer with:
 
 ```sh

@@ -1,5 +1,7 @@
 # UC progress
 
+Studio stores live diagnostics only for paths with findings. It reuses the display records for each compiler reply and skips output indexing when only sources are open. Final window shutdown invalidates pending checks and cancels preview timers. A failed shutdown schedules a fresh validation.
+
 Reverse preview, apply and undo now cover generated array appends with supported operands. Concurrent changes to the input array and the appended value can merge independently.
 
 Local Python lists can now accumulate scalar results in loops. The importer accepts a fresh list with one initializer and checks all uses before emitting a UC reassignment. Aliases, parameter mutation and iteration over the growing list stay native. Large builders still need a performance review.
