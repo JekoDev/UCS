@@ -6861,3 +6861,87 @@ export function wrong(a: number): string { return a ? "yes" : "no"; }
         ["Name: Maple","hidden","false","true","true","false","true","false","true","true","true","false","true"]);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn migrate_typescript_calls_preserve_aliases_private_helpers_and_dependency_rejections() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
+    let exe = String::from_utf8(exe.stdout).unwrap();
+    let dir = sandbox();
+    let inputs = [
+        ("models.ts", r#"export interface Label { name: string; score: number }"#),
+        ("rules.ts", r#"import type { Label } from "./models";
+export function allowed(row: Label, floor: number): boolean {
+  return positive(row.score) && row.score >= floor;
+}
+function positive(value: number): boolean { return value > 0; }
+export function decorate(text: string): string { return "[" + text + "]"; }"#),
+        ("ui.ts", r#"import { allowed as accept, decorate } from "./rules.ts";
+import type { Label as Item } from "./models";
+export function describe(row: Item): string {
+  return accept(row, 2.5) ? decorate(row.name) : "hidden";
+}
+export function both(row: Item): string { return decorate(describe(row)); }"#),
+        ("extra.ts", r#"function positive(text: string): string { return "other-" + text; }
+export function other(text: string): string { return positive(text); }"#),
+        ("bad.ts", r#"import type { Label } from './models';
+import { allowed as accept } from './rules.ts';
+export function invalid(value: number): number { return value + 1; }
+export function dependent(value: number): number { return invalid(value); }
+export function indirect(value: number): number { return dependent(value); }
+export function wrong(row: Label): boolean { return accept(row, "wrong"); }
+export function fewer(row: Label): boolean { return accept(row); }
+export function shadow(accept: boolean, row: Label): boolean { return accept(row, 2); }
+export function cycleA(): boolean { return cycleB(); }
+export function cycleB(): boolean { return cycleA(); }
+export function global(): boolean { return unknownCall(); }
+export function independent(value: boolean): boolean { return !value; }"#),
+        ("private.ts", r#"import { positive } from './rules.ts'; export function leak(): boolean { return positive(0); }"#),
+        ("mixed.ts", r#"import { type Label as Model } from "./models.ts";
+import { allowed } from "./rules.ts";
+export function checkRow(item: Model): boolean { return allowed(item, 0); }"#),
+    ];
+    for (name, body) in inputs { fs::write(dir.join(name), body).unwrap(); }
+    let scan = || invoke(&dir, &["migrate",".","--python",exe.trim()]);
+    let result = scan();
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    assert_eq!(scan().stdout, result.stdout);
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(report["functionCount"], 9, "{report}");
+    let files = report["files"].as_array().unwrap();
+    let file = |path: &str| files.iter().find(|f| f["path"] == path).unwrap();
+    assert_eq!(file("ui.ts")["symbols"][0]["calls"][0],serde_json::json!({
+        "name":"allowed", "local":"accept", "line":4, "path":"rules.ts", "targetLine":2
+    }));
+    assert_ne!(file("extra.ts")["symbols"][0]["ucName"],file("rules.ts")["symbols"][1]["ucName"]);
+    assert_eq!(file("private.ts")["status"],"native");
+    let bad = file("bad.ts")["symbols"].as_array().unwrap();
+    assert_eq!(bad[1]["conversion"], "callee stays native: invalid");
+    assert_eq!(bad[2]["conversion"], "callee stays native: dependent");
+    assert_eq!(bad[3]["conversion"], "argument type mismatch for accept");
+    assert_eq!(bad[4]["conversion"], "argument count mismatch for accept");
+    assert_eq!(bad[5]["conversion"], "parameter shadows call target accept");
+    assert_eq!(bad[6]["conversion"], "recursive or deep call chain");
+    assert_eq!(bad[7]["conversion"], "recursive or deep call chain");
+    assert_eq!(bad[8]["conversion"], "unresolved function unknownCall");
+    let source = report["source"].as_str().unwrap_or_else(|| panic!("{report}"));
+    assert!(source.contains("allowed(row, 2.5)") && source.contains("decorate(describe(row))"));
+    assert!(!source.contains("fn invalid(") && !source.contains("fn indirect("));
+    fs::write(dir.join("app.uc"), source.to_owned() + r#"fn main() {
+    let a = Label("Maple", 2.5);
+    let b = Label("Oak", 0.0);
+    print(describe(a));
+    print(both(b));
+    print(other("test"));
+    print(independent(false));
+    print(checkRow(a));
+    print(checkRow(b));
+}"#).unwrap();
+    let build = invoke(&dir, &["build","app.uc","-o","app.py"]);
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let run = Command::new(python).current_dir(&dir).args(["-I","-S","app.py"]).output().unwrap();
+    assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+    assert_eq!(String::from_utf8(run.stdout).unwrap().lines().collect::<Vec<_>>(),
+        ["[Maple]","[hidden]","other-test","true","true","false"]);
+    fs::remove_dir_all(dir).unwrap();
+}

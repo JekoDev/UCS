@@ -628,6 +628,8 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
     files.dispatchEvent(new Event("change"));
     if (!find("mig-details").textContent.includes("function caption") ||
         !find("mig-details").textContent.includes("finite numbers") ||
+        !find("mig-details").textContent.includes("L3 → show → visible · web/score.ts:1") ||
+        !find("mig-code").textContent.includes("visible(item.title.score)") ||
         !find("mig-code").textContent.includes("export fn caption(item: Card) -> String") ||
         !find("mig-code").textContent.includes("return item.title.caption;") ||
         !find("mig-code").textContent.includes("export fn ready") ||

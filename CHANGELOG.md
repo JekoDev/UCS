@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+TypeScript migration now resolves direct calls to private helpers and named function imports. Studio shows the original call sites and any renamed helpers.
+
 Studio and the CLI import typed TypeScript functions that read model fields and return scalar expressions or conditional results.
 
 Studio and the CLI can import TypeScript interfaces and object type aliases as immutable UC models. Named relative type imports resolve across scanned files, including local aliases.

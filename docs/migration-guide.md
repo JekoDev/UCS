@@ -66,7 +66,7 @@ The draft contains two UC models. Property order becomes constructor order. Requ
 | `number` | `Float` | Only finite values are representable. Integer identifiers need manual review. |
 | `T[]`, `readonly T[]`, `Array<T>`, `ReadonlyArray<T>` | `Array<T>` | One dimension of a supported element type. |
 
-The scanner accepts complete `.ts` modules containing exported interfaces, object type aliases, supported type-only imports and [typed functions](#typescript-functions). Comments and simple quoted property names are allowed. Value imports, optional properties, unions, methods, inheritance, generic declarations, unresolved model names and top-level executable statements keep the entire file native. Select the file to inspect its review reason. Ambient `.d.ts` and JSX files are not parsed.
+The scanner accepts complete `.ts` modules containing exported interfaces, object type aliases, supported named imports and [typed functions](#typescript-functions). Comments and simple quoted property names are allowed. Unsupported imports, optional properties, unions, methods, inheritance, generic declarations, unresolved model names and top-level executable statements keep the entire file native. Select the file to inspect its review reason. Ambient `.d.ts` and JSX files are not parsed.
 
 This is a structural conversion. Validate the original with its own TypeScript toolchain. The scanner does not load tsconfig, check declaration merging across modules or preserve structural assignability. UC checks the combined draft for all three targets. Conflicting model names and cyclic fields can stop draft emission. The TypeScript scan reads at most 1 MiB per file and 16 MiB overall, with 32,768 tokens per file and 4,096 named type imports per scan.
 
@@ -86,7 +86,7 @@ The UC draft uses `Product` and `Array<Product>`. The alias is local to the impo
 
 The scanner matches relative paths only within the scanned inventory. Use exact casing and simple path segments. An extensionless path can match a single `.ts` file or a directory's `index.ts`. Explicit `.ts` paths are accepted. A `.js` suffix can refer to the corresponding `.ts` file when there is no competing JavaScript file. A missing or ambiguous target, an unsupported declaration or a missing export keeps the importing module and its dependents native. Other checked modules remain eligible.
 
-Package names, tsconfig path aliases, default and namespace imports, re-exports and runtime bindings need manual review. The scanner never opens a path supplied by an import. A cycle of module references is allowed when the resulting model fields are acyclic. UC model names must still be unique across the combined draft.
+Package names, tsconfig path aliases, default and namespace imports, re-exports and runtime bindings other than named functions need manual review. The scanner never opens a path supplied by an import. A cycle of module references is allowed when the resulting model fields are acyclic. UC model names must still be unique across the combined draft.
 
 ## TypeScript functions
 
@@ -104,11 +104,41 @@ export function eligible(n: number): boolean {
 }
 ```
 
-Each named exported function needs typed parameters, an explicit scalar result and one direct return. Parameters may be scalars or records. A return can read nested fields, concatenate strings, use Boolean operators, compare numbers, use strict scalar equality or choose between two results with one outer conditional. The importer resolves aliases in the module that owns each field. It preserves grouping and short-circuit evaluation. Keep the expression on the same line as the return keyword or open a parenthesis there.
+Each named function needs typed parameters, an explicit scalar result and one direct return. Parameters may be scalars or records. A return can read nested fields, concatenate strings, use Boolean operators, compare numbers, use strict scalar equality or choose between two results with one outer conditional. The importer resolves aliases in the module that owns each field. It preserves grouping and short-circuit evaluation. Keep the expression on the same line as the return keyword or open a parenthesis there.
 
-Use plain data with immutable fields, finite numbers and well-formed Unicode. Getters, proxies and other observable property access are outside the mapping. The importer rejects implicit conversions, object identity, string ordering, numeric addition, array field reads and incompatible returns. These checks report a reason against the function. Unsupported syntax such as calls, loops, default arguments, escaped string literals or an untyped function keeps the whole module native. The expression limit is 64 nodes per function, with a nesting limit of 32 and at most 16 names per field chain.
+Use plain data with immutable fields, finite numbers and well-formed Unicode. Getters, proxies and other observable property access are outside the mapping. The importer rejects implicit conversions, object identity, string ordering, numeric addition, array field reads and incompatible returns. These checks report a reason against the function. Unsupported syntax such as method calls, loops, default arguments, escaped string literals or an untyped function keeps the whole module native. The expression limit is 64 nodes per function, with a nesting limit of 32 and at most 16 names per field chain.
 
 Use the TypeScript compiler to check the original program separately. UC validates the combined draft for Python, JavaScript and Rust. Review the result before adopting it.
+
+### Calls between TypeScript functions
+
+A direct call can target a typed function in the same module or a named function exported from another scanned module. For example, save this as `rules.ts`.
+
+```ts
+function aboveZero(value: number): boolean {
+  return value > 0
+}
+
+export function allowed(value: number, floor: number): boolean {
+  return aboveZero(value) && value >= floor
+}
+```
+
+A sibling `display.ts` can use a local alias.
+
+```ts
+import { allowed as accept } from "./rules.ts"
+
+export function describe(score: number): string {
+  return accept(score, 2.5) ? "visible" : "hidden"
+}
+```
+
+Select `display.ts` in Studio to see the call site and the declaration in `rules.ts`. The converted call uses `allowed`. The helper `aboveZero` remains private. When multiple modules define a private helper with the same name, Studio shows the generated UC name. Conflicting public names still need review.
+
+The importer checks argument count, scalar types and the defining module of each model. Type-only bindings cannot be called. Missing exports keep the importing module native. A rejected function also excludes its callers, while independent functions can still convert. Recursive calls, chains deeper than 32 conversion rounds, dynamic targets and calls through a shadowing parameter remain native.
+
+The scanner uses the [relative path rules](#relative-type-imports) above. The original runtime may require explicit file extensions. In the direct Node comparison, even an inline type import required the source file extension. Check the original under your project's TypeScript configuration.
 
 ## Try a schema
 

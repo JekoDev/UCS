@@ -104,3 +104,14 @@ test("typed TypeScript function candidates show their input assumptions and nati
   assert.ok(overview({files:[file], frameworkHints:[], matchingFunctions:[], diagnostics:[], functionCount:1})
     .includes("TypeScript functions"));
 });
+
+test("function details retain TypeScript call aliases and renamed private helpers", () => {
+  const details = describeFile({path:"ui.ts", symbols:[
+    {kind:"function", name:"describe", line:2, calls:[
+      {local:"accept", name:"allowed", path:"rules.ts", line:4, targetLine:2}
+    ]},
+    {kind:"function", name:"positive", line:7, ucName:"ts_abc_positive"},
+  ]});
+  assert.ok(details.includes("L4 → accept → allowed · rules.ts:2"));
+  assert.ok(details.includes("UC name · ts_abc_positive"));
+});

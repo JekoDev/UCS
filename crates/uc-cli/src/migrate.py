@@ -1153,18 +1153,18 @@ class TypeScriptSchema:
         self.check(not readonly or array, "readonly type requires an array")
         return element, array
 
-    def type_import(self, line, imports, records):
+    def named_import(self, line, imports, records):
         type_only = self.take("type")
-        self.check(self.take("{"), "expected named type-only imports")
+        self.check(self.take("{"), "expected named imports")
         bindings = []
         while True:
-            self.check(type_only or self.take("type"), "value imports require manual review")
+            is_type = type_only or self.take("type")
             exported = self.name()
             local = self.name() if self.take("as") else exported
             self.check(local not in TS_RESERVED and local not in imports and local not in records,
                        "reserved or repeated type binding")
             imports[local] = None
-            bindings.append((local, exported))
+            bindings.append((local, exported, is_type))
             if not self.take(",") or self.peek() == "}":
                 break
         self.check(self.take("}") and self.take("from"), "expected type import source")
@@ -1173,8 +1173,8 @@ class TypeScriptSchema:
         self.index += 1
         self.check(self.take(";") or not self.peek() or self.tokens[self.index][1] > self.tokens[self.index - 1][1],
                    "missing import separator")
-        for local, exported in bindings:
-            imports[local] = (line, token[1:-1], exported)
+        for local, exported, is_type in bindings:
+            imports[local] = (line, token[1:-1], exported, is_type)
 
     def expression(self, minimum=0, depth=0):
         self.nodes += 1
@@ -1199,11 +1199,20 @@ class TypeScriptSchema:
             left = ("literal", text, "Float")
             self.index += 1
         else:
-            chain = [self.name()]
-            while self.take("."):
-                self.check(len(chain) < 16, "field access limit")
-                chain.append(self.name())
-            left = ("read", chain)
+            line = self.tokens[self.index][1]
+            name = self.name()
+            if self.take("("):
+                args = []
+                while not self.take(")"):
+                    args.append(self.expression(depth=depth + 1))
+                    self.check(self.take(",") or self.peek() == ")", "expected argument separator")
+                left = ("call", line, name, args)
+            else:
+                chain = [name]
+                while self.take("."):
+                    self.check(len(chain) < 16, "field access limit")
+                    chain.append(self.name())
+                left = ("read", chain)
         while TS_PRECEDENCE.get(self.peek(), -1) >= minimum:
             op = self.peek()
             self.index += 1
@@ -1242,14 +1251,15 @@ class TypeScriptSchema:
         while self.peek():
             line = self.tokens[self.index][1]
             if self.take("import"):
-                self.type_import(line, imports, records)
+                self.named_import(line, imports, records)
                 continue
-            self.check(self.take("export"), "expected an exported record or typed function")
+            exported = self.take("export")
             if self.take("function"):
                 name, signature = self.function(line)
                 self.check(name not in functions, "repeated function name")
-                functions[name] = signature
+                functions[name] = (*signature, exported)
                 continue
+            self.check(exported, "expected an exported record or typed function")
             alias = self.take("type")
             self.check(alias or self.take("interface"), "expected interface or object type alias")
             name = self.name()
@@ -1275,8 +1285,10 @@ class TypeScriptSchema:
             records[name] = (line, "type" if alias else "interface", fields)
         for name, (line, _, fields) in records.items():
             for key, (element, _) in fields.items():
-                require(element in TS_TYPES or element in records or element in imports,
+                require(element in TS_TYPES or element in records or (element in imports and imports[element][3]),
                         f"L{line} unresolved field type in {name}.{key}")
+        require(not functions or records or imports or any(fn[4] for fn in functions.values()),
+                "global script bindings require manual review")
         require(not functions.keys() & (records.keys() | imports.keys()), "conflicting function and type names")
         return records, imports, functions
 
@@ -1307,8 +1319,9 @@ def typescript_target(path, specifier, inventory):
     return matches[0] if len(matches) == 1 else None
 
 
-def typescript_function(path, name, signature, modules, bindings):
-    _, params, result, value = signature
+def typescript_function(path, name, signature, modules, bindings, imported, output_names):
+    _, params, result, value, exported = signature
+    calls = []
 
     def resolve(owner, key):
         if key in TS_TYPES:
@@ -1324,6 +1337,20 @@ def typescript_function(path, name, signature, modules, bindings):
         op = expr[0]
         if op == "literal":
             return expr[1], expr[2]
+        if op == "call":
+            _, line, local, args = expr
+            require(local not in scope, "parameter shadows call target " + local)
+            owner, target = imported.get(local, (path, local))
+            callee = modules[owner][3].get(target)
+            require(callee, "unresolved function " + local)
+            require(len(args) == len(callee[1]), "argument count mismatch for " + local)
+            calls.append(dict(line=line, local=local, name=target, path=owner, targetLine=callee[0]))
+            arguments = []
+            for arg, expected in zip(args, callee[1].values()):
+                text, kind = render(arg)
+                require(kind == resolve(owner, expected), "argument type mismatch for " + local)
+                arguments.append(text)
+            return output_names[owner, target] + "(" + ", ".join(arguments) + ")", callee[2]
         if op == "read":
             chain = expr[1]
             require(chain[0] in scope, "only parameter reads are supported")
@@ -1364,20 +1391,30 @@ def typescript_function(path, name, signature, modules, bindings):
         body = f"if ({test}) {{\n        {returned(value[2])}\n    }}\n    {returned(value[3])}"
     else:
         body = returned(value)
-    return f"export fn {name}({args}) -> {result} {{\n    {body}\n}}"
+    prefix = "export " if exported else ""
+    return f"{prefix}fn {output_names[path, name]}({args}) -> {result} {{\n    {body}\n}}", calls
 
 
 def typescript_models(modules, files):
     inventory = {item["path"] for item in files}
-    dependents, rejected, bindings = {}, {}, {}
+    dependents, rejected, bindings, imported = {}, {}, {}, {}
     for path, (item, records, imports, functions) in sorted(modules.items()):
         links = []
         bindings[path] = {}
-        for local, (line, specifier, exported) in imports.items():
+        imported[path] = {}
+        for local, (line, specifier, exported, is_type) in imports.items():
             target = typescript_target(path, specifier, inventory)
             if target == path or target not in modules:
-                rejected[path] = f"L{line} missing, ambiguous or unsupported type module for {local}"
+                rejected[path] = f"L{line} missing, ambiguous or unsupported module for {local}"
                 break
+            if not is_type:
+                function = modules[target][3].get(exported)
+                if not function or not function[4]:
+                    rejected[path] = f"L{line} missing exported function {exported}"
+                    break
+                imported[path][local] = (target, exported)
+                dependents.setdefault(target, []).append((path, line, local))
+                continue
             target_records = modules[target][1]
             if exported not in target_records:
                 rejected[path] = f"L{line} missing exported type {exported}"
@@ -1394,10 +1431,33 @@ def typescript_models(modules, files):
     while pending:
         for path, line, local in dependents.get(pending.pop(), []):
             if path not in rejected:
-                rejected[path] = f"L{line} imported type {local} stays native"
+                kind = "function" if local in imported[path] else "type"
+                rejected[path] = f"L{line} imported {kind} {local} stays native"
                 pending.append(path)
 
-    models, converted = [], []
+    # UC has a single namespace in the combined draft. Keep public names
+    # stable, but disambiguate module-private helpers shared by several files.
+    counts = Counter(name for path in modules if path not in rejected for name in modules[path][3])
+    occupied = set(counts)
+    for _, records, _, functions in modules.values():
+        occupied.update(records)
+        for signature in functions.values():
+            occupied.update(signature[1])
+    output_names = {}
+    for path in sorted(modules):
+        if path in rejected:
+            continue
+        for name, signature in modules[path][3].items():
+            output = name
+            if not signature[4] and counts[name] > 1:
+                suffix = hashlib.sha256(path.encode()).hexdigest()[:10]
+                output = f"ts_{suffix}_{name}"
+                while output in occupied:
+                    output += "_"
+                occupied.add(output)
+            output_names[path, name] = output
+
+    models, candidates = [], {}
     for path, (item, records, imports, functions) in sorted(modules.items()):
         if path in rejected:
             item["reason"] = rejected[path]
@@ -1418,16 +1478,34 @@ def typescript_models(modules, files):
             symbol = dict(kind="function", name=name, line=signature[0])
             symbols.append(symbol)
             try:
-                converted.append(typescript_function(path, name, signature, modules, bindings))
-                symbol["conversion"] = "function-candidate"
-                item["functionNote"] = "Use plain immutable data, finite numbers and well-formed Unicode strings."
-                if not records:
-                    item["status"] = "function-candidate"
+                code, calls = typescript_function(path, name, signature, modules, bindings, imported[path], output_names)
+                candidates[path, name] = (item, symbol, code, calls)
             except NativeOnly as exc:
                 symbol["conversion"] = str(exc)
         if symbols:
             item["symbols"] = sorted(symbols, key=lambda symbol: symbol["line"])
-    return models, converted
+    # Emit a caller only after all of its dependencies have been converted.
+    # A rejected callee cannot accidentally bind to a same-named UC function.
+    converted = {}
+    for _ in range(32):
+        ready = [key for key, (_, _, _, calls) in candidates.items()
+                 if all((c["path"], c["name"]) not in candidates for c in calls)]
+        if not ready:
+            break
+        for key in ready:
+            item, symbol, code, calls = candidates.pop(key)
+            missing = next((c for c in calls if (c["path"], c["name"]) not in converted), None)
+            if missing:
+                symbol["conversion"] = "callee stays native: " + missing["local"]
+                continue
+            converted[key] = code
+            symbol.update(conversion="function-candidate", calls=calls, ucName=output_names[key])
+            item["functionNote"] = "Use plain immutable data, finite numbers and well-formed Unicode strings."
+            if item["status"] == "native":
+                item["status"] = "function-candidate"
+    for _, symbol, _, _ in candidates.values():
+        symbol["conversion"] = "recursive or deep call chain"
+    return models, list(converted.values())
 
 
 def scan(root):
