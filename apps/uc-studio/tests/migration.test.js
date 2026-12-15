@@ -1,0 +1,28 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {describeFile, overview} from "../src/migration.js";
+
+test("migration summary distinguishes references, candidates and skipped files", () => {
+  const report = {
+    files:["native","schema-candidate","directory","skipped","native"].map(status => ({status})),
+    frameworkHints:["flask","fastapi"],
+    matchingFunctions:[[{name:"items",path:"a.py",line:4},{name:"items",path:"b.py",line:9}]],
+    diagnostics:[{target:"rust",code:"UC2091",line:1,message:"Empty model"}],
+  };
+  const summary = overview(report);
+  assert.match(summary,/1 schema files · 2 native · 1 skipped/);
+  assert.match(summary,/flask, fastapi/);
+  assert.match(summary,/a.py:4 items  ≈  b.py:9 items/);
+  assert.match(summary,/rust · UC2091 · L1 · Empty model/);
+});
+
+test("source details retain route, class, method, fields and skip reasons", () => {
+  const file = {path:"api.py",status:"native",language:"Python",imports:["fastapi"],
+    symbols:[{name:"Item",kind:"class",line:1,methods:["validate"],fields:["title"]}],
+    routeHints:[{decorator:"post",path:"/items",handler:"create",line:10}]};
+  const details = describeFile(file);
+  for (const text of ["fastapi","class Item · L1","validate","title","post /items → create · L10"]) {
+    assert.ok(details.includes(text));
+  }
+  assert.match(describeFile({path:"bad.py",status:"skipped",reason:"SyntaxError"}),/skipped · SyntaxError/);
+});

@@ -1,5 +1,9 @@
 # Inspect an existing project
 
+For the graphical workflow, use [New project → Import Python models…](../apps/uc-studio/README.md#import-python-models-in-studio) in Studio.
+
+## Command line
+
 Run the CLI on a stable copy of your project. Choose a trusted Python 3.9+ executable outside the project. The command starts that interpreter explicitly in isolated mode with site initialization and bytecode writing disabled. It parses Python source with the standard library AST. It never imports project modules, installs dependencies or runs a build.
 
 ```powershell

@@ -1,6 +1,6 @@
 # UC / UC Studio Implementation Plan
 
-The [native migration CLI](docs/migration-guide.md) covers read-only inventory and structural conversion of simple frozen Python dataclasses. Remaining work includes the Studio import wizard, dependency resolution, additional languages and reviewed conversion of executable logic.
+The [native migration CLI](docs/migration-guide.md) covers read-only inventory and structural conversion of simple frozen Python dataclasses. Studio supports inventory review and creation of a separate UC project from checked schemas. Remaining work includes dependency resolution, additional languages and reviewed conversion of executable logic.
 
 The read-only API diagram covers checked UC handlers, input and response types, and reachable UC database operations. Native routes and runtime tracing remain outside this view.
 

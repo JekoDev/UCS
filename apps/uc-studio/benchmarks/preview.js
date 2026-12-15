@@ -576,6 +576,36 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
     await close();
     return;
   }
+  if (stage === "migration") {
+    const find = id => document.querySelector("#"+id);
+    const root = import.meta.env.UC_PREVIEW_FIXTURE;
+    find("new-project").click();
+    find("native-import").click();
+    await until("Python inventory", () => find("mig-python")?.options.length);
+    find("mig-python").value = import.meta.env.UC_PREVIEW_PYTHON;
+    if (!find("mig-python").value) throw Error("Configured Python missing from inventory");
+    const source = root+"\\existing";
+    find("mig-root").value = source;
+    find("mig-root").dispatchEvent(new Event("input"));
+    find("mig-scan").click();
+    const check = () => { if (find("mig-error")?.textContent) throw Error(find("mig-error").textContent); };
+    await until("migration preview", () => { check(); return !find("mig-results").hidden; });
+    if (!find("mig-code").textContent.includes("tags: Array<String>") ||
+        !find("mig-overview").textContent.includes("fastapi") ||
+        !find("mig-details").textContent.includes("/items")) throw Error("Missing migration details");
+    find("mig-parent").value = source;
+    find("mig-create").click();
+    await until("original folder protected", () => find("mig-error").textContent.includes("outside"));
+    find("mig-parent").value = root;
+    find("mig-create").click();
+    await until("imported schema", () => { check(); return !find("migration") && view()?.state.doc.toString().includes("model Item"); });
+    const previous = lastBuild();
+    find("build-project").click();
+    await until("import generation", () => lastBuild() !== previous);
+    await report(stage);
+    await close();
+    return;
+  }
   if (stage === "flask-catalog" || stage === "fastapi-catalog") {
     const find = selector => document.querySelector(selector);
     find("#new-project").click();
@@ -709,6 +739,7 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
     if (!find("#save-file").disabled) find("#save-file").click();
     await until("clean model source", () => find("#save-file").disabled && !view().state.readOnly);
     if (stage === "flask-catalog") localStorage.setItem(id, "fastapi-catalog");
+    else if (import.meta.env.UC_PREVIEW_PYTHON) localStorage.setItem(id, "migration");
     await report(stage);
     await close();
     return;

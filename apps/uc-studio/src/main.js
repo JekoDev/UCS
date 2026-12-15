@@ -4,6 +4,7 @@ import { bracketMatching, defaultHighlightStyle, foldAll, foldGutter, foldKeymap
 import { Compartment, EditorSelection, EditorState, StateEffect, StateField } from "@codemirror/state";
 import { gotoLine, openSearchPanel } from "@codemirror/search";
 import { editorSearch, openReplace } from "./editor-search.js";
+import { importWizard } from "./migration.js";
 import { describeBuild } from "./build-report.js";
 import { outputPoller } from "./output-watch.js";
 import { splitFrame } from "./live-preview.js";
@@ -305,6 +306,7 @@ root.innerHTML = `
   <dialog id="create-dialog" class="modal">
     <form method="dialog" id="create-form">
       <div class="modal-heading"><div><span class="eyebrow">NEW WORKSPACE</span><h2>Create a UC project</h2></div><button id="create-dismiss" type="button" class="close-button" aria-label="Close dialog">×</button></div>
+      <button id="native-import" type="button" class="button button-secondary">Import Python models…</button>
       <label class="field-label" for="new-name">Project name</label>
       <input id="new-name" name="name" value="my-uc-project" autocomplete="off" required />
       <label class="field-label" for="new-framework">Project template</label>
@@ -6092,6 +6094,30 @@ async function chooseCreateLocation() {
   $("#create-location").textContent = selected;
 }
 
+async function createWorkspace(options) {
+  await flushWorkspaceSessionSave();
+  const snapshot = await invoke("create_project", options);
+  resetOpenDocuments();
+  collapsedTreeFolders.clear();
+  renderProject(snapshot);
+  const first = options.migrationId ? "src/models.uc" : snapshot.files[0];
+  if (first) await openSource(first);
+  return snapshot;
+}
+
+$("#native-import").onclick = () => {
+  $("#create-dialog").close();
+  importWizard({invoke, open, create:async options => {
+    if (actionBusy || !(await prepareWorkspaceTransition("Importing Python models"))) return false;
+    setBusy(true, "Creating project…");
+    try {
+      const snapshot = await createWorkspace(options);
+      showToast("Imported models into "+snapshot.name, "success");
+      return true;
+    } finally { setBusy(false); }
+  }});
+};
+
 async function submitCreateProject(event) {
   event.preventDefault();
   if (event.submitter?.value === "cancel") {
@@ -6131,12 +6157,7 @@ async function submitCreateProject(event) {
   $("#create-dialog").close();
   setBusy(true, "Creating project…");
   try {
-    await flushWorkspaceSessionSave();
-    const snapshot = await invoke("create_project", { parent, name, target, additionalTargets, splitMode, sourceRoot, framework });
-    resetOpenDocuments();
-    collapsedTreeFolders.clear();
-    renderProject(snapshot);
-    if (snapshot.files.length) await openSource(snapshot.files[0]);
+    const snapshot = await createWorkspace({parent, name, target, additionalTargets, splitMode, sourceRoot, framework});
     showToast(framework?.endsWith("-catalog") ? `Created ${snapshot.name}. See CATALOG.md for setup.` : `Created ${snapshot.name}`, "success");
   } catch (error) {
     showToast(String(error), "error");

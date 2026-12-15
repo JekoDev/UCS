@@ -36,9 +36,16 @@ async function runPreview() {
   const config = join(process.env.APPDATA, "com.leafypaw.ucstudio.previewtest");
   let fixtureSnapshot;
   const catalogs = ["flask-catalog", "fastapi-catalog"];
+  const schema = "from dataclasses import dataclass\n@dataclass(frozen=True)\nclass Item:\n    tags: list[str]\n";
+  if (process.env.UC_TEST_PYTHON) catalogs.push("migration");
   for (const stage of process.env.UC_PREVIEW_CATALOG === "1" ? catalogs : ["save", "discard", "interrupt", "recover", "retain", "discardHeld", "clean", "busy", "blockedCleanup",
     "versionExit", "validationExit", "baseline", "reverse", "reverseUndo", "finish", "watch", "sourceWatch", "missingSource",
     "moveDraft", "moveRestart", "testsPanel", "testHistory", "flask", "fastapi", ...catalogs]) {
+    if (stage === "migration") {
+      mkdirSync(join(root, "existing"));
+      writeFileSync(join(root,"existing/models.py"),schema);
+      writeFileSync(join(root,"existing/api.py"),"import fastapi\n@app.get('/items')\ndef items(): return []\n");
+    }
     if (stage === "reverse") {
       const native = join(root, "build/main.py");
       writeFileSync(native, readFileSync(native, "utf8").replace("xD queued", "xD imported"));
@@ -176,6 +183,15 @@ async function runPreview() {
       console.log(scroll);
     }
     const state = JSON.parse(readFileSync(join(config, "state.json"), "utf8"));
+    if (stage === "migration") {
+      assert.equal(basename(state.last_workspace),"imported-models");
+      assert.deepEqual(readdirSync(join(root,"existing")).sort(),["api.py","models.py"]);
+      assert.equal(readFileSync(join(root,"existing/models.py"),"utf8"),schema);
+      assert.match(readFileSync(join(root,"imported-models/src/models.uc"),"utf8"),/tags: Array<String>/);
+      assert.ok(existsSync(join(root,"imported-models/build/main.py")));
+      console.log("Verified migration preview, destination protection, schema creation and generation");
+      continue;
+    }
     if (catalogs.includes(stage)) {
       const project = join(root, stage);
       assert.equal(basename(state.last_workspace), stage);

@@ -1,6 +1,6 @@
 # UC progress
 
-The [native project analysis](docs/migration-guide.md) reports Python declarations, import and route hints, repeated functions and candidate frozen schemas. The CLI keeps native files in place. A Studio import wizard and application logic conversion remain open.
+The [native project analysis](docs/migration-guide.md) reports Python declarations, import and route hints, repeated functions and candidate frozen schemas. The CLI keeps native files in place. Studio can review the inventory and create a separate project from the checked schema. Application logic conversion remains open.
 
 Studio now visualizes the [SQLite storage layout](apps/uc-studio/README.md#inspect-sqlite-storage) from the same schema plan as the CLI. This is a preview and does not inspect a live database.
 

@@ -1,5 +1,7 @@
 # Test plan
 
+With UC_TEST_PYTHON set to an absolute interpreter path on PATH, the Windows WebView test also opens the import wizard, reviews a route hint and a typed array, rejects the source directory as destination, creates a separate project and checks generated Python. Native unit tests cover review IDs and existing file preservation.
+
 Run the native migration fixture with a configured Python interpreter. Check route and framework hints, matching functions, unsupported modules, syntax errors, hidden files, no project execution or bytecode, nested schema output, duplicate rejection and empty stdout on a refused export.
 
 In both catalog fixtures, reject a field that breaks existing constructor calls, retry with a quoted string initializer, check both ProductPage branches, undo the coordinated change, insert Order with an array of Product references, append a quantity field, verify the saved source is unchanged with Auto Generate off, and undo each addition. Test nested and target-specific calls, cross-file undo and redo, stale buffers, typed JSON values, comments, Unicode column offsets, one-line braces, duplicate names and invalid identifiers.

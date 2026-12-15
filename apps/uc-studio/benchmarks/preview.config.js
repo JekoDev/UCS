@@ -6,6 +6,7 @@ export default {
   define: {
     "import.meta.env.UC_PREVIEW_FIXTURE": JSON.stringify(process.env.UC_PREVIEW_FIXTURE),
     "import.meta.env.UC_PREVIEW_CATALOG": JSON.stringify(process.env.UC_PREVIEW_CATALOG === "1"),
+    "import.meta.env.UC_PREVIEW_PYTHON": JSON.stringify(process.env.UC_TEST_PYTHON || ""),
     "import.meta.env.UC_PREVIEW_CHECKER": JSON.stringify(process.env.UC_PREVIEW_CHECKER),
   },
   build: { ...config.build, outDir: "target/preview-dist" },

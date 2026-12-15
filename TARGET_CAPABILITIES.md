@@ -1,6 +1,6 @@
 # Target capabilities
 
-[Native project inspection](docs/migration-guide.md) uses an explicitly selected Python interpreter. Only simple frozen Python dataclass schemas have a UC conversion preview. Other native sources remain references. This is separate from tracked reverse edits.
+[Native project inspection](docs/migration-guide.md) uses an explicitly selected Python interpreter. The Studio import wizard and CLI preview simple frozen Python dataclass schemas. Studio can create a separate single-target UC project with these models. Other native sources remain references. This is separate from tracked reverse edits.
 
 Studio can add a UC model or field from the Data models view after validation across all configured targets. It supports primitives, model references and arrays. Studio can append a typed initial value to UC constructors. Database migrations remain manual.
 
