@@ -2,6 +2,8 @@
 
 With UC_TEST_PYTHON set to an absolute interpreter path on PATH, the Windows WebView test also opens the import wizard, reviews a route hint and a typed array, switches from models to the combined draft, checks decorator exclusion, rejects the source directory as destination, creates a separate project and checks generated Python. Native unit tests cover review IDs and existing file preservation.
 
+Compare original Python and migrated Float output as binary64 bits, including signed zero, subnormal input, rounding after multiplication, and the largest finite value. Reject possible intermediate overflow, divisors spanning zero, unrepresentable integer promotion and non-finite literals.
+
 Test guarded integer import at both signed 64-bit limits, with early returns, reversed comparisons, Boolean guards, locals, products and floor division. Reject overflow before cancellation, unsafe negation, unsafe short-circuit ordering, zero divisors and signed floor division. Compare the original Python fixture with the generated program.
 
 Compare an original typed Python decision function against generated Python for both branches and short-circuit conditions. Check function conflicts, rejected truthiness, external references and independent model export.

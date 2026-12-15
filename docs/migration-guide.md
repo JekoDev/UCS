@@ -70,7 +70,7 @@ fn main() {
 
 The function prints `ok: Ada` when you run the generated program. The importer does not run the inspected Python code.
 
-The converter accepts plain synchronous functions with explicit scalar parameter and result annotations. Use positional UC arguments with the declared types, signed 64-bit integers, finite floats and Unicode scalar strings. Supported logic includes immutable locals, Boolean conditions and short-circuit operations, comparisons of matching types, string concatenation and explicit returns. Every branch entered by an if must return. A final return can cover the fallthrough path. Float parameters can be compared or returned, but float literals are currently unsupported.
+The converter accepts plain synchronous functions with explicit scalar parameter and result annotations. Use positional UC arguments with the declared types, signed 64-bit integers, finite floats and Unicode scalar strings. Supported logic includes immutable locals, Boolean conditions and short-circuit operations, comparisons of matching types, string concatenation and explicit returns. Every branch entered by an if must return. A final return can cover the fallthrough path.
 
 Decorators, calls, external bindings, defaults, mutations, unchecked arithmetic, implicit truthiness, complex comparison chains and other unsupported constructs leave the whole function native. Python type annotations are treated as a contract. Check original call sites for coercions, subclasses and values outside the UC domain. The scanner extracts definitions from syntax and does not resolve rebinding, module initialization or runtime dispatch. Function candidates can come from mixed modules. Dataclass conversion retains its separate module restrictions.
 
@@ -88,7 +88,23 @@ def total(count: int, price: int) -> int:
 
 The early return limits the product to 0 through 1,000,000. The final result is at most 1,200,000. Without these guards, the function stays native. The inventory shows the reason under the function name.
 
-Conditions may compare variables with integer literals in either order. The analysis uses both sides of branches, early returns, negation, and the evaluation order of `and` and `or`. In chained comparisons such as `0 <= count <= 100`, each middle operand must be a simple name. Python floor division and remainder map to UC integer division and remainder only for nonnegative dividends and strictly positive divisors. Python true division, float arithmetic and operations with uncertain bounds require manual review. Bounds are conservative. For example, the importer does not infer that two uses of the same unbounded parameter in `n - n` cancel.
+Conditions may compare variables with integer literals in either order. The analysis uses both sides of branches, early returns, negation, and the evaluation order of `and` and `or`. In chained comparisons such as `0 <= count <= 100`, each middle operand must be a simple name. Python floor division and remainder map to UC integer division and remainder only for nonnegative dividends and strictly positive divisors. True division of two integers and operations with uncertain bounds require manual review. Bounds are conservative. For example, the importer does not infer that two uses of the same unbounded parameter in `n - n` cancel.
+
+### Checked floating-point calculations
+
+The importer accepts finite Python float literals, negation, addition, subtraction, multiplication and true division on binary64 values. The declared type matters. A Python parameter annotated as `float` must receive a finite float at runtime for this mapping to apply. A signed 64-bit integer literal beside a float can be promoted when converting it to binary64 preserves its exact value. Integer variables are not promoted.
+
+```python
+def amount(price: float, rate: float) -> float:
+    if price < 0 or price > 1000000 or rate < -1.0 or rate > 2:
+        return -0.0
+    tax = price * rate
+    return price + tax
+```
+
+The guards bound each operand before multiplication. The preview retains the separate multiplication and addition, including the rounding after each operation. Strict inequalities use the adjacent representable float. Underflow into subnormal values and signed zero is allowed.
+
+Each operation must have finite results throughout the inferred input ranges. A divisor's range must exclude both signs of zero. For example, a guard of `d > 0.0` alone does not make `1.0 / d` safe because very small positive values can cause overflow. Float remainder, floor division, non-finite constants and calculations whose safety cannot be established stay native.
 
 ## Limits
 

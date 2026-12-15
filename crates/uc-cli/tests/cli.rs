@@ -5613,3 +5613,108 @@ print(subtract(-9223372036854775808));"#;
     assert_eq!(reference.stdout,generated.stdout);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn migrate_checks_binary64_bounds_and_preserves_signed_zero_and_rounding() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
+    let exe = String::from_utf8(exe.stdout).unwrap();
+    let dir = sandbox();
+    let original = r#"def amount(price: float, rate: float) -> float:
+    if price < 0 or price > 1000000 or rate < -1.0 or rate > 2:
+        return -0.0
+    tax = price * rate
+    return price + tax
+
+def fraction(n: float, d: float) -> float:
+    if -12 <= n <= 12 and 0.125 <= d <= 4:
+        return n / d
+    return -1.0
+
+def half(n: float) -> float:
+    return n / 2
+
+def difference(n: float) -> float:
+    if 0 < n <= 1.0:
+        return 5e-324 / n
+    return -n
+
+def scaled(n: float) -> float:
+    if n < -100.0 or n > 100.0:
+        return 0.0
+    return 3 * n - 0.125
+
+def floor_value() -> float:
+    return 5e-324
+
+def signed_zero() -> float:
+    return -0.0
+
+def overflow(x: float) -> float:
+    return x * 2
+def intermediate(x: float) -> float:
+    return (x + 1e308) - 1e308
+def zero(x: float) -> float:
+    return 0.5 / x
+def signed(x: float) -> float:
+    return x / -0.0
+def tiny(x: float) -> float:
+    if x > 0.0:
+        return 1.0 / x
+    return 0.0
+def lost(x: float) -> bool:
+    return x == 9007199254740993
+def mix(x: float, y: int) -> float:
+    return x + y
+def remainder(x: float) -> float:
+    return x % 2.0
+def too_big() -> float:
+    return 1e400
+def too_small(x: float) -> float:
+    return x / 1e-500
+def negative(x: float) -> float:
+    if -1.0 <= x <= 1.0:
+        return 2.0 / x
+    return 0.0
+"#;
+    fs::write(dir.join("rates.py"),original).unwrap();
+    let out = invoke(&dir,&["migrate",".","--python",exe.trim()]);
+    assert!(out.status.success(), "{}",String::from_utf8_lossy(&out.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["functionCount"],7,"{report}");
+    let symbols = report["files"][0]["symbols"].as_array().unwrap();
+    for (i, symbol) in symbols.iter().enumerate() {
+        assert_eq!(symbol["conversion"] == "function-candidate", i < 7, "{symbol}");
+    }
+    assert_eq!(symbols[7]["conversion"],"possible non-finite Float result");
+    assert_eq!(symbols[9]["conversion"],"possible Float division by zero");
+    assert_eq!(symbols[12]["conversion"],"integer literal loses precision as Float");
+    let draft = report["source"].as_str().unwrap_or_else(|| panic!("{report}"));
+    let calls = r#"print(amount(100.0, 0.19));
+print(amount(0.1, 0.2));
+print(amount(-1.0, 0.2));
+print(fraction(12.0, 0.125));
+print(fraction(-1.0, 3.0));
+print(fraction(1.0, -0.0));
+print(half(-5e-324));
+print(half(1.7976931348623157e308));
+print(difference(5e-324));
+print(difference(0.0));
+print(scaled(-10.0));
+print(floor_value());
+print(signed_zero());"#;
+    let reference = Command::new(python).args(["-I","-S","-c",&format!("{original}\n{calls}")]).output().unwrap();
+    assert!(reference.status.success());
+    fs::write(dir.join("rates.uc"),format!("{draft}\nfn main() {{\n{calls}\n}}\n")).unwrap();
+    let build = invoke(&dir,&["build","rates.uc","-o","generated.py"]);
+    assert!(build.status.success(), "{}",String::from_utf8_lossy(&build.stderr));
+    let generated = Command::new(python).current_dir(&dir).args(["-I","-S","generated.py"]).output().unwrap();
+    assert!(generated.status.success(), "{}",String::from_utf8_lossy(&generated.stderr));
+    let bits = |out: Output| String::from_utf8(out.stdout).unwrap().lines()
+        .map(|line| line.parse::<f64>().unwrap().to_bits()).collect::<Vec<_>>();
+    let expected = bits(reference);
+    assert_eq!(expected.len(),13);
+    assert_eq!(expected[12],(-0.0f64).to_bits());
+    assert_eq!(bits(generated),expected);
+    fs::remove_dir_all(dir).unwrap();
+}

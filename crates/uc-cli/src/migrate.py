@@ -2,6 +2,7 @@
 import ast
 import hashlib
 import json
+import math
 from pathlib import Path
 import stat
 import sys
@@ -88,17 +89,18 @@ def identifier(name):
     return name
 
 
+FLOAT_MAX = sys.float_info.max
 INT_MIN, INT_MAX = -(2**63), 2**63 - 1
 OPS = {ast.Eq: "==", ast.NotEq: "!=", ast.Lt: "<", ast.Gt: ">", ast.LtE: "<=", ast.GtE: ">="}
 INVERSE = {"==": "!=", "!=": "==", "<": ">=", ">": "<=", "<=": ">", ">=": "<"}
 SWAP = {"==": "==", "!=": "!=", "<": ">", ">": "<", "<=": ">=", ">=": "<="}
 
 
-def literal_int(node):
-    if isinstance(node, ast.Constant) and type(node.value) is int:
+def literal_number(node):
+    if isinstance(node, ast.Constant) and type(node.value) in (int, float):
         return node.value
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
-        if isinstance(node.operand, ast.Constant) and type(node.operand.value) is int:
+        if isinstance(node.operand, ast.Constant) and type(node.operand.value) in (int, float):
             return -node.operand.value
     return None
 
@@ -129,21 +131,27 @@ def refine(scope, test, truth):
         op = OPS[type(test.ops[0])]
         if not isinstance(left, ast.Name):
             left, right, op = right, left, SWAP[op]
-        value = literal_int(right)
+        value = literal_number(right)
         if value is None or not isinstance(left, ast.Name):
             return
         kind, bounds = scope[left.id]
-        if kind != "Int":
+        if kind not in ("Int", "Float"):
             return
         lo, hi = bounds
         if not truth:
             op = INVERSE[op]
+        if kind == "Float":
+            value = float(value)
+            below = math.nextafter(value, -math.inf)
+            above = math.nextafter(value, math.inf)
+        else:
+            below, above = value - 1, value + 1
         if op in ("<", "<=", "=="):
-            hi = min(hi, value - (op == "<"))
+            hi = min(hi, below if op == "<" else value)
         if op in (">", ">=", "=="):
-            lo = max(lo, value + (op == ">"))
+            lo = max(lo, above if op == ">" else value)
         if op == "!=":
-            lo, hi = lo + (value == lo), hi - (value == hi)
+            lo, hi = above if value == lo else lo, below if value == hi else hi
         if lo <= hi:
             scope[left.id] = (kind, (lo, hi))
 
@@ -151,6 +159,47 @@ def refine(scope, test, truth):
 def bounded(text, lo, hi):
     require(INT_MIN <= lo <= hi <= INT_MAX, "possible signed 64-bit overflow")
     return text, "Int", (lo, hi)
+
+
+def finite(text, lo, hi):
+    require(math.isfinite(lo) and math.isfinite(hi), "possible non-finite Float result")
+    return text, "Float", (lo, hi)
+
+
+def float_literal(value):
+    # Preserve the sign of negative zero. Only promote an exact integer literal.
+    number = float(value)
+    require(number == value, "integer literal loses precision as Float")
+    text = repr(number)
+    return finite(f"({text})" if text.startswith("-") else text, number, number)
+
+
+def pair(left, right, child):
+    lhs, a, x = child(left)
+    rhs, b, y = child(right)
+    if a == "Int" and b == "Float" and literal_number(left) is not None:
+        lhs, a, x = float_literal(literal_number(left))
+    if b == "Int" and a == "Float" and literal_number(right) is not None:
+        rhs, b, y = float_literal(literal_number(right))
+    return lhs, a, x, rhs, b, y
+
+
+def float_arithmetic(op, lhs, left, rhs, right):
+    # Binary64 extrema occur at endpoints, provided a divisor cannot cross zero.
+    a, b = left
+    c, d = right
+    if isinstance(op, ast.Add):
+        return finite(f"({lhs} + {rhs})", a + c, b + d)
+    if isinstance(op, ast.Sub):
+        return finite(f"({lhs} - {rhs})", a - d, b - c)
+    if isinstance(op, ast.Mult):
+        products = (a*c, a*d, b*c, b*d)
+        return finite(f"({lhs} * {rhs})", min(products), max(products))
+    if isinstance(op, ast.Div):
+        require(d < 0.0 or c > 0.0, "possible Float division by zero")
+        quotients = (a/c, a/d, b/c, b/d)
+        return finite(f"({lhs} / {rhs})", min(quotients), max(quotients))
+    raise NativeOnly("unsupported Float operator")
 
 
 def arithmetic(op, lhs, left, rhs, right):
@@ -180,7 +229,9 @@ def expression(node, scope, depth=0):
     if isinstance(node, ast.Name):
         require(node.id in scope, "external or unresolved binding")
         return node.id, *scope[node.id]
-    number = literal_int(node)
+    number = literal_number(node)
+    if type(number) is float:
+        return float_literal(number)
     if number is not None:
         return bounded(str(number) if number >= 0 else f"({number})", number, number)
     if isinstance(node, ast.Constant):
@@ -195,6 +246,8 @@ def expression(node, scope, depth=0):
         text, kind, bounds = child(node.operand)
         if isinstance(node.op, ast.Not) and kind == "Bool":
             return f"(!{text})", "Bool", None
+        if isinstance(node.op, ast.USub) and kind == "Float":
+            return finite(f"(-{text})", -bounds[1], -bounds[0])
         if isinstance(node.op, ast.USub) and kind == "Int":
             return bounded(f"(-{text})", -bounds[1], -bounds[0])
     if isinstance(node, ast.Compare) and len(node.ops) > 1:
@@ -212,16 +265,16 @@ def expression(node, scope, depth=0):
         op = " && " if conjunction else " || "
         return "(" + op.join(parts) + ")", "Bool", None
     if isinstance(node, ast.BinOp):
-        lhs, left, a = child(node.left)
-        rhs, right, b = child(node.right)
+        lhs, left, a, rhs, right, b = pair(node.left, node.right, child)
+        if left == right == "Float":
+            return float_arithmetic(node.op, lhs, a, rhs, b)
         if left == right == "Int":
             return arithmetic(node.op, lhs, a, rhs, b)
         require(isinstance(node.op, ast.Add) and left == right == "String",
                 "numeric or unsupported operator requires manual review")
         return f"({lhs} + {rhs})", "String", None
     if isinstance(node, ast.Compare):
-        lhs, left, _ = child(node.left)
-        rhs, right, _ = child(node.comparators[0])
+        lhs, left, _, rhs, right, _ = pair(node.left, node.comparators[0], child)
         op = OPS.get(type(node.ops[0]))
         require(op and left == right and (op in ("==", "!=") or left in ("Int", "Float")),
                 "unsupported comparison")
@@ -284,7 +337,8 @@ def function_source(node):
         key = identifier(arg.arg)
         require(key not in scope, "duplicate parameter")
         kind = scalar(arg.annotation)
-        scope[key] = (kind, (INT_MIN, INT_MAX) if kind == "Int" else None)
+        bounds = {"Int": (INT_MIN, INT_MAX), "Float": (-FLOAT_MAX, FLOAT_MAX)}
+        scope[key] = (kind, bounds.get(kind))
         params.append(key + ": " + kind)
     result = scalar(node.returns)
     body = node.body
