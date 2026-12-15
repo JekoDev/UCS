@@ -88,6 +88,89 @@ def identifier(name):
     return name
 
 
+INT_MIN, INT_MAX = -(2**63), 2**63 - 1
+OPS = {ast.Eq: "==", ast.NotEq: "!=", ast.Lt: "<", ast.Gt: ">", ast.LtE: "<=", ast.GtE: ">="}
+INVERSE = {"==": "!=", "!=": "==", "<": ">=", ">": "<=", "<=": ">", ">=": "<"}
+SWAP = {"==": "==", "!=": "!=", "<": ">", ">": "<", "<=": ">=", ">=": "<="}
+
+
+def literal_int(node):
+    if isinstance(node, ast.Constant) and type(node.value) is int:
+        return node.value
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+        if isinstance(node.operand, ast.Constant) and type(node.operand.value) is int:
+            return -node.operand.value
+    return None
+
+
+def comparisons(node):
+    # Repeating the middle operand is safe only for a simple immutable binding.
+    require(len(node.ops) <= 16 and all(isinstance(n, ast.Name) for n in node.comparators[:-1]),
+            "complex comparison chain")
+    return [ast.Compare(left=a, ops=[op], comparators=[b]) for a, op, b in
+            zip([node.left] + node.comparators, node.ops, node.comparators)]
+
+
+def refine(scope, test, truth):
+    # Only propagate facts that hold on every path reaching this branch.
+    if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
+        refine(scope, test.operand, not truth)
+    elif isinstance(test, ast.BoolOp):
+        if isinstance(test.op, ast.And) == truth:
+            for term in test.values:
+                refine(scope, term, truth)
+    elif isinstance(test, ast.Compare):
+        if len(test.ops) > 1:
+            if truth:
+                for part in comparisons(test):
+                    refine(scope, part, True)
+            return
+        left, right = test.left, test.comparators[0]
+        op = OPS[type(test.ops[0])]
+        if not isinstance(left, ast.Name):
+            left, right, op = right, left, SWAP[op]
+        value = literal_int(right)
+        if value is None or not isinstance(left, ast.Name):
+            return
+        kind, bounds = scope[left.id]
+        if kind != "Int":
+            return
+        lo, hi = bounds
+        if not truth:
+            op = INVERSE[op]
+        if op in ("<", "<=", "=="):
+            hi = min(hi, value - (op == "<"))
+        if op in (">", ">=", "=="):
+            lo = max(lo, value + (op == ">"))
+        if op == "!=":
+            lo, hi = lo + (value == lo), hi - (value == hi)
+        if lo <= hi:
+            scope[left.id] = (kind, (lo, hi))
+
+
+def bounded(text, lo, hi):
+    require(INT_MIN <= lo <= hi <= INT_MAX, "possible signed 64-bit overflow")
+    return text, "Int", (lo, hi)
+
+
+def arithmetic(op, lhs, left, rhs, right):
+    a, b = left
+    c, d = right
+    if isinstance(op, ast.Add):
+        return bounded(f"({lhs} + {rhs})", a + c, b + d)
+    if isinstance(op, ast.Sub):
+        return bounded(f"({lhs} - {rhs})", a - d, b - c)
+    if isinstance(op, ast.Mult):
+        products = (a*c, a*d, b*c, b*d)
+        return bounded(f"({lhs} * {rhs})", min(products), max(products))
+    if isinstance(op, (ast.FloorDiv, ast.Mod)):
+        require(a >= 0 and c > 0, "need a nonnegative dividend and a positive divisor")
+        if isinstance(op, ast.FloorDiv):
+            return bounded(f"({lhs} / {rhs})", a // d, b // c)
+        return bounded(f"({lhs} % {rhs})", 0, min(b, d - 1))
+    raise NativeOnly("unsupported integer operator")
+
+
 def expression(node, scope, depth=0):
     require(depth < 32, "expression nesting limit")
 
@@ -96,44 +179,53 @@ def expression(node, scope, depth=0):
 
     if isinstance(node, ast.Name):
         require(node.id in scope, "external or unresolved binding")
-        return node.id, scope[node.id]
+        return node.id, *scope[node.id]
+    number = literal_int(node)
+    if number is not None:
+        return bounded(str(number) if number >= 0 else f"({number})", number, number)
     if isinstance(node, ast.Constant):
         value = node.value
         if type(value) is bool:
-            return ("true" if value else "false"), "Bool"
-        if type(value) is int:
-            require(0 <= value < 2**63, "outside UC Int range")
-            return str(value), "Int"
+            return ("true" if value else "false"), "Bool", None
         if type(value) is str:
             require(all((ord(c) >= 32 or c in "\n\r\t") and not 0xd800 <= ord(c) <= 0xdfff
                         for c in value), "unsupported string escape")
-            return json.dumps(value, ensure_ascii=False), "String"
+            return json.dumps(value, ensure_ascii=False), "String", None
     if isinstance(node, ast.UnaryOp):
-        text, kind = child(node.operand)
+        text, kind, bounds = child(node.operand)
         if isinstance(node.op, ast.Not) and kind == "Bool":
-            return f"(!{text})", "Bool"
-        if isinstance(node.op, ast.USub) and isinstance(node.operand, ast.Constant) and kind == "Int":
-            return f"(-{text})", "Int"
+            return f"(!{text})", "Bool", None
+        if isinstance(node.op, ast.USub) and kind == "Int":
+            return bounded(f"(-{text})", -bounds[1], -bounds[0])
+    if isinstance(node, ast.Compare) and len(node.ops) > 1:
+        node = ast.BoolOp(op=ast.And(), values=comparisons(node))
     if isinstance(node, ast.BoolOp):
         require(len(node.values) <= 32, "boolean chain limit")
-        parts = [child(n) for n in node.values]
-        require(all(kind == "Bool" for _, kind in parts), "Python truthiness")
-        op = " && " if isinstance(node.op, ast.And) else " || "
-        return "(" + op.join(text for text, _ in parts) + ")", "Bool"
+        conjunction = isinstance(node.op, ast.And)
+        current = scope.copy()
+        parts = []
+        for term in node.values:
+            text, kind, _ = expression(term, current, depth + 1)
+            require(kind == "Bool", "Python truthiness")
+            parts.append(text)
+            refine(current, term, conjunction)
+        op = " && " if conjunction else " || "
+        return "(" + op.join(parts) + ")", "Bool", None
     if isinstance(node, ast.BinOp):
-        lhs, left = child(node.left)
-        rhs, right = child(node.right)
+        lhs, left, a = child(node.left)
+        rhs, right, b = child(node.right)
+        if left == right == "Int":
+            return arithmetic(node.op, lhs, a, rhs, b)
         require(isinstance(node.op, ast.Add) and left == right == "String",
                 "numeric or unsupported operator requires manual review")
-        return f"({lhs} + {rhs})", "String"
-    if isinstance(node, ast.Compare) and len(node.ops) == 1:
-        lhs, left = child(node.left)
-        rhs, right = child(node.comparators[0])
-        op = {ast.Eq: "==", ast.NotEq: "!=", ast.Lt: "<", ast.Gt: ">",
-              ast.LtE: "<=", ast.GtE: ">="}.get(type(node.ops[0]))
+        return f"({lhs} + {rhs})", "String", None
+    if isinstance(node, ast.Compare):
+        lhs, left, _ = child(node.left)
+        rhs, right, _ = child(node.comparators[0])
+        op = OPS.get(type(node.ops[0]))
         require(op and left == right and (op in ("==", "!=") or left in ("Int", "Float")),
                 "unsupported comparison")
-        return f"({lhs} {op} {rhs})", "Bool"
+        return f"({lhs} {op} {rhs})", "Bool", None
     raise NativeOnly("unsupported expression: " + type(node).__name__)
 
 
@@ -145,16 +237,19 @@ def block(body, scope, result, depth=1):
     for stmt in body:
         require(not returned, "unreachable statements")
         if isinstance(stmt, ast.Return):
-            text, kind = expression(stmt.value, scope)
+            text, kind, bounds = expression(stmt.value, scope)
             require(kind == result, "return type mismatch")
             lines.append(f"{pad}return {text};")
             returned = True
         elif isinstance(stmt, ast.If):
-            test, kind = expression(stmt.test, scope)
+            test, kind, _ = expression(stmt.test, scope)
             require(kind == "Bool", "Python truthiness")
-            then, done = block(stmt.body, scope.copy(), result, depth + 1)
+            branch = scope.copy()
+            refine(branch, stmt.test, True)
+            then, done = block(stmt.body, branch, result, depth + 1)
             require(done, "branch needs an explicit return")
             lines.extend([f"{pad}if ({test}) {{", *then])
+            refine(scope, stmt.test, False)
             if stmt.orelse:
                 other, returned = block(stmt.orelse, scope.copy(), result, depth + 1)
                 require(returned, "branch needs an explicit return")
@@ -165,10 +260,10 @@ def block(body, scope, result, depth=1):
             require(len(targets) == 1 and isinstance(targets[0], ast.Name), "unsupported assignment")
             name = identifier(targets[0].id)
             require(name not in scope, "reassignment")
-            text, kind = expression(stmt.value, scope)
+            text, kind, bounds = expression(stmt.value, scope)
             if isinstance(stmt, ast.AnnAssign):
                 require(scalar(stmt.annotation) == kind, "local type mismatch")
-            scope[name] = kind
+            scope[name] = (kind, bounds)
             lines.append(f"{pad}let {name} = {text};")
         else:
             raise NativeOnly("unsupported statement: " + type(stmt).__name__)
@@ -188,8 +283,9 @@ def function_source(node):
     for arg in args.posonlyargs + args.args:
         key = identifier(arg.arg)
         require(key not in scope, "duplicate parameter")
-        scope[key] = scalar(arg.annotation)
-        params.append(key + ": " + scope[key])
+        kind = scalar(arg.annotation)
+        scope[key] = (kind, (INT_MIN, INT_MAX) if kind == "Int" else None)
+        params.append(key + ": " + kind)
     result = scalar(node.returns)
     body = node.body
     if isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) and isinstance(body[0].value.value, str):

@@ -72,7 +72,23 @@ The function prints `ok: Ada` when you run the generated program. The importer d
 
 The converter accepts plain synchronous functions with explicit scalar parameter and result annotations. Use positional UC arguments with the declared types, signed 64-bit integers, finite floats and Unicode scalar strings. Supported logic includes immutable locals, Boolean conditions and short-circuit operations, comparisons of matching types, string concatenation and explicit returns. Every branch entered by an if must return. A final return can cover the fallthrough path. Float parameters can be compared or returned, but float literals are currently unsupported.
 
-Decorators, calls, external bindings, defaults, mutations, numeric arithmetic, implicit truthiness, chained comparisons and other unsupported constructs leave the whole function native. Python type annotations are treated as a contract. Check original call sites for coercions, subclasses and values outside the UC domain. The scanner extracts definitions from syntax and does not resolve rebinding, module initialization or runtime dispatch. Function candidates can come from mixed modules. Dataclass conversion retains its separate module restrictions.
+Decorators, calls, external bindings, defaults, mutations, unchecked arithmetic, implicit truthiness, complex comparison chains and other unsupported constructs leave the whole function native. Python type annotations are treated as a contract. Check original call sites for coercions, subclasses and values outside the UC domain. The scanner extracts definitions from syntax and does not resolve rebinding, module initialization or runtime dispatch. Function candidates can come from mixed modules. Dataclass conversion retains its separate module restrictions.
+
+### Checked integer calculations
+
+Python integers can exceed UC's signed 64-bit range. The importer tracks the lowest and highest possible value at each integer operation. It accepts addition, subtraction, multiplication and unary negation when every intermediate result fits. A later subtraction cannot cancel an earlier overflow.
+
+```python
+def total(count: int, price: int) -> int:
+    if count < 0 or count > 100 or price < 0 or price > 10000:
+        return -1
+    subtotal = count * price
+    return subtotal + subtotal // 5
+```
+
+The early return limits the product to 0 through 1,000,000. The final result is at most 1,200,000. Without these guards, the function stays native. The inventory shows the reason under the function name.
+
+Conditions may compare variables with integer literals in either order. The analysis uses both sides of branches, early returns, negation, and the evaluation order of `and` and `or`. In chained comparisons such as `0 <= count <= 100`, each middle operand must be a simple name. Python floor division and remainder map to UC integer division and remainder only for nonnegative dividends and strictly positive divisors. Python true division, float arithmetic and operations with uncertain bounds require manual review. Bounds are conservative. For example, the importer does not infer that two uses of the same unbounded parameter in `n - n` cancel.
 
 ## Limits
 

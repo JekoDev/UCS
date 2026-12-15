@@ -5512,3 +5512,104 @@ print(bigger(6, 2));"#;
     assert!(String::from_utf8_lossy(&schema.stdout).contains("model User"));
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn migrate_proves_guarded_integer_operations_and_refuses_unsafe_intermediates() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
+    let exe = String::from_utf8(exe.stdout).unwrap();
+    let dir = sandbox();
+    let original = r#"def total(count: int, price: int) -> int:
+    if count < 0 or count > 100 or price < 0 or price > 10000:
+        return -1
+    subtotal = count * price
+    return subtotal + subtotal // 5
+
+def balance(n: int) -> int:
+    if -30 <= n <= 40:
+        return -n * 3 - 10
+    return 0
+
+def safe_mod(n: int, d: int) -> int:
+    if n >= 0 and d > 0:
+        return n % d
+    return -1
+
+def can_add(n: int) -> bool:
+    return n < 9223372036854775807 and n + 1 > 0
+
+def absolute(n: int) -> int:
+    if n == -9223372036854775808:
+        return 0
+    if n < 0:
+        return -n
+    return n
+
+def subtract(n: int) -> int:
+    if not (n > -9223372036854775808):
+        return 0
+    return n - 1
+
+def overflow(n: int) -> int:
+    return (n + 1) - 1
+def invalid_guard(n: int) -> int:
+    if n >= 0 or n <= 100:
+        return n * 2
+    return 0
+def upper(n: int) -> int:
+    if n <= 9223372036854775807:
+        return n + 1
+    return 0
+def divide(n: int) -> int:
+    return n // 2
+def zero(n: int) -> int:
+    return 42 % n
+def neg(n: int) -> int:
+    return -n
+def wrong_order(n: int) -> bool:
+    return n + 1 > 0 and n < 100
+def sign(n: int) -> int:
+    if -3037000500 <= n <= 3037000499:
+        return n * n
+    return 0
+def rounded(n: int) -> int:
+    return n / 2
+"#;
+    fs::write(dir.join("maths.py"),original).unwrap();
+    let out = invoke(&dir,&["migrate",".","--python",exe.trim()]);
+    assert!(out.status.success(), "{}",String::from_utf8_lossy(&out.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["functionCount"],6,"{report}");
+    let symbols = report["files"][0]["symbols"].as_array().unwrap();
+    for symbol in &symbols[..6] {
+        assert_eq!(symbol["conversion"],"function-candidate","{symbol}");
+    }
+    for symbol in &symbols[6..] {
+        assert_ne!(symbol["conversion"],"function-candidate","{symbol}");
+    }
+    assert_eq!(symbols[6]["conversion"],"possible signed 64-bit overflow");
+    let draft = report["source"].as_str().unwrap_or_else(|| panic!("{report}"));
+    let calls = r#"print(total(100, 10000));
+print(total(101, 10000));
+print(total(3, 7));
+print(balance(-31));
+print(balance(-30));
+print(balance(40));
+print(balance(41));
+print(safe_mod(9, 4));
+print(safe_mod(1, 0));
+print(safe_mod(-1, 7));
+print(absolute(-9223372036854775808));
+print(absolute(-9223372036854775807));
+print(subtract(-9223372036854775807));
+print(subtract(-9223372036854775808));"#;
+    let reference = Command::new(python).args(["-I","-S","-c",&format!("{original}\n{calls}")]).output().unwrap();
+    assert!(reference.status.success());
+    fs::write(dir.join("maths.uc"),format!("{draft}\nfn main() {{\n{calls}\n    assert(!can_add(9223372036854775807));\n    assert(can_add(0));\n}}\n")).unwrap();
+    let build = invoke(&dir,&["build","maths.uc","-o","generated.py"]);
+    assert!(build.status.success(), "{}",String::from_utf8_lossy(&build.stderr));
+    let generated = Command::new(python).current_dir(&dir).args(["-I","-S","generated.py"]).output().unwrap();
+    assert!(generated.status.success(), "{}",String::from_utf8_lossy(&generated.stderr));
+    assert_eq!(reference.stdout,generated.stdout);
+    fs::remove_dir_all(dir).unwrap();
+}
