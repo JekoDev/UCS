@@ -1,5 +1,15 @@
 # UC Studio specification baseline
 
+## First run
+
+With no last workspace and no completed setup, Studio opens a three-step dialog. A saved workspace takes precedence, including recovery of unsaved buffers. Open **Set up Studio…** from the welcome screen or command palette to revisit these options.
+
+1. Choose English or German and open Appearance to preview a theme, font and zoom. Language and applied appearance settings persist independently. No account or network is required. AI provider configuration is not available.
+2. Review Python, Node.js and Rust candidates from the existing PATH inventory. A path is not a version check. No candidate is executed or installed. Missing tools and failed scans do not prevent project creation.
+3. Choose the default target and an optional parent folder. **Clear** restores the prompt for a folder. **Finish** saves these defaults in the local profile. **Review example…** also opens the normal creation dialog with the proposed name `hello-uc`. Inspect the destination before selecting **Create project**. The project starts with a UC greeting, manual generation and no Git initialization. All standard project creation checks apply.
+
+**Skip setup** keeps the existing project defaults and suppresses automatic setup. Escape closes without marking a new profile complete. Once setup is complete, **Cancel** preserves the saved defaults. If profile storage fails, Studio warns and keeps settings for the session. Creating a project never changes an existing project's targets or location.
+
 ## Interface language
 
 Choose **English** or **Deutsch** in the top bar. The current profile remembers the choice, independently of project and theme. English is the default when preferences are missing or invalid. A storage failure leaves the choice active for the session and shows a warning.

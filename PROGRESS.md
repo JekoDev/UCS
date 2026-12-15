@@ -1,5 +1,7 @@
 # UC progress
 
+[First-run setup](IDE_SPEC.md#first-run) now offers local preferences, PATH discovery and example creation. Existing sessions resume their workspace directly. AI provider setup remains open.
+
 The first [German interface](IDE_SPEC.md#interface-language) covers the Studio shell, project wizard, command palette, appearance and common save decisions. Dynamic messages and specialist tools still need translation.
 
 Studio now supports live appearance previews, four built-in themes, custom accent and keyword colours, local fonts and editor zoom. The interface can be scaled separately from editor text and switches to one pane at a time in small viewports. General theme packages and an accessibility audit remain open.

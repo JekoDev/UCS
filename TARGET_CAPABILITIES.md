@@ -1,5 +1,7 @@
 # Target capabilities
 
+The [setup wizard](IDE_SPEC.md#first-run) shows Python, Node.js and Rust PATH candidates without execution. Its target preference initializes new projects only. Framework templates still require Python.
+
 The [interface language](IDE_SPEC.md#interface-language) applies to Studio controls across Python, JavaScript and Rust workspaces. It does not translate project data, target source or compiler diagnostics.
 
 Studio applies the same local appearance profile to UC sources, comparisons and Python, JavaScript and Rust previews. Native interface zoom covers all targets and preserves the independent editor font size. Display preferences do not change emitted source or project configuration.

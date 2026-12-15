@@ -749,3 +749,22 @@ body:has(.compact.app-shell) { min-width: 0; }
 :lang(de) .top-actions { gap: 5px; }
 :lang(de) .top-actions .button { padding-inline: 8px; }
 :lang(de) .plan-content > .button { height: auto; min-height: 30px; white-space: normal; }
+
+#setup { width: min(530px, 94vw); max-height: 90vh; overflow: auto; padding: 22px; }
+#setup [hidden] { display: none; }
+#setup .modal-heading { margin-bottom: 12px; }
+#setup-progress { font: 12px var(--mono); color: var(--green); }
+#setup section { min-height: 210px; font-size: 13px; }
+#setup h3 { margin: 0 0 12px; font-weight: 500; color: var(--green); }
+#setup p { color: var(--muted); line-height: 1.55; }
+#setup label { display: grid; gap: 6px; margin: 16px 0 8px; }
+#setup .modal-actions { flex-wrap: wrap; }
+#setup-skip { margin-right: auto; }
+#setup-tools { margin: 12px 0; }
+#setup-tools > div { background: var(--surface); padding: 10px 12px; border-bottom: 1px solid var(--line); }
+#setup-tools span { float: right; color: var(--amber); font-size: 12px; }
+#setup-tools [data-found=true] { color: var(--green); }
+#setup-tools code { display: block; font: 11px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); margin-top: 6px; }
+#setup-error { font-size: 12px; color: var(--red); }
+#setup-folder { white-space: normal; overflow-wrap: anywhere; }
+#setup-appearance, #welcome-setup { margin-top: 10px; }

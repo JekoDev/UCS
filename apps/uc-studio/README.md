@@ -1,5 +1,9 @@
 # UC Studio
 
+[Set up Studio](../../IDE_SPEC.md#first-run) guides new users through language, theme, local tool detection, the default project directory and a Hello World example. Use the command palette to revisit setup.
+
+Öffne **Studio einrichten…** in der Befehlspalette, um den Projektordner und das Standardziel auszuwählen. **Beispiel prüfen…** öffnet die Projektvorschau. Erst **Projekt erstellen** schreibt Dateien.
+
 Choose **Deutsch** or **English** in the top bar. The [interface language](../../IDE_SPEC.md#interface-language) is saved locally. German is available for the shell, project wizard, common dialogs and command palette. Some detailed workflows remain in English.
 
 **Deutsch** lässt sich in der oberen Leiste ohne Neustart aktivieren. In der Befehlspalette funktionieren dann auch englische Suchbegriffe.

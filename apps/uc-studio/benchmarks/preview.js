@@ -638,6 +638,51 @@ async function checkProjectSearch(view, initial, saved) {
   if (auto.checked) auto.click();
 }
 
+export async function checkSetup(begin, reopen, folder, view) {
+  const find = id => document.getElementById(id);
+  const click = id => find(id).click();
+  begin();
+  if (!find("setup").open || find("setup-progress").textContent !== "1 / 3") throw Error("Missing first run");
+  find("setup-language").value = "de";
+  find("setup-language").dispatchEvent(new Event("change"));
+  if (find("setup-title").textContent !== "Studio einrichten") throw Error("Setup localization");
+  click("setup-appearance");
+  if (!find("appearance").open) throw Error("No nested appearance settings");
+  document.querySelector("#appearance [data-cancel]").click();
+  await until("appearance closed", () => !find("appearance"));
+  find("setup-language").value = "en";
+  find("setup-language").dispatchEvent(new Event("change"));
+  click("setup-next");
+  await until("tool inventory", () => find("setup-tools").querySelectorAll("[data-found]").length === 3);
+  click("setup-next");
+  find("setup-target").value = "javascript";
+  click("setup-browse");
+  await until("parent folder selected", () => find("setup-folder").textContent === folder);
+  click("setup-example");
+  if (!find("create-dialog").open || find("new-target").value !== "javascript" ||
+      find("new-name").value !== "hello-uc" || find("create-location").textContent !== folder ||
+      find("new-git").checked || find("new-generation").value !== "manual") throw Error("Example review");
+  click("create-submit");
+  await until("first-run example created", () => find("project-name").textContent === "hello-uc" &&
+    view()?.state.doc.toString().includes("Hello from UC") && !find("build-project").disabled);
+  click("new-project");
+  if (find("create-location").textContent !== folder || find("new-target").value !== "javascript" ||
+      find("new-name").value !== "my-uc-project") throw Error("Project defaults not reused");
+  click("create-cancel");
+  await until("close example review", () => !find("create-dialog").open);
+  reopen();
+  click("setup-next");
+  click("setup-next");
+  click("setup-clear");
+  find("setup-target").value = "python";
+  click("setup-finish");
+  click("new-project");
+  if (find("create-location").textContent !== "Choose a parent folder" || find("new-target").value !== "python")
+    throw Error("Reset setup defaults");
+  click("create-cancel");
+  await until("send fixture", () => !find("create-dialog").open);
+}
+
 export async function checkDesktop(id, view, lastBuild, report, openOrigin, chooseFixtureFolder) {
   const stage = localStorage.getItem(id) || (import.meta.env.UC_PREVIEW_CATALOG ? "flask-catalog" : "save");
   const close = () => getCurrentWindow().close();

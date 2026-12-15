@@ -151,6 +151,12 @@ async function runPreview() {
     const messages = log.trim().split("\n").filter(line => line.includes(basename(root)))
       .map(line => JSON.parse(line).message);
     assert.equal(messages.at(-1), basename(root) + " READY " + stage);
+    if (stage === "flask-catalog" && process.env.UC_PREVIEW_CATALOG === "1") {
+      const sample = join(root,"hello-uc");
+      assert.match(readFileSync(join(sample,"uc.project"),"utf8"), /^target=javascript\r?$/m);
+      assert.equal(existsSync(join(sample,".git")),false);
+      console.log("Verified first-run setup, PATH inventory and reviewed JavaScript example");
+    }
     if (stage === "testHistory") {
       const marker = messages.find(message => message.includes(" READY debug-pid "));
       assert.match(marker ?? "", / READY debug-pid [1-9]\d*$/);

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add optional [first-run setup](IDE_SPEC.md#first-run) with local tool discovery, reusable project defaults and a reviewed example.
+
 - Switch the Studio workspace between English and German without restarting. German command search also accepts English labels. See [coverage and limitations](IDE_SPEC.md#interface-language).
 
 - Scale the entire Studio interface from 80% to 200% and switch between four panes when space is limited.

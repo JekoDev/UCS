@@ -1,3 +1,4 @@
+import { firstRun, projectDefaults } from "./first-run.js";
 import { bindTemplate, matchesCommand, setLabel, setupLanguage, translate as uiText } from "./i18n.js";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { setupPanes } from "./interface-zoom.js";
@@ -259,7 +260,7 @@ root.innerHTML = `
             <div class="welcome-kicker">ONE LANGUAGE. EVERY TARGET.</div>
             <h1>Build with UC.</h1>
             <p>Open a local UC project to edit source, inspect diagnostics, and preview generated files.</p>
-            <button id="welcome-open" class="button button-primary">Open project</button>
+            <button id="welcome-open" class="button button-primary">Open project</button><button id="welcome-setup" class="button button-quiet">Set up Studio…</button>
           </div>
         </div>
         <section id="side-preview" aria-label="Live generated preview" hidden>
@@ -328,6 +329,40 @@ root.innerHTML = `
     </section>
     <footer class="statusbar"><span id="footer-target">No target selected</span><span id="footer-message">Local-first · Compiler-backed</span><span>UTF-8</span></footer>
   </div>
+  <dialog id="setup" class="modal" aria-labelledby="setup-title">
+    <div class="modal-heading"><div><span class="eyebrow">UC STUDIO</span><h2 id="setup-title">Set up Studio</h2></div>
+      <span id="setup-progress" aria-live="polite"></span></div>
+    <section>
+      <h3 tabindex="-1">Make Studio yours</h3>
+      <p>Work offline without an account. UC Studio generates code locally. No AI provider is connected.</p>
+      <label>Language<select id="setup-language"><option value="en" lang="en">English</option><option value="de" lang="de">Deutsch</option></select></label>
+      <button id="setup-appearance" class="button button-secondary">Theme, font and zoom…</button>
+      <p>Language and appearance changes take effect independently of this setup.</p>
+    </section>
+    <section hidden>
+      <h3 tabindex="-1">Check local tools</h3>
+      <p>Studio looks on PATH without running programs. These tools are optional for generating code. Check versions later in Toolchains.</p>
+      <div id="setup-tools" role="status"></div>
+      <button id="setup-scan" class="button button-quiet">Scan PATH again</button>
+    </section>
+    <section hidden>
+      <h3 tabindex="-1">Choose project defaults</h3>
+      <label>Default/editor target<select id="setup-target"><option value="python">Python</option><option value="javascript">JavaScript</option><option value="rust">Rust</option></select></label>
+      <label id="setup-folder-label">Default project folder</label>
+      <div class="folder-choice"><span id="setup-folder" aria-labelledby="setup-folder-label"></span>
+        <button id="setup-browse" class="button button-quiet">Browse…</button>
+        <button id="setup-clear" class="button button-quiet">Clear</button></div>
+      <p>Review a Hello World project before creating it. You can still change its name and location.</p>
+    </section>
+    <div id="setup-error" role="alert"></div>
+    <div class="modal-actions">
+      <button id="setup-skip" class="button button-quiet">Skip setup</button>
+      <button id="setup-back" class="button button-quiet">Back</button>
+      <button id="setup-next" class="button button-primary">Next</button>
+      <button id="setup-finish" class="button button-secondary">Finish</button>
+      <button id="setup-example" class="button button-primary">Review example…</button>
+    </div>
+  </dialog>
   <dialog id="create-dialog" class="modal">
     <form method="dialog" id="create-form">
       <div class="modal-heading"><div><span class="eyebrow">NEW WORKSPACE</span><h2>Create a UC project</h2></div><button id="create-dismiss" type="button" class="close-button" aria-label="Close dialog">×</button></div>
@@ -5797,11 +5832,14 @@ function showEditorTarget() {
   $("#footer-target").textContent = `${label}: ${editorTarget}${framework}`;
 }
 
-function openCreateDialog() {
+function openCreateDialog(example = false) {
+  const defaults = setupDefaults.read();
   $("#new-framework").value = "";
-  pendingCreateLocation = null;
-  setLabel($("#create-location"), "Choose a parent folder");
-  $("#new-name").value = "my-uc-project";
+  pendingCreateLocation = defaults.folder || null;
+  if (pendingCreateLocation) $("#create-location").textContent = pendingCreateLocation;
+  else setLabel($("#create-location"), "Choose a parent folder");
+  $("#new-target").value = defaults.target;
+  $("#new-name").value = example === true ? "hello-uc" : "my-uc-project";
   $("#new-split-mode").value = "single";
   $("#new-generation").value = "manual";
   $("#new-git").checked = false;
@@ -6075,6 +6113,7 @@ function availableCommands() {
     { label: "Zoom in interface", category: "Settings", enabled: true, run: () => zoom(1) },
     { label: "Zoom out interface", category: "Settings", enabled: true, run: () => zoom(-1) },
     { label: "Reset interface zoom", category: "Settings", enabled: true, run: () => zoom(0) },
+    { label: "Set up Studio…", category: "Settings", enabled: !actionBusy, run: openSetup },
     { label: "Appearance…", category: "Settings", enabled: true, run: openAppearance },
     { label: "Toolchains and versions…", category: "Build", enabled: !actionBusy, run: openToolchains },
     { label: "Recent projects…", category: "Workspace", enabled: !actionBusy, run: showRecent },
@@ -6528,7 +6567,7 @@ function resetOpenDocuments() {
   renderFileTabs();
   setLabel($("#active-path"), "Welcome");
   setLabel($("#dirty-indicator"), "");
-  editorHost.innerHTML = '<div class="welcome-screen"><div class="welcome-kicker">ONE LANGUAGE. EVERY TARGET.</div><h1>Build with UC.</h1><p>Open a local UC project to edit source, inspect diagnostics, and preview generated files.</p><button id="welcome-open" class="button button-primary">Open project</button></div>';
+  editorHost.innerHTML = '<div class="welcome-screen"><div class="welcome-kicker">ONE LANGUAGE. EVERY TARGET.</div><h1>Build with UC.</h1><p>Open a local UC project to edit source, inspect diagnostics, and preview generated files.</p><button id="welcome-open" class="button button-primary">Open project</button><button id="welcome-setup" class="button button-quiet">Set up Studio…</button></div>';
   bindTemplate(editorHost);
   $("#welcome-open").addEventListener("click", chooseProject);
 }
@@ -6538,7 +6577,8 @@ const showRecent = recentDialog($("#recent-dialog"), recent, () => project?.root
 $("#recent-projects").addEventListener("click", showRecent);
 $("#open-project").addEventListener("click", chooseProject);
 $("#welcome-open").addEventListener("click", chooseProject);
-$("#new-project").addEventListener("click", openCreateDialog);
+root.addEventListener("click", event => { if (event.target.id === "welcome-setup") openSetup(); });
+$("#new-project").addEventListener("click", () => openCreateDialog());
 $("#new-source-root-enabled").addEventListener("change", (event) => {
   $("#new-source-root").disabled = !event.currentTarget.checked;
   if (event.currentTarget.checked) $("#new-source-root").focus();
@@ -6561,6 +6601,17 @@ const openToolchains = toolchainDialog($("#tool-dialog"), invoke, () => ({
   targets: project?.targets?.length ? project.targets : project ? [project.target] : [],
   active: editorTarget,
 }), openNativeOrigin);
+const setupDefaults = projectDefaults(() => localStorage, message => showToast(message, "warning"));
+const openSetup = firstRun({
+  dialog: $("#setup"), language: $("#ui-language"), defaults: setupDefaults,
+  inventory: () => invoke("find_toolchains"),
+  browse: () => import.meta.env.UC_PREVIEW_FIXTURE || open({ directory:true, multiple:false }),
+  appearance: openAppearance, example: () => openCreateDialog(true),
+});
+function beginFirstRun() {
+  if (!project && !actionBusy && !windowClose.pending && !setupDefaults.read().done &&
+      !document.querySelector("dialog[open]")) openSetup();
+}
 const showPane = setupPanes();
 $("#appearance-button").onclick = openAppearance;
 $("#toolchains").onclick = openToolchains;
@@ -6996,7 +7047,9 @@ try {
     const path = import.meta.env.UC_PREVIEW_FIXTURE;
     const id = path.split(/[\\/]/).pop();
     try {
-      const { checkDesktop } = await import("../benchmarks/preview.js");
+      const { checkDesktop, checkSetup } = await import("../benchmarks/preview.js");
+      if (import.meta.env.UC_PREVIEW_CATALOG && !localStorage.getItem(id))
+        await checkSetup(beginFirstRun, openSetup, path, () => editorView);
       await loadProject(path);
       await checkDesktop(id, () => editorView, () => logEntries.findLast(entry => entry.channel === "build"),
         async stage => {
@@ -7023,6 +7076,7 @@ try {
   } else {
     const session = await invoke("get_workspace_session");
     if (session?.root) await loadProject(session.root, session, true);
+    else beginFirstRun();
   }
   if (!$("#logs-panel").classList.contains("hidden")) renderLogs();
 } catch (error) {

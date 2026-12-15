@@ -1,5 +1,7 @@
 # Test plan
 
+For [first-run setup](IDE_SPEC.md#first-run), cover missing and malformed preferences, skip, storage failures, target selection and folder reset. The Windows catalog harness uses a fixture-specific profile key to check setup, German labels, tool discovery and reviewed JavaScript sample creation. Check session restoration separately.
+
 Check [language switching](IDE_SPEC.md#interface-language) with a German project wizard, unchanged option values, accessible labels, bilingual command lookup and a cancelled close on an unsaved file. Verify text, selection and undo history after switching back. Catalog coverage checks include the main static template and command labels, not every dynamic message.
 
 Check interface zoom boundaries, migration of old settings, request ordering and failure recovery. In the native Windows scenario, preview 200%, cancel and reapply, check the dialog bounds, switch all four compact panes and restore the original width with an unsaved source.
