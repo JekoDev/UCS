@@ -615,6 +615,29 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
       const {doc, selection} = view().state;
       return doc.lineAt(selection.main.head).text.includes("items: Array<Product>");
     });
+    filter.value = "POST /api/products/update";
+    mode.value = "routes";
+    mode.dispatchEvent(new Event("change"));
+    const edit = () => find('g[aria-label="Open ProductEdit in src/main.uc"]');
+    await until("typed API diagram", edit);
+    if (!diagram().textContent.includes("May write DB") || !diagram().textContent.includes("fn update_product") ||
+        diagram().querySelectorAll("g").length !== 4) throw Error("Incorrect API bindings");
+    for (const format of ["svg", "png"]) {
+      const blob = await graphBlob(diagram(), format);
+      if (blob.size < 100 || !blob.type.startsWith("image/")) throw Error("Empty API " + format);
+    }
+    const at = text => view().state.doc.lineAt(view().state.selection.main.head).text.includes(text);
+    edit().dispatchEvent(new KeyboardEvent("keydown", {key:"Enter"}));
+    await until("request model navigation", () => at("model ProductEdit"));
+    find('g[aria-label="Open update_product in src/main.uc"]').dispatchEvent(new MouseEvent("click"));
+    await until("API handler navigation", () => at("fn update_product"));
+    find('g[aria-label="Open Product in src/main.uc"]').dispatchEvent(new MouseEvent("click"));
+    await until("response model navigation", () => at("model Product {"));
+    filter.value = "Reads DB";
+    filter.dispatchEvent(new Event("input"));
+    if (!diagram().textContent.includes("/api/products/page") || diagram().textContent.includes("/api/products/update")) {
+      throw Error("Read-only POST filter failed");
+    }
     if (stage === "flask-catalog") localStorage.setItem(id, "fastapi-catalog");
     await report(stage);
     await close();

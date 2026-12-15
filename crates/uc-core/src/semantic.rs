@@ -89,21 +89,28 @@ fn check_route_writes(program: &mut TypedProgram, diagnostics: &mut Vec<Diagnost
     if !program.functions.iter().any(|f| f.writes_database) {
         return;
     }
-    let mut callers = vec![Vec::new(); program.functions.len()];
-    for (caller, edges) in crate::call_graph(program).into_iter().enumerate() {
-        for callee in edges { callers[callee].push(caller); }
-    }
-    let mut pending: Vec<_> = program.functions.iter().enumerate()
+    let pending = program.functions.iter().enumerate()
         .filter_map(|(i,f)| f.writes_database.then_some(i)).collect();
-    let mut seen = vec![false; callers.len()];
-    while let Some(i) = pending.pop() {
-        if std::mem::replace(&mut seen[i], true) { continue; }
+    visit_callers(&crate::call_graph(program), pending, |i| {
         let function = &mut program.functions[i];
         function.writes_database = true;
         if function.api_path.is_some() && !function.api_post {
             diagnostics.push(Diagnostic::error("UC2100",
                 "GET handlers cannot write to a database, including through helper functions", function.name_span));
         }
+    });
+}
+
+pub(crate) fn visit_callers(calls: &[Vec<usize>], mut pending: Vec<usize>, mut visit: impl FnMut(usize)) {
+    if pending.is_empty() { return; }
+    let mut callers = vec![Vec::new(); calls.len()];
+    for (caller, edges) in calls.iter().enumerate() {
+        for &callee in edges { callers[callee].push(caller); }
+    }
+    let mut seen = vec![false; callers.len()];
+    while let Some(i) = pending.pop() {
+        if std::mem::replace(&mut seen[i], true) { continue; }
+        visit(i);
         pending.extend(callers[i].iter().copied());
     }
 }

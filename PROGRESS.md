@@ -1,5 +1,7 @@
 # UC progress
 
+The [API routes diagram](apps/uc-studio/README.md#trace-an-api-request) links request models, UC handlers and responses. It distinguishes possible database writes from read-only UC access.
+
 Studio has a read-only [Data models view](apps/uc-studio/README.md#explore-data-models) with typed fields, model references, source navigation and export.
 
 Both catalog starters support editing and deleting products and their tags. Conflicting writes return HTTP 409. The client asks for confirmation before deleting.

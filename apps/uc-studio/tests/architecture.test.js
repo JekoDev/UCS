@@ -111,3 +111,32 @@ test("model pages repeat the header for a large model and cap the export size", 
   assert.equal(tail.rows[0][1].name, "field48");
   assert.equal(page(2).page, 0);
 });
+
+test("API routes use bound handlers, body and result declarations, and checked effects", () => {
+  const graph = {
+    functions:[{name:"helper",path:"other.uc"}, {name:"get",path:"api.uc",line:4,hash:"src"},
+      {name:"save",path:"api.uc",line:8,hash:"src"}],
+    models:[{name:"Edit",path:"request.uc",line:1,hash:"a"},{name:"Item",path:"data.uc",line:3,hash:"b"}],
+    routes:[
+      {method:"GET",path:"/api/items",handler:1,parameters:[{name:"prefix",type:"String"}],
+        result:"Array<Item>",reference:"Item",usesDatabase:true},
+      {method:"POST",path:"/api/save",handler:2,parameters:[{name:"edit",type:"Edit",reference:"Edit"}],
+        result:"Item",reference:"Item",usesDatabase:true,writesDatabase:true},
+    ],
+  };
+  const page = (search = "", index = 0) => graphPage(project, [], "python", "routes", search, index, graph);
+  assert.equal(page().total,2);
+  assert.equal(page("helper").total,0);
+  assert.equal(page("prefix").rows[0][2],undefined);
+  assert.equal(page("reads db").rows[0][3].name,"Item");
+  assert.equal(page("Array<Item>").total,1);
+  assert.equal(page("request.uc").total,1);
+  const [[route, handler, body, result]] = page("post /api/save").rows;
+  assert.equal(route.effect,"May write DB");
+  assert.deepEqual([handler.name,handler.line,handler.hash],["save",8,"src"]);
+  assert.deepEqual([body.hash,result.hash],["a","b"]);
+  assert.ok(handler.input && body.input && result.input);
+  graph.routes = Array.from({length:25}, (_,i) => ({...graph.routes[0],path:"/api/"+i}));
+  assert.equal(page().rows.length,24);
+  assert.equal(page("",1).rows[0][0].path,"/api/24");
+});

@@ -1,5 +1,7 @@
 # UC Studio specification baseline
 
+Architecture → API routes lists up to 24 explicit HTTP bindings per page. The endpoint and handler link to the checked function. Body and response models, including array element models, link to checked declarations. Primitive values link to the handler. Each jump checks the source content hash. The current filter and page apply to SVG and PNG exports. Long labels have full text in SVG titles.
+
 Live and native validation resolve project inputs through `uc-project` in the blocking worker. The editor skips automatic completion and signature requests inside recognized string literals and comments. Explicit requests remain available. Live validation and generation still include these edits.
 
 ## Test discovery

@@ -1,5 +1,7 @@
 # Target capabilities
 
+Studio displays explicit GET and POST routes for valid single-module Python output. It does not infer HTTP routes from names, host code or generated files.
+
 Studio reads validated model declarations from the compiler graph for Python, JavaScript and Rust. Array references have multiplicity 0..*. Scalar model references have multiplicity 1.
 
 The local Flask and FastAPI catalog starters use UC dbUpdate and dbDelete with a key and an expected product snapshot. The demo retains its single shared token and has no per-user permissions.

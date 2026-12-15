@@ -13,6 +13,12 @@ Open **Architecture → Data models** after validation. Try the catalog starter 
 
 Click a header, field or referenced model to open its declaration. Keyboard users can focus a row and press Enter or Space. Search matches model names, qualified fields, types and source paths. Large models continue on the next page. SVG and PNG export the filtered page. This view describes UC values and does not infer database keys or ownership.
 
+## Trace an API request
+
+Choose **Architecture → API routes** in a validated, single-module Python project. In a catalog project, search for `POST /api/products/update`. The request body is ProductEdit, the handler is update_product and the response message contains Product. Select the input or output card to jump to its model declaration. Select the handler or endpoint to jump to the UC function. A card for a primitive type opens its handler.
+
+Filter by HTTP method and path, handler, file, parameter or type. **Reads DB** finds read-only UC database access, including the catalog page POST. **May write DB** finds direct and indirect writes. These labels include statically reachable helper calls, even inside conditional branches. They describe UC code only. The view cannot see native middleware, authentication, implicit framework routes or runtime traffic.
+
 ## External output changes
 
 With a valid saved plan, Studio checks planned and obsolete outputs, their manifests and the project reverse checkpoint every 1.5 seconds and on focus. Each pass samples up to 96 paths, so large projects need several passes. Dialogs and busy operations defer polling. A metadata change triggers a read-only compiler plan. Confirmed conflicts disable generation and cancel pending Auto Generate. Restoring an output refreshes its status without replacing tabs, drafts or live preview text. Import always requires manual review.

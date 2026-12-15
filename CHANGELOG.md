@@ -2,6 +2,8 @@
 
 ## Unreleased SQLite support
 
+Added API routes to Architecture with request and response types, direct source navigation and database access labels.
+
 Added Data models to the Architecture panel. Inspect field types, follow references to source and export a filtered diagram.
 
 The catalog starter supports editing products and individual tags, confirming deletions and detecting conflicting changes.

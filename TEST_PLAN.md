@@ -1,5 +1,7 @@
 # Test plan
 
+Verify route graph source locations, typed signatures, rejected invalid bindings and transitive database effects. Filter by method, path, input name, model source, result type and database access. For both catalog frameworks, export the filtered API graph to SVG and PNG, jump to request model, handler and response model, and distinguish page reads from writes.
+
 Check model graph locations in a second source for all three targets. Invalid types must block the diagram. Verify scalar fields, array links, filtering and pagination in Studio. In the Windows catalog preview, filter ProductPage.items, export SVG and PNG, and press Enter to jump to the field.
 
 In both live catalogs, race two updates against one snapshot. Require a single winner, reject stale deletes and repeated deletes, and verify tag cleanup. Test a duplicate-name rollback, a missing replacement, an unauthorized delete and keys above 2^53. In the browser, cancel deletion before confirming it on the last page.

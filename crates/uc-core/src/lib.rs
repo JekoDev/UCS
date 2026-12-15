@@ -469,6 +469,17 @@ fn is_python_identifier(value: &str) -> bool {
     )
 }
 
+/// An explicit HTTP binding. The handler index addresses ProjectGraph.functions.
+pub struct GraphRoute {
+    pub handler: usize,
+    pub method: &'static str,
+    pub path: String,
+    pub parameters: Vec<(String, ast::Type)>,
+    pub result: ast::Type,
+    pub uses_database: bool,
+    pub writes_database: bool,
+}
+
 pub struct GraphModel {
     pub path: String,
     pub name: String,
@@ -486,6 +497,7 @@ pub struct GraphField {
 
 /// Read-only target-specific structure. Locations are one-based UC positions.
 pub struct ProjectGraph {
+    pub routes: Vec<GraphRoute>,
     pub models: Vec<GraphModel>,
     pub imports: Vec<(String, String)>,
     pub functions: Vec<(String, String, usize, usize)>,
@@ -502,6 +514,18 @@ pub fn project_graph_with_flow(sources: &[SourceUnit], split: bool, target: Targ
         typecheck_sources(&mut ParseCache::disabled(), sources, split, target);
     let Some(typed) = typed else { return Err(diagnostics) };
     let calls = call_graph(&typed);
+    let mut uses_database = vec![false; typed.functions.len()];
+    let direct = typed.functions.iter().enumerate()
+        .filter_map(|(i, f)| (!f.database_calls.is_empty()).then_some(i)).collect();
+    semantic::visit_callers(&calls, direct, |i| uses_database[i] = true);
+    let routes = typed.functions.iter().enumerate().filter_map(|(handler, f)| {
+        Some(GraphRoute {
+            handler, path: f.api_path.clone()?, method: if f.api_post { "POST" } else { "GET" },
+            parameters: f.parameters.iter().map(|p| (p.name.clone(), p.ty.clone())).collect(),
+            result: f.return_type.clone(), uses_database: uses_database[handler],
+            writes_database: f.writes_database,
+        })
+    }).collect();
     let workflow = selected.and_then(|name| {
         let index = typed.functions.iter().position(|f| f.name == name)
             .or_else(|| typed.functions.iter().position(|f| f.name == "main"))?;
@@ -529,7 +553,7 @@ pub fn project_graph_with_flow(sources: &[SourceUnit], split: bool, target: Targ
             line: start.line - segment.line_base, column: start.column,
         }
     }).collect();
-    Ok(ProjectGraph { models, imports, functions, calls, workflow })
+    Ok(ProjectGraph { routes, models, imports, functions, calls, workflow })
 }
 
 fn typecheck_sources(
@@ -1716,6 +1740,35 @@ fn main() {
         assert!(result.diagnostics.iter().any(|diagnostic| {
             diagnostic.code == "UC3001" && diagnostic.message.contains("CommonJS imports")
         }));
+    }
+
+    #[test]
+    fn route_graph_tracks_explicit_bindings_and_transitive_database_access() {
+        let mut sources = [SourceUnit { path: "main.uc".into(), source: r#"model Item { name: String }
+fn save(item: Item) -> Item { let key = dbInsert("Item", item); return dbGet("Item", key); }
+fn helper() -> Array<Item> { return dbPage("Item", 20); }
+@api("/api/list") fn list() -> Array<Item> { return helper(); }
+@post("/api/save") fn store(item: Item) -> Item { return save(item); }
+@api("/api/find") fn find(q: String) -> String { return q; }
+fn greet(name: String) -> String { return name; }
+fn main() {}"#.into() }];
+        let graph = project_graph(&sources, false, Target::Python).unwrap();
+        assert_eq!(graph.routes.len(), 3);
+        let list = &graph.routes[0];
+        assert_eq!((list.path.as_str(), list.method, list.result.name()), ("/api/list", "GET", "Array<Item>".into()));
+        assert!(list.uses_database && !list.writes_database && list.parameters.is_empty());
+        let store = &graph.routes[1];
+        assert_eq!(graph.functions[store.handler].1, "store");
+        assert_eq!(graph.functions[store.handler].2, 5);
+        assert!(store.uses_database && store.writes_database);
+        assert_eq!(store.method, "POST");
+        assert_eq!(store.parameters[0].1.model_dependency(), Some("Item"));
+        let find = &graph.routes[2];
+        assert!(!find.uses_database && !find.writes_database);
+        assert_eq!(find.parameters[0].0, "q");
+        assert!(project_graph(&sources, false, Target::Rust).is_err());
+        sources[0].source.push_str("\n@api(\"/api/find\") fn duplicate() -> String { return \"x\"; }");
+        assert!(project_graph(&sources, false, Target::Python).is_err());
     }
 
     #[test]

@@ -9,7 +9,7 @@ export function graphPage(project, outputs, target, mode, search = "", page = 0,
   const sources = new Set(project.sources);
   const needle = search.trim().toLowerCase();
   const matches = file => !needle || [file.path, file.symbol, file.name, file.step].some(v => v?.toLowerCase().includes(needle));
-  const size = 48;
+  const size = mode === "routes" ? 24 : 48;
   const rows = [];
   let total = 0, missing = 0;
   function link(left, right) {
@@ -17,7 +17,20 @@ export function graphPage(project, outputs, target, mode, search = "", page = 0,
     if (Math.floor(total / size) === page) rows.push([left,right]);
     total++;
   }
-  if (mode === "models") {
+  if (mode === "routes") {
+    const models = new Map(graph.models.map(model => [model.name, {...model, input:true}]));
+    for (const route of graph.routes) {
+      const handler = {...graph.functions[route.handler], input:true};
+      const body = models.get(route.parameters[0]?.reference);
+      const result = models.get(route.reference);
+      const effect = route.writesDatabase ? "May write DB" : route.usesDatabase ? "Reads DB" : "No UC database calls";
+      if (needle && !matches(handler) && ![route.method+" "+route.path, effect, route.result,
+          body?.path, result?.path, ...route.parameters.map(p => p.name+": "+p.type)]
+          .some(v => v?.toLowerCase().includes(needle))) continue;
+      if (Math.floor(total / size) === page) rows.push([{...route, effect}, handler, body, result]);
+      total++;
+    }
+  } else if (mode === "models") {
     const models = new Map(graph.models.map(model => [model.name, {...model, input:true}]));
     for (const owner of models.values()) {
       for (const field of owner.fields) {
@@ -122,8 +135,7 @@ export function modelLayout(rows) {
   return {groups, height:y+16};
 }
 
-function drawModels(rows, heading, open) {
-  const {groups, height} = modelLayout(rows);
+function diagramFrame(heading, height, open) {
   const svg = element(null, "svg", {viewBox:"0 0 760 "+height, width:760, height,
     "font-family":"Consolas, monospace", "font-size":12, "aria-label":heading});
   element(svg,"rect",{width:760,height,fill:"#141b1a"});
@@ -141,6 +153,43 @@ function drawModels(rows, heading, open) {
     };
     return group;
   }
+  return {svg, short, link};
+}
+
+function drawRoutes(rows, heading, open) {
+  const {svg, short, link} = diagramFrame(heading, 48+rows.length*126, open);
+  for (const [index, [route, handler, body, result]] of rows.entries()) {
+    const top = 40 + index*126;
+    const endpoint = route.method+" "+route.path;
+    const caption = link(handler,endpoint,endpoint);
+    const color = route.method === "POST" ? "#f2c284" : "#bdda98";
+    element(caption,"rect",{x:16,y:top,width:728,height:27,rx:5,fill:"#273430"});
+    element(caption,"text",{x:27,y:top+18,fill:color,"font-weight":"bold"},short(endpoint,94));
+    function card(x,width,file,label,lines,tint) {
+      const group = link(file,label,lines.join(" · "));
+      element(group,"rect",{x,y:top+34,width,height:76,rx:7,fill:"#202b29",stroke:tint});
+      lines.forEach((text,i) => element(group,"text",{x:x+11,y:top+53+i*22,
+        fill:i === 0 ? tint : "#eef3ef"},short(text,Math.floor((width-22)/7.6))));
+    }
+    const params = route.parameters.map(p => p.name+": "+p.type);
+    const payload = route.method === "POST";
+    card(16,246,body ?? handler,body?.name ?? handler.name,
+      [payload ? "JSON body" : "Query parameters",params.join(", ") || "None",
+        body ? body.path+":"+body.line : params.length ? params.length+" query fields" : ""],color);
+    card(304,218,handler,handler.name,["fn "+handler.name,handler.path+":"+handler.line,route.effect],"#bdda98");
+    card(564,180,result ?? handler,result?.name ?? handler.name,
+      ["Response · message",route.result,result ? result.path+":"+result.line : ""],"#8bc8e3");
+    for (const x of [264,524]) {
+      element(svg,"path",{d:"M"+x+" "+(top+72)+" h36 m-7 -5 l7 5 -7 5",
+        stroke:"#94bdae","stroke-width":1.5,fill:"none"});
+    }
+  }
+  return svg;
+}
+
+function drawModels(rows, heading, open) {
+  const {groups, height} = modelLayout(rows);
+  const {svg, short, link} = diagramFrame(heading, height, open);
   for (const {owner,y,height,fields} of groups) {
     element(svg,"rect",{x:16,y,width:372,height,rx:8,fill:"#202b29",stroke:"#81a778"});
     const header = link(owner,owner.name,"model "+owner.name);
@@ -229,6 +278,7 @@ export function architecture(panel, read, open, warn, loadGraph) {
   const mode = panel.querySelector("select"), search = panel.querySelector("input");
   mode.add(new Option("Workflow","workflow"));
   mode.add(new Option("Data models","models"));
+  mode.add(new Option("API routes","routes"));
   const picker = panel.querySelector("#flow-function");
   let selected = "main", listed;
   const area = panel.querySelector(".graph-view"), status = panel.querySelector("span");
@@ -256,8 +306,9 @@ export function architecture(panel, read, open, warn, loadGraph) {
     const workflow = mode.value === "workflow";
     picker.hidden = !workflow;
     const models = mode.value === "models";
-    search.placeholder = models ? "Model, field, type or path" : "Path or function";
-    const semantic = models || workflow || mode.value === "calls" || mode.value === "imports";
+    const routes = mode.value === "routes";
+    search.placeholder = routes ? "Route, handler, type or DB" : models ? "Model, field, type or path" : "Path or function";
+    const semantic = routes || models || workflow || mode.value === "calls" || mode.value === "imports";
     if (project?.root !== root) {
       root = project?.root;
       selected = "main";
@@ -294,6 +345,7 @@ export function architecture(panel, read, open, warn, loadGraph) {
     if (!data?.rows.length) {
       area.textContent = !project ? "Open a project to see its structure." : pending ||
         (semantic && !graph ? failure || "Reading source relationships…" :
+          routes ? (search.value ? "No matching API routes." : "No explicit @api or @post handlers in this target.") :
           models ? (search.value ? "No matching model fields." : "No UC models in this target.") :
           data.missing ? "Unresolved output paths." : search.value ? "No matching connections." :
           mode.value === "calls" ? "No calls between UC functions." :
@@ -301,14 +353,14 @@ export function architecture(panel, read, open, warn, loadGraph) {
           mode.value === "dependencies" ? "No generated dependencies. Use function splitting to see file imports." : "No generation links.");
       return;
     }
-    const relation = models ? "Model fields → referenced model" : workflow ? "fn "+selected+" · Step → next step" :
+    const relation = routes ? "Request → UC handler → response" : models ? "Model fields → referenced model" : workflow ? "fn "+selected+" · Step → next step" :
       mode.value === "calls" ? "Caller → callee" :
       mode.value === "imports" ? "Module → imported module" :
       mode.value === "dependencies" ? "Output → dependency" :
       project.split === "function" ? "UC owner → generated file" : "Project input → generated file";
-    const heading = [target,live ? "Unsaved" : "Saved plan",relation,data.total+(models ? " fields" : " links"),
+    const heading = [target,live ? "Unsaved" : "Saved plan",relation,data.total+(routes ? " routes" : models ? " fields" : " links"),
       "Page "+(page+1)+"/"+data.pages, data.missing ? data.missing+" unresolved" : ""].filter(Boolean).join("  ·  ");
-    svg = (models ? drawModels : draw)(data.rows,heading,file => {expand(false); open(file);});
+    svg = (routes ? drawRoutes : models ? drawModels : draw)(data.rows,heading,file => {expand(false); open(file);});
     area.replaceChildren(svg);
     scale(zoom);
   }

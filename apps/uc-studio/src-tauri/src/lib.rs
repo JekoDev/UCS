@@ -1878,6 +1878,15 @@ fn source_graph(
     let hashes: HashMap<_,_> = sources.iter().map(|unit| {
         (&unit.path, recovery_content_hash(unit.source.as_bytes()))
     }).collect();
+    let routes: Vec<_> = graph.routes.iter().map(|route| {
+        let parameters: Vec<_> = route.parameters.iter().map(|(name, ty)| {
+            json!({"name":name, "type":ty.name(), "reference":ty.model_dependency()})
+        }).collect();
+        json!({"handler":route.handler, "method":route.method, "path":route.path,
+               "parameters":parameters, "result":route.result.name(),
+               "reference":route.result.model_dependency(), "usesDatabase":route.uses_database,
+               "writesDatabase":route.writes_database})
+    }).collect();
     let models: Vec<_> = graph.models.iter().map(|model| {
         let fields: Vec<_> = model.fields.iter().map(|field| json!({
             "name": field.name, "type": field.ty.name(), "reference": field.ty.model_dependency(),
@@ -1896,7 +1905,7 @@ fn source_graph(
         })).collect();
         json!({"index":index, "nodes":nodes})
     });
-    Ok(json!({"models":models,"imports":graph.imports,"functions":functions,"calls":graph.calls,"flow":flow}))
+    Ok(json!({"routes":routes,"models":models,"imports":graph.imports,"functions":functions,"calls":graph.calls,"flow":flow}))
 }
 
 #[tauri::command(async)]
