@@ -55,7 +55,8 @@ The [Windows alpha workflow](.github/workflows/windows-alpha.yml) runs only on m
 - [x] Build local unsigned Windows x64 MSI and ZIP artifacts. Check extracted Studio and compiler payloads, verify the embedded Microsoft runtime signature and test the unpacked CLI. See [packaging instructions](apps/uc-studio/README.md#windows-x64-alpha-packages).
 - [x] Check the original MSI tables for controls reported missing by WiX DARK1059. All 131 event records resolved to controls. The Windows packaging script checks the button bindings directly.
 - [ ] Verify MSI installation without network access, WebView2 setup, portable startup and compiler discovery on clean Windows systems. Inspect dialog layout, conditions and navigation during actual installation.
-- [ ] Check upgrade and subsequent removal with prior-version projects, settings and recovery data. Define signing and update verification.
+- [x] Verify a [synthetic Windows major upgrade](https://github.com/JekoDev/UCS/actions/runs/49471082285/job/152291345197) from 0.0.99 to 0.1.0, downgrade rejection and removal. The updated compiler checked the project created by the lower-version installation. Hashes of both projects, generated files, settings and recovery fixtures remained unchanged.
+- [ ] Test migration from an actual earlier release when one exists. Both MSI versions in the synthetic check use the same source. Define signing and update verification.
 - [x] Measure twelve consecutive Generate and Alt+F12 cycles per Windows preview run and capture UI state on timeout. See [measurements](TEST_PLAN.md).
 - [x] Verify repeated quit requests while Generate is active with valid and invalid edits. Verify exit and cancellation with blocked recovery cleanup in Windows WebView2.
 - [x] Verify Ctrl+Q during a Toolchains scan and test cancellation of running version and validation subprocesses separately.

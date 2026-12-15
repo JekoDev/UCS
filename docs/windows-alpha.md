@@ -25,7 +25,7 @@ Get-Content .\sample\build\main.py
 
 ## Verification
 
-The [Windows candidate run](https://github.com/JekoDev/UCS/actions/runs/49468954116) on commit `6fc43f2` passed silent installation, compiler generation, repair and removal on a disposable runner. A separate WebView2 test build exercised live previews, saving, recovery and exit. The [source CI matrix](https://github.com/JekoDev/UCS/actions/runs/49468937273) passed on Windows, Ubuntu and macOS. These runs do not certify a signed release or an offline upgrade.
+The [Windows candidate run](https://github.com/JekoDev/UCS/actions/runs/49468954116) on commit `6fc43f2` passed silent installation, compiler generation, repair and removal on a disposable runner. A separate WebView2 test build exercised live previews, saving, recovery and exit. The [source CI matrix](https://github.com/JekoDev/UCS/actions/runs/49468937273) passed on Windows, Ubuntu and macOS. A [separate Windows test](https://github.com/JekoDev/UCS/actions/runs/49471082285/job/152291345197) upgraded a synthetic 0.0.99 installation to 0.1.0, rejected a downgrade and preserved test data through removal. Both packages used the same application source. These runs do not certify a signed release or an offline upgrade.
 
 ## Limits to consider before testing
 

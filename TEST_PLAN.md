@@ -2,6 +2,8 @@
 
 ## Windows x64 upgrade and downgrade checks
 
+The [hosted run at 2199acf](https://github.com/JekoDev/UCS/actions/runs/49471082285) passed both jobs on 15 December 2026. The install log records successful source validation after the upgrade, rejection of the downgrade and preservation of the fixtures after removal. The editor job passed all 84 native tests and rendered all eleven split-preview samples with a 103 ms median. No candidate artifacts were retained. The [source CI matrix](https://github.com/JekoDev/UCS/actions/runs/49471066448) passed on Windows, Ubuntu and macOS.
+
 Use the manual Windows alpha workflow with package retention disabled. The disposable installer job builds the same source twice. A temporary Tauri configuration sets the older MSI version to `0.0.99`. The real candidate uses the project version. Verify distinct product codes, the same upgrade family, the expected install directories and the MSI launch conditions before the first installation.
 
 After testing a clean installation and removal, install the older fixture. Create and build a UC project with the installed compiler. Record the hashes of the project, generated output, synthetic settings and recovery data. Upgrade in place and verify the new registration, removal of the old registration, shortcuts, installed payloads and source validation. Attempt to reinstall the older fixture. Require Windows Installer error 1603 and the specific newer-version message. Check the installed candidate again, uninstall it and verify preserved data and removed registrations.

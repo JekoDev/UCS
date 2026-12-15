@@ -1,5 +1,7 @@
 # UC progress
 
+The [Windows upgrade check](https://github.com/JekoDev/UCS/actions/runs/49471082285) passed for two packages built from the same commit with distinct MSI versions. It covered a project created before upgrade, downgrade rejection and removal. Compatibility with historical application data remains untested.
+
 The first hosted Windows installer check verified silent installation, compiler generation, repair, removal and preservation of synthetic project and recovery data. The separate editor job exposed a tab-switch race. Source navigation now keeps an accepted graph visible while refreshing hints for unchanged buffers. The [hosted rerun](https://github.com/JekoDev/UCS/actions/runs/49468954116) passed both the installer and editor jobs with no retained package artifacts.
 
 TypeScript migration checks variable indices for integrality, a nonnegative value and a strict upper bound on the same array. Reads relative to the end use a proven minimum length. Short-circuit expressions, early returns and nested scopes retain only applicable checks.
