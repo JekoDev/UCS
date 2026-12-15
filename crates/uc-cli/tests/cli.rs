@@ -6588,3 +6588,60 @@ lint = ["ruff", {include-group = "other"}]
     assert_eq!(fs::read_dir(&dir).unwrap().count(), 4);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn migrate_mixed_project_reports_node_groups_and_unique_workspace_hints_without_scripts() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
+    let exe = String::from_utf8(exe.stdout).unwrap();
+    let dir = sandbox();
+    let inputs = [
+        ("backend.py", "def answer() -> int:\n    return 42\n"),
+        ("requirements.txt", "fastapi>=0.100\n"),
+        ("web/package.json", r#"{
+            "name":"@demo/web",
+            "dependencies":{"react":"^19.0.0","@demo/shared":"workspace:*","duplicate":"workspace:^",
+                            "remote":"https://example.invalid/DO_NOT_COPY","invalid/name":"1"},
+            "devDependencies":{"typescript":"~5.9.0","alias":"npm:DO_NOT_COPY"},
+            "peerDependencies":{"@angular/core":">=17 <20"},
+            "optionalDependencies":{"extra":"file:DO_NOT_COPY"},
+            "scripts":{"install":"DO_NOT_COPY"}
+        }"#),
+        ("shared/package.json", r#"{"name":"@demo/shared"}"#),
+        ("one/package.json", r#"{"name":"duplicate"}"#),
+        ("two/package.json", r#"{"name":"duplicate"}"#),
+        ("broken/package.json", r#"{"dependencies":{},"dependencies":{}}"#),
+        ("wrong/package.json", r#"{"devDependencies":[]}"#),
+        ("node_modules/private/package.json", r#"{"name":"DO_NOT_COPY"}"#),
+    ];
+    for (name, body) in inputs {
+        let path = dir.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, body).unwrap();
+    }
+    let out = invoke(&dir, &["migrate",".","--python",exe.trim()]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("DO_NOT_COPY"));
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["functionCount"], 1);
+    let file = |path: &str| report["files"].as_array().unwrap().iter().find(|f| f["path"] == path).unwrap();
+    let web = file("web/package.json");
+    assert_eq!(web["packageName"], "@demo/web");
+    assert_eq!(web["declaredFrameworks"], serde_json::json!(["Angular", "React"]));
+    assert_eq!(web["unparsedDependencies"], 1);
+    let packages = web["dependencies"].as_array().unwrap();
+    assert_eq!(packages.len(), 8);
+    assert_eq!(packages[0]["constraint"], "^19.0.0");
+    assert_eq!(packages[1]["matchingManifest"], "shared/package.json");
+    assert!(packages[2]["matchingManifest"].is_null());
+    assert_eq!(packages[3]["directReference"], true);
+    assert_eq!(packages[4]["group"], "development");
+    assert_eq!(packages[5]["specOmitted"], true);
+    assert_eq!(packages[6]["group"], "peer");
+    assert_eq!(packages[7]["group"], "optional");
+    assert_eq!(file("broken/package.json")["dependencyNotes"][0], "invalid JSON or duplicate keys");
+    assert_eq!(file("wrong/package.json")["dependencyNotes"][0], "invalid devDependencies");
+    assert_eq!(file("requirements.txt")["dependencies"][0]["name"], "fastapi");
+    for (name, body) in inputs { assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), body); }
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -1,5 +1,7 @@
 # Test plan
 
+Inspect a mixed Python and npm project. Verify scoped package names, all four groups, duplicate keys, ambiguous and unique workspace hints, omitted private references, skipped node_modules and unchanged sources. The Windows wizard must retain the Python draft after selecting a frontend manifest.
+
 Verify requirements variants, conditional constraints, extras, direct references, optional groups, malformed TOML and unsupported includes. Check that the copied report excludes private index URLs and that source bytes stay unchanged. Windows migration checks cover the overview count, manifest details, manual review count and creation of a separate project.
 
 Run the Studio live preview tests for saved and live diagnostic ordering, empty workspaces, source list replacement and output metadata changes. Compare the selected JavaScript steps using `node apps/uc-studio/benchmarks/live-bookkeeping.js`. Keep those measurements separate from the Windows WebView2 edit and close tests.

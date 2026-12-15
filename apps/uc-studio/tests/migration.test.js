@@ -50,3 +50,21 @@ test("declared packages retain constraints, group and review status apart from s
   assert.ok(describeFile({path:"pyproject.toml", dependencies:[], dependencyNotes:["invalid TOML"]})
     .includes("Review · invalid TOML"));
 });
+
+test("mixed projects keep npm framework declarations distinct from imported Python modules", () => {
+  const web = {path:"web/package.json", language:"npm", status:"native", packageName:"@demo/web",
+    declaredFrameworks:["React"], dependencies:[
+      {name:"react", group:"runtime", constraint:"^19.0.0"},
+      {name:"@demo/shared", group:"development", workspace:true, matchingManifest:"shared/package.json"},
+      {name:"alias", group:"peer", specOmitted:true},
+    ]};
+  const report = {files:[web,{path:"requirements.txt", dependencies:[{name:"fastapi"}]}],
+    frameworkHints:["flask"], matchingFunctions:[], diagnostics:[]};
+  const summary = overview(report);
+  assert.ok(summary.includes("Framework hints  flask"));
+  assert.ok(summary.includes("Dependency declarations  4 · manifests 2"));
+  assert.ok(summary.includes("npm manifests  1 · declared frameworks  React"));
+  const text = describeFile(web);
+  for (const part of ["Package  @demo/web","react ^19.0.0 · runtime","development · workspace",
+      "Name match → shared/package.json","alias · peer · specification omitted"]) assert.ok(text.includes(part));
+});

@@ -1,5 +1,7 @@
 # UC progress
 
+The CLI and Studio wizard now inspect [npm manifests](docs/migration-guide.md#javascript-and-typescript-packages) in mixed projects. Package declarations and local name matches are separate from Python imports. JavaScript and TypeScript remain native references.
+
 The CLI and Studio import wizard list [declared Python dependencies](docs/migration-guide.md#declared-dependencies) separately from observed imports. Package groups, constraints, conditional flags and manual review counts are available per file. Resolution and installation remain outside the scan.
 
 Studio stores live diagnostics only for paths with findings. It reuses the display records for each compiler reply and skips output indexing when only sources are open. Final window shutdown invalidates pending checks and cancels preview timers. A failed shutdown schedules a fresh validation.

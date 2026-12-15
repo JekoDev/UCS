@@ -596,13 +596,19 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
         !find("mig-details").textContent.includes("/items")) throw Error("Missing migration details");
     const files = find("mig-file");
     const manifest = [...files.options].findIndex(option => option.text.startsWith("requirements.txt"));
-    if (manifest < 0 || !find("mig-overview").textContent.includes("Dependency declarations  1")) {
+    if (manifest < 0 || !find("mig-overview").textContent.includes("Dependency declarations  2")) {
       throw Error("Missing declared dependency summary");
     }
     files.selectedIndex = manifest;
     files.dispatchEvent(new Event("change"));
     if (!find("mig-details").textContent.includes("fastapi>=0.100") ||
         !find("mig-details").textContent.includes("Review manually")) throw Error("Missing requirement details");
+    files.selectedIndex = [...files.options].findIndex(option => option.text.startsWith("web/package.json"));
+    if (files.selectedIndex < 0 || !find("mig-overview").textContent.includes("declared frameworks  React")) {
+      throw Error("Missing frontend dependency summary");
+    }
+    files.dispatchEvent(new Event("change"));
+    if (!find("mig-details").textContent.includes("react ^19.0.0 · runtime")) throw Error("Missing frontend package");
     if (find("mig-code").textContent.includes("export fn")) throw Error("Unexpected functions in models mode");
     find("mig-mode").value = "source";
     find("mig-mode").dispatchEvent(new Event("change"));

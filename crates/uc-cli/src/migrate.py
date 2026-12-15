@@ -994,6 +994,102 @@ def inspect_dependencies(source, item, budget):
     item.update(dependencyNotes=sorted(notes), unparsedDependencies=skipped)
 
 
+NODE_NAME = re.compile(r"(?:@[a-zA-Z0-9][a-zA-Z0-9._-]*/)?[a-zA-Z0-9][a-zA-Z0-9._-]*")
+NODE_RANGE = re.compile(r"[0-9xX.*~^<>=| -]{1,128}")
+NODE_FRAMEWORKS = {
+    "react": "React", "vue": "Vue", "@angular/core": "Angular", "svelte": "Svelte",
+    "next": "Next.js", "nuxt": "Nuxt", "express": "Express", "fastify": "Fastify",
+    "@nestjs/core": "NestJS", "electron": "Electron", "@tauri-apps/api": "Tauri",
+    "react-native": "React Native", "@sveltejs/kit": "SvelteKit",
+}
+
+
+def unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate key")
+        result[key] = value
+    return result
+
+
+def invalid_json_number(_):
+    raise ValueError("invalid JSON number")
+
+
+def inspect_node_manifest(source, item, budget):
+    # Extract declarations only. Never copy scripts, paths or arbitrary version
+    # strings, which may contain registry credentials or private hostnames.
+    records, notes = [], set()
+    item.update(status="native", dependencies=records, dependencyNotes=[], unparsedDependencies=0)
+    try:
+        config = json.loads(source, object_pairs_hook=unique_json_object,
+                            parse_constant=invalid_json_number)
+    except (ValueError, RecursionError):
+        item["dependencyNotes"].append("invalid JSON or duplicate keys")
+        return
+    if not isinstance(config, dict):
+        item["dependencyNotes"].append("expected a package object")
+        return
+    package = config.get("name")
+    if isinstance(package, str) and len(package) <= 214 and NODE_NAME.fullmatch(package):
+        item["packageName"] = package
+    for field, group in [("dependencies", "runtime"), ("devDependencies", "development"),
+                         ("peerDependencies", "peer"), ("optionalDependencies", "optional")]:
+        entries = config.get(field, {})
+        if not isinstance(entries, dict):
+            notes.add("invalid " + field)
+            continue
+        for name, spec in entries.items():
+            if len(records) >= 1000 or budget[0] == 0:
+                notes.add("dependency limit reached")
+                break
+            if (len(name) > 214 or not NODE_NAME.fullmatch(name)
+                    or not isinstance(spec, str) or not spec.strip()):
+                item["unparsedDependencies"] += 1
+                continue
+            spec = spec.strip()
+            dep = dict(name=name, group=group)
+            if NODE_RANGE.fullmatch(spec):
+                dep["constraint"] = spec
+            elif spec.startswith("workspace:"):
+                dep["workspace"] = True
+                suffix = spec[len("workspace:"):]
+                if NODE_RANGE.fullmatch(suffix):
+                    dep["constraint"] = suffix
+                else:
+                    notes.add("review workspace references")
+            elif spec.startswith(("file:", "link:", "git+", "https:", "http:", "git:", "github:")):
+                dep["directReference"] = True
+            else:
+                dep["specOmitted"] = True
+                notes.add("review other dependency specifications")
+            records.append(dep)
+            budget[0] -= 1
+    item["dependencyNotes"] = sorted(notes)
+    item["declaredFrameworks"] = sorted({NODE_FRAMEWORKS[d["name"]] for d in records
+                                        if d["name"] in NODE_FRAMEWORKS})
+
+
+def match_workspaces(files):
+    # Name matches are hints. Do not follow globs or infer installed versions.
+    names = {}
+    for item in files:
+        if "packageName" in item:
+            names.setdefault(item["packageName"], []).append(item["path"])
+    for item in files:
+        for dep in item.get("dependencies", []):
+            if not dep.get("workspace") or "constraint" not in dep:
+                continue
+            matches = names.get(dep["name"], [])
+            if len(matches) == 1 and matches[0] != item["path"]:
+                dep["matchingManifest"] = matches[0]
+            else:
+                note = "review missing or ambiguous workspace packages"
+                if note not in item["dependencyNotes"]:
+                    item["dependencyNotes"].append(note)
+
+
 def scan(root):
     files, models, duplicates, frameworks = [], [], {}, set()
     records, modules = [], {}
@@ -1024,7 +1120,9 @@ def scan(root):
                     item["reason"] = "special-file"
                 else:
                     name = path.name.lower()
-                    if name == "pyproject.toml":
+                    if name == "package.json":
+                        item["language"] = "npm"
+                    elif name == "pyproject.toml":
                         item["language"] = "TOML"
                     elif re.fullmatch(r"requirements(?:[-_.][a-z0-9_.-]+)?\.txt", name):
                         item["language"] = "Requirements"
@@ -1049,7 +1147,8 @@ def scan(root):
                         raise ValueError("size limit or source changed")
                     source = data.decode("utf-8-sig")
                     if item["language"] != "Python":
-                        inspect_dependencies(source, item, dependency_budget)
+                        inspect = inspect_node_manifest if item["language"] == "npm" else inspect_dependencies
+                        inspect(source, item, dependency_budget)
                         continue
                     schemas, logic, bindings = inspect_module(source, item, duplicates, frameworks)
                     models.extend(schemas)
@@ -1057,6 +1156,7 @@ def scan(root):
                     modules[item["path"]] = bindings
             except (UnicodeError, SyntaxError, RecursionError, OSError) as exc:
                 item.update(status="skipped", reason=type(exc).__name__)
+    match_workspaces(files)
     functions, helpers = convert_functions(records, modules, files)
     return dict(version=1, helpers=helpers, files=sorted(files, key=lambda x: x["path"]),
                 frameworkHints=sorted(frameworks), models=sorted(models), functions=sorted(functions),

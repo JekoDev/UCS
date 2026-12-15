@@ -1,12 +1,16 @@
 export function describeFile(file) {
   const lines = [file.path, [file.language, file.status, file.reason].filter(Boolean).join(" · ")];
+  if (file.packageName) lines.push("Package  " + file.packageName);
+  if (file.declaredFrameworks?.length) lines.push("Declared frameworks  " + file.declaredFrameworks.join(", "));
   if (file.dependencies) {
     lines.push("", "Declared dependencies · " + file.dependencies.length);
     for (const dep of file.dependencies) {
       const extras = dep.extras?.length ? "[" + dep.extras.join(", ") + "]" : "";
-      const label = dep.name + extras + (dep.constraint ?? "");
+      const constraint = dep.constraint && file.language === "npm" ? " " + dep.constraint : dep.constraint ?? "";
+      const label = dep.name + extras + constraint;
       lines.push([label, dep.group, dep.conditional && "conditional", dep.directReference && "direct reference",
-        dep.line && "L" + dep.line].filter(Boolean).join(" · "));
+        dep.specOmitted && "specification omitted", dep.workspace && "workspace", dep.line && "L" + dep.line].filter(Boolean).join(" · "));
+      if (dep.matchingManifest) lines.push("  Name match → " + dep.matchingManifest);
     }
     if (file.unparsedDependencies) lines.push("Review manually · " + file.unparsedDependencies + " entries");
     for (const note of file.dependencyNotes ?? []) lines.push("Review · " + note);
@@ -30,6 +34,8 @@ export function describeFile(file) {
 export function overview(report) {
   const files = report.files.filter(f => f.status !== "directory");
   const manifests = files.filter(file => file.dependencies);
+  const npm = manifests.filter(file => file.language === "npm");
+  const frameworks = [...new Set(npm.flatMap(file => file.declaredFrameworks ?? []))].sort();
   const declared = manifests.reduce((total, file) => total + file.dependencies.length, 0);
   const review = manifests.filter(file => file.unparsedDependencies || file.dependencyNotes?.length).length;
   const count = status => files.filter(f => f.status === status).length;
@@ -39,6 +45,8 @@ export function overview(report) {
     "Framework hints  "+(report.frameworkHints.join(", ") || "none"),
     ...(manifests.length ? ["Dependency declarations  " + declared + " · manifests " + manifests.length +
       (review ? " · review " + review : "")] : []),
+    ...(npm.length ? ["npm manifests  " + npm.length +
+      (frameworks.length ? " · declared frameworks  " + frameworks.join(", ") : "")] : []),
     "Matching function groups  "+report.matchingFunctions.length,
     ...report.matchingFunctions.map(group => group.map(f => f.path+":"+f.line+" "+f.name).join("  ≈  ")),
     ...report.diagnostics.map(d => [d.target,d.code,d.line && "L"+d.line,d.message].filter(Boolean).join(" · ")),
@@ -57,7 +65,7 @@ export async function importWizard({invoke, open, create}) {
       <button type="button" id="mig-source" class="button button-quiet">Browse…</button></div>
     <label class="field-label" for="mig-python">Trusted Python interpreter · from PATH</label>
     <select id="mig-python"></select>
-    <p class="modal-note">Analyze runs the selected interpreter in isolated mode. It reads Python syntax without running the project. Choose a trusted installation outside the source folder.</p>
+    <p class="modal-note">Analyze runs the selected interpreter in isolated mode. It reads Python source and dependency files for Python and npm without running the project. Choose a trusted installation outside the source folder.</p>
     <div class="mig-row"><button type="button" class="button button-secondary" id="mig-scan" disabled>Analyze project</button>
       <span role="status" id="mig-status">Finding Python…</span></div>
     <section hidden id="mig-results">

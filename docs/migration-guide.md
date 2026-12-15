@@ -21,7 +21,7 @@ The first command prints a JSON report. Review the file list and skipped entries
 
 ## Declared dependencies
 
-Select a requirements file or `pyproject.toml` in Studio to see the declarations in that file. The overview counts declarations, so a package listed in two files counts twice. Imports and framework hints remain separate. The scanner does not resolve installed versions, follow includes, evaluate environment markers or access package indexes.
+Select a requirements file, `pyproject.toml` or `package.json` in Studio to see the declarations in that file. The overview counts declarations, so a package listed in two files counts twice. Imports and framework hints remain separate. The scanner does not resolve installed versions, follow includes, evaluate environment markers or access package indexes.
 
 - `requirements.txt` and variants such as `requirements-dev.txt` report one-line package names, extras, common numeric version constraints and source line numbers.
 - With Python 3.11 or later, the interpreter's standard TOML reader also checks `project.dependencies`, `project.optional-dependencies` and `dependency-groups`. Earlier interpreters keep the file in the inventory with a review note.
@@ -29,6 +29,14 @@ Select a requirements file or `pyproject.toml` in Studio to see the declarations
 - Check `unparsedDependencies` and `dependencyNotes` for unsupported lines, options, includes, malformed tables and review limits. Tool-specific settings, lockfiles, build requirements and transitive dependencies need separate review. An empty list does not prove that the project has no dependencies.
 
 The parser accepts a bounded subset of package syntax. It reads at most 1 MiB per manifest and 4 MiB of manifest data per scan, with at most 1,000 recognized declarations per file and 10,000 overall. Check skipped files as well as manifest notes before sharing the report.
+
+### JavaScript and TypeScript packages
+
+In a mixed project, select each `package.json` to see the package name and declared runtime, development, peer and optional dependencies. Simple numeric ranges are shown as written. Direct references are flagged without displaying the source location. Other specifications such as distribution tags and aliases are marked for review. The scanner omits scripts, ignores `node_modules` and never runs a package manager.
+
+For example, if `web/package.json` declares `"@demo/shared": "workspace:*"` and exactly one other scanned package has that name, its path appears as a name match. Check the actual workspace configuration before relying on it. The scanner does not expand workspace globs, check version compatibility or consult lockfiles. Ambiguous names, malformed manifests and duplicate JSON keys are flagged for review.
+
+The overview separates frameworks inferred from Python imports from those suggested by npm declarations such as React, Angular, Vue, Express and Tauri. A declared package may be unused. JavaScript and TypeScript sources remain native references. Only checked Python candidates contribute to the UC draft.
 
 ## Try a schema
 
