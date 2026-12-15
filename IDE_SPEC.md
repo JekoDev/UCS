@@ -80,6 +80,8 @@ Manual preview with unsaved edits immediately queues validation through the same
 
 ## Manual generation
 
+The migration wizard keeps unguarded TypeScript literal index reads native and shows the reason for the affected function. Checked consumers of the same model can still enter the draft.
+
 For an imported TypeScript consumer of a UC model export, show the local type alias, source path and declaration line together with the original UC model name. The report stores that name in `typeImports[].ucName`.
 
 The import wizard identifies UC wire model v1 declarations separately from ordinary TypeScript. Show original UC names and source line numbers for supported files. Keep the input native if its checksum or declaration syntax fails validation.

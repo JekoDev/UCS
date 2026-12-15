@@ -114,9 +114,9 @@ export const grade = (n: number): string =>
 
 All parameters and the scalar return type must be explicit. Keep `=>` on the same line as the result type. Separate declarations with a semicolon or a line break. Mutable bindings, callbacks and inferred results stay native. Only direct calls after module initialization are covered.
 
-Parameters may be scalars or records. A return can read nested fields, concatenate strings, use Boolean operators, compare numbers, use strict scalar equality or choose between results with nested conditionals. Each condition must be Boolean and each branch must return the declared scalar type. Conditional expressions inside arguments or operands stay native. The importer resolves aliases in the module that owns each field. It preserves grouping and short-circuit evaluation. Keep the expression on the same line as the return keyword or open a parenthesis there.
+Parameters may be scalars, records or arrays of either. A return can read nested fields, concatenate strings, use Boolean operators, compare numbers, use strict scalar equality or choose between results with nested conditionals. Each condition must be Boolean and each branch must return the declared scalar type. Conditional expressions inside arguments or operands stay native. The importer resolves aliases in the module that owns each field. It preserves grouping and short-circuit evaluation. Keep the expression on the same line as the return keyword or open a parenthesis there.
 
-Use plain data with immutable fields, finite numbers and well-formed Unicode. Getters, proxies and other observable property access are outside the mapping. The importer rejects implicit conversions, object identity, string ordering, numeric addition, array field reads and incompatible returns. These checks report a reason against the function. Unsupported syntax such as method calls, loops, default arguments, escaped string literals or an untyped function keeps the whole module native. The expression limit is 64 nodes per function, with a nesting limit of 32 and at most 16 names per field chain.
+Use plain data with immutable fields, finite numbers and well-formed Unicode. Getters, proxies and other observable property access are outside the mapping. The importer rejects implicit conversions, object identity, string ordering, numeric addition, unguarded index reads and incompatible returns. These checks report a reason against the function. Unsupported syntax such as method calls, loops, default arguments, escaped string literals or an untyped function keeps the whole module native. The expression limit is 64 nodes per function, with a nesting limit of 32 and at most 16 names per field chain.
 
 Use the TypeScript compiler to check the original program separately. UC validates the combined draft for Python, JavaScript and Rust. Review the result before adopting it.
 
@@ -140,6 +140,27 @@ export function caption(name: string, score: number): string {
 Local `const` declarations become immutable UC `let` bindings. The importer can infer a scalar or record type from the initializer. An explicit annotation must match it. Inner blocks may reuse an outer local name. A read before initialization, even when an outer value has the same name, keeps the function native. Choose local names distinct from generated UC function names.
 
 Each `if` condition must be Boolean. Braces are optional around a single return or nested `if`. An `else if` chain and an early return followed by a fallback are both supported. All paths must return, with no statements after a guaranteed return. The 16-level statement limit includes the final return. A return inside 15 nested if statements fits. Assignments, mutable declarations and standalone calls keep the module native.
+
+### Checked array access
+
+Typed functions can take arrays of scalars or records using `T[]`, `readonly T[]`, `Array<T>` or `ReadonlyArray<T>`. Treat these as dense, immutable arrays. The scanner can follow array fields, local constants and arguments to supported functions. Function returns remain scalar.
+
+```ts
+export interface Row { tags: string[] }
+export interface Page { rows: ReadonlyArray<Row> }
+
+export function firstTag(page: Page): string {
+  const rows = page.rows;
+  if (rows.length === 0) return "No rows";
+  return rows[0].tags.length > 0 ? rows[0].tags[0] : "No tags";
+}
+```
+
+Every literal index requires a prior comparison between the same array's `.length` and a whole number. Check each nested array separately. The scanner follows early returns, Boolean negation, branches, ternaries and the right side of `&&` and `||`. A new local binding needs its own check. Checking `rows.length > 0` permits `rows[0]` but leaves `rows[1]` unproven.
+
+A missing proof keeps that function native. Dynamic indexing and array methods are outside the supported syntax and can keep the whole module native. Sparse arrays, mutation, custom accessors and identity comparisons have no mapping. String length is excluded because JavaScript counts UTF-16 code units.
+
+The generated helper converts an array length to UC `Float` to preserve TypeScript's `number` type. JavaScript array lengths fit exactly. Reading an integer element of a UC wire model uses decimal text, as in the original declaration.
 
 ### Calls between TypeScript functions
 

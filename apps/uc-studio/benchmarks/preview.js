@@ -795,6 +795,9 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
     files.dispatchEvent(new Event("change"));
     if (!find("mig-details").textContent.includes("UcModel_ProductPage as Page → web/models.d.ts:") ||
         !find("mig-details").textContent.includes("UC model ProductPage") ||
+        !find("mig-details").textContent.includes("array index needs a length guard") ||
+        !find("mig-code").textContent.includes("ucWireDecimal(page.keys[0])") ||
+        find("mig-code").textContent.includes("fn unsafeKey") ||
         !find("mig-code").textContent.includes("cursorText(page: ProductPage) -> String") ||
         !find("mig-code").textContent.includes("ucWireDecimal(page.cursor)")) throw Error("Missing wire consumer mapping");
     files.selectedIndex = [...files.options].findIndex(option => option.text.startsWith("web/display.ts"));

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Import TypeScript functions that read array lengths and access literal indices after checking that those elements exist.
+
 - Import TypeScript consumers of UC model declarations, including aliased type imports, nested property reads and integer IDs used as text.
 
 - Restore original model names, integer types and references from versioned UC `.d.ts` exports in the migration wizard and CLI.

@@ -6702,6 +6702,84 @@ fn migrate_mixed_project_reports_node_groups_and_unique_workspace_hints_without_
 }
 
 #[test]
+fn migrate_typescript_array_reads_require_proven_bounds_for_the_same_binding() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
+    let exe = String::from_utf8(exe.stdout).unwrap();
+    let dir = sandbox();
+    fs::write(dir.join("data.ts"), r#"
+export interface Row { tags: string[]; active: boolean }
+export interface Page { rows: ReadonlyArray<Row> }
+export function first(xs: readonly string[]): string {
+    if (xs.length === 0) return "empty";
+    return xs[0];
+}
+export function second(xs: Array<string>): string {
+    return 2 <= xs.length ? xs[1] : "short";
+}
+export function count(xs: number[]): number { return xs.length; }
+export function allClear(flags: boolean[]): boolean { return flags.length === 0 || !flags[0]; }
+export function hasRow(page: Page): boolean { return page.rows.length > 0 && page.rows[0].active; }
+export function tag(page: Page): string {
+    const rows: ReadonlyArray<Row> = page.rows;
+    if (rows.length >= 1 && rows[0].tags.length !== 0) return rows[0].tags[0];
+    return "none";
+}
+export function viaCall(page: Page): string {
+    if (page.rows.length > 0) { return first(page.rows[0].tags); }
+    return "none";
+}
+export function shadow(xs: string[], ys: string[]): string {
+    if (xs.length > 0) { const xs = ys; return xs[0]; }
+    return "none";
+}
+export function missing(xs: string[]): string { return xs[0]; }
+export function wrong(xs: string[], ys: string[]): string { return xs.length > 0 ? ys[0] : "none"; }
+export function weak(xs: string[]): string { return xs.length >= 1 ? xs[1] : "none"; }
+export function unsafeOr(xs: string[], yes: boolean): string { return yes || xs.length > 0 ? xs[0] : "none"; }
+export function afterBranch(xs: string[]): string { if (xs.length > 0) return xs[0]; return xs[0]; }
+export function text(value: string): number { return value.length; }
+export function identity(xs: string[], ys: string[]): boolean { return xs === ys; }
+export function nested(page: Page): string { return page.rows.length > 0 ? page.rows[0].tags[0] : "none"; }
+"#).unwrap();
+    let output = invoke(&dir, &["migrate", ".", "--python", exe.trim()]);
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let source = report["source"].as_str().unwrap_or_else(|| panic!("{report}"));
+    assert_eq!(report["helperCount"], 1);
+    let symbols = report["files"][0]["symbols"].as_array().unwrap();
+    for name in ["shadow", "missing", "wrong", "weak", "unsafeOr", "afterBranch", "nested"] {
+        let symbol = symbols.iter().find(|f| f["name"] == name).unwrap();
+        assert_eq!(symbol["conversion"], "array index needs a length guard", "{name}");
+        assert!(!source.contains(&format!("fn {name}(")));
+    }
+    assert!(!source.contains("fn text(") && !source.contains("fn identity("));
+    let program = source.to_owned() + r#"fn main() {
+        let row = Row(["leaf", "paw"], true);
+        let empty: Array<Row> = [];
+        let flags: Array<Bool> = [];
+        let names: Array<String> = [];
+        assert(first(names) == "empty");
+        assert(first(row.tags) == "leaf");
+        assert(second(["one"]) == "short");
+        assert(second(row.tags) == "paw");
+        assert(count([1.0, 3.0, 5.0, 7.0, 9.0]) == 5.0);
+        assert(allClear(flags) && allClear([false]) && !allClear([true]));
+        assert(!hasRow(Page(empty)) && hasRow(Page([row])));
+        assert(tag(Page(empty)) == "none");
+        assert(tag(Page([Row(names, false)])) == "none");
+        assert(tag(Page([row])) == "leaf");
+        assert(viaCall(Page([row])) == "leaf");
+        print("checked");
+    }"#;
+    for output in run_optimized_split(&program) {
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), "checked");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn migrate_typescript_consumers_preserve_wire_model_identity_and_decimal_text() {
     let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
     let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();

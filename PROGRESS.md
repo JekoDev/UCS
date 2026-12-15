@@ -1,5 +1,7 @@
 # UC progress
 
+TypeScript migration now tracks array length checks through nested conditions, early returns and short-circuit evaluation. It accepts typed arrays of models or scalars and preserves the decimal representation of indexed UC wire integers.
+
 The TypeScript migration scanner connects checked UC wire exports to their consumers. It restores the UC type in parameter lists and wrapper models and preserves the decimal representation when functions read a wire integer. Unresolved declarations leave dependent modules native.
 
 UC model declaration exports now carry versioned type information and an edit checksum. The migration scanner reconstructs original field types and references from intact v1 declarations. It leaves unsupported or edited declarations native. This path recovers schemas only.

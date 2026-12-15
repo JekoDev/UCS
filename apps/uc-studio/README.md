@@ -231,6 +231,8 @@ GitHub Actions runs the compiler tests and release build, the Studio frontend pr
 
 ## Project behavior
 
+During TypeScript migration, review [array length checks](../../docs/migration-guide.md#checked-array-access) in the source preview. A literal index needs a length check on the same variable or field path before the read.
+
 Select a TypeScript file that imports [UC wire models](../../docs/typescript-models.md#import-a-typescript-consumer) to see the original UC model name beside the alias. Choose **Models + functions** to review supported consumers and any generated decimal conversion helper.
 
 To recover model definitions, open the native import wizard on a folder containing a [versioned UC model export](../../docs/typescript-models.md#bring-models-back-into-uc). Select the `.d.ts` entry to review supported declarations or the reason the file stays native. Import creates a separate project.

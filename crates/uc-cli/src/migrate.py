@@ -1259,9 +1259,16 @@ class TypeScriptSchema:
                 left = ("call", line, name, args)
             else:
                 chain = [name]
-                while self.take("."):
+                while self.peek() in (".", "["):
                     self.check(len(chain) < 16, "field access limit")
-                    chain.append(self.name())
+                    if self.take("."):
+                        chain.append(self.name())
+                    else:
+                        self.index += 1
+                        self.check(self.peek().isdigit() and int(self.peek()) < 4294967295, "expected literal array index")
+                        chain.append(int(self.peek()))
+                        self.index += 1
+                        self.check(self.take("]"), "expected closing index bracket")
                 left = ("read", chain)
         while TS_PRECEDENCE.get(self.peek(), -1) >= minimum:
             op = self.peek()
@@ -1286,7 +1293,7 @@ class TypeScriptSchema:
         if self.take("const"):
             key = identifier(self.name())
             self.check(key not in TS_RESERVED, "reserved local name")
-            annotation = self.name() if self.take(":") else None
+            annotation = self.field_type() if self.take(":") else None
             self.check(self.take("="), "expected constant initializer")
             statement = ("const", key, annotation, self.expression())
         else:
@@ -1316,7 +1323,7 @@ class TypeScriptSchema:
             key = identifier(self.name())
             self.check(key not in TS_RESERVED and key not in params and self.take(":"),
                        "expected distinct typed parameters")
-            params[key] = self.name()
+            params[key] = self.field_type()
             self.check(self.take(",") or self.peek() == ")", "expected parameter separator")
         self.check(self.take(":"), "expected explicit return type")
         result = self.name()
@@ -1434,12 +1441,55 @@ def ts_model_name(modules, owner, exported):
     return exported[8:] if modules[owner][0].get("wireVersion") else exported
 
 
-def typescript_function(path, name, signature, modules, bindings, imported, output_names, function_names, decimal):
-    needs_decimal = False
+def array_count_helper(name):
+    # All JS array lengths are exactly representable in binary64.
+    return f"""fn {name}(arraySize: Int) -> Float {{
+    var countRest = arraySize;
+    var countPlace = 1.0;
+    var countValue = 0.0;
+    while (countRest > 0) {{
+        if (countRest % 2 == 1) {{ countValue = countValue + countPlace; }}
+        countRest = countRest / 2;
+        countPlace = countPlace * 2.0;
+    }}
+    return countValue;
+}}"""
+
+
+def array_bounds(bounds, test, truth):
+    """Minimum known lengths on a single control-flow edge of an immutable draft."""
+    op = test[0]
+    if op == "!":
+        return array_bounds(bounds, test[1], not truth)
+    if (truth and op == "&&") or (not truth and op == "||"):
+        return array_bounds(array_bounds(bounds, test[1], truth), test[2], truth)
+    if op not in ("===", "!==", "<", ">", "<=", ">="):
+        return bounds
+    left, right = test[1:]
+    if left[0] == "literal":
+        left, right = right, left
+        op = {"<": ">", ">": "<", "<=": ">=", ">=": "<="}.get(op, op)
+    if left[0] != "read" or len(left[1]) < 2 or left[1][-1] != "length" or right[0] != "literal" or right[2] != "Float":
+        return bounds
+    value = float(right[1].strip("()"))
+    if not value.is_integer() or not 0 <= value <= 4294967295:
+        return bounds
+    if not truth:
+        op = {"===": "!==", "!==": "===", "<": ">=", ">": "<=", "<=": ">", ">=": "<"}[op]
+    minimum = int(value) + 1 if op == ">" else int(value) if op in (">=", "===") else int(op == "!==" and value == 0)
+    key = tuple(left[1][:-1])
+    return {**bounds, key: max(minimum, bounds.get(key, 0))}
+
+
+def typescript_function(path, name, signature, modules, bindings, imported, output_names, function_names, decimal, count_name):
+    needed = set()
     _, params, result, value, exported = signature
     calls = []
 
     def resolve(owner, key):
+        if isinstance(key, tuple):
+            element = resolve(owner, key[0])
+            return [element] if key[1] else element
         if key in TS_TYPES:
             return TS_TYPES[key]
         if key in modules[owner][1]:
@@ -1449,8 +1499,7 @@ def typescript_function(path, name, signature, modules, bindings, imported, outp
 
     scope = {key: resolve(path, kind) for key, kind in params.items()}
 
-    def render(expr, scope):
-        nonlocal needs_decimal
+    def render(expr, scope, bounds):
         op = expr[0]
         if op == "literal":
             return expr[1], expr[2]
@@ -1464,33 +1513,49 @@ def typescript_function(path, name, signature, modules, bindings, imported, outp
             calls.append(dict(line=line, local=local, name=target, path=owner, targetLine=callee[0]))
             arguments = []
             for arg, expected in zip(args, callee[1].values()):
-                text, kind = render(arg, scope)
+                text, kind = render(arg, scope, bounds)
                 require(kind == resolve(owner, expected), "argument type mismatch for " + local)
                 arguments.append(text)
             return output_names[owner, target] + "(" + ", ".join(arguments) + ")", callee[2]
         if op == "read":
             chain = expr[1]
-            require(chain[0] in scope, "unresolved local " + chain[0])
-            kind = scope[chain[0]]
-            require(kind is not None, "read before initialization of " + chain[0])
+            text = chain[0]
+            require(text in scope, "unresolved local " + text)
+            kind = scope[text]
+            require(kind is not None, "read before initialization of " + text)
             for index, key in enumerate(chain[1:], 1):
-                require(isinstance(kind, tuple), "expected a model field")
-                owner, model = kind
-                fields = modules[owner][1][model][2]
-                require(key in fields and not fields[key][1], "unknown or array-valued field " + key)
-                if fields[key][0] == "@wire-int":
+                if isinstance(kind, list):
+                    if key == "length":
+                        require(count_name not in scope, "local shadows the UC array length helper")
+                        needed.add("count")
+                        text, kind = f"{count_name}(length({text}))", "Float"
+                    else:
+                        require(isinstance(key, int), "unsupported array property")
+                        require(bounds.get(tuple(chain[:index]), 0) > key, "array index needs a length guard")
+                        text, kind = f"{text}[{key}]", kind[0]
+                else:
+                    require(isinstance(kind, tuple) and isinstance(key, str), "expected a model field")
+                    owner, model = kind
+                    fields = modules[owner][1][model][2]
+                    require(key in fields, "unknown field " + key)
+                    element, array = fields[key]
+                    kind = "@wire-int" if element == "@wire-int" else resolve(owner, element)
+                    if array:
+                        kind = [kind]
+                    text += "." + key
+                if kind == "@wire-int":
                     require(index == len(chain) - 1, "expected a model field")
                     require(decimal not in scope, "local shadows the UC wire decimal helper")
-                    needs_decimal = True
-                    return decimal + "(" + ".".join(chain) + ")", "String"
-                kind = resolve(owner, fields[key][0])
-            return ".".join(chain), kind
+                    needed.add("decimal")
+                    return f"{decimal}({text})", "String"
+            return text, kind
         require(op != "?", "conditional requires a return position")
-        left, kind = render(expr[1], scope)
+        left, kind = render(expr[1], scope, bounds)
         if op == "!":
             require(kind == "Bool", "implicit truthiness")
             return f"(!{left})", "Bool"
-        right, other = render(expr[2], scope)
+        right_bounds = array_bounds(bounds, expr[1], op == "&&") if op in ("&&", "||") else bounds
+        right, other = render(expr[2], scope, right_bounds)
         require(kind == other and isinstance(kind, str), "coercion or reference comparison")
         if op == "+":
             require(kind == "String", "only text concatenation is supported")
@@ -1503,19 +1568,19 @@ def typescript_function(path, name, signature, modules, bindings, imported, outp
             require(kind == "Float", "only numeric ordering is supported")
         return f"({left} {op} {right})", "Bool"
 
-    def returned(expr, indent, scope):
+    def returned(expr, indent, scope, bounds):
         if expr[0] == "?":
-            test, kind = render(expr[1], scope)
+            test, kind = render(expr[1], scope, bounds)
             require(kind == "Bool", "implicit truthiness")
             inner = indent + "    "
-            yes = returned(expr[2], inner, scope)
-            no = returned(expr[3], indent, scope)
+            yes = returned(expr[2], inner, scope, array_bounds(bounds, expr[1], True))
+            no = returned(expr[3], indent, scope, array_bounds(bounds, expr[1], False))
             return f"if ({test}) {{\n{inner}{yes}\n{indent}}}\n{indent}{no}"
-        text, kind = render(expr, scope)
+        text, kind = render(expr, scope, bounds)
         require(kind == result, "incompatible return type")
         return f"return {text};"
 
-    def block(statements, indent, outer, root=False):
+    def block(statements, indent, outer, bounds, root=False):
         scope = outer.copy()
         local_names = set()
         for statement in statements:
@@ -1526,40 +1591,52 @@ def typescript_function(path, name, signature, modules, bindings, imported, outp
                 local_names.add(key)
                 # A later declaration hides the outer binding for the entire block.
                 scope[key] = None
+        bounds = {key: minimum for key, minimum in bounds.items() if key[0] not in local_names}
         lines = []
         finished = False
         for statement in statements:
             require(not finished, "unreachable statement")
             if statement[0] == "const":
                 _, key, annotation, expr = statement
-                text, kind = render(expr, scope)
+                text, kind = render(expr, scope, bounds)
                 require(not annotation or resolve(path, annotation) == kind, "local type mismatch for " + key)
                 scope[key] = kind
                 lines.append(f"{indent}let {key} = {text};")
             elif statement[0] == "return":
-                lines.append(indent + returned(statement[1], indent, scope))
+                lines.append(indent + returned(statement[1], indent, scope, bounds))
                 finished = True
             else:
                 _, condition, yes, no = statement
-                test, kind = render(condition, scope)
+                test, kind = render(condition, scope, bounds)
                 require(kind == "Bool", "implicit truthiness")
                 lines.append(f"{indent}if ({test}) {{")
-                branch, left_returns = block(yes, indent + "    ", scope)
+                true_bounds = array_bounds(bounds, condition, True)
+                false_bounds = array_bounds(bounds, condition, False)
+                branch, left_returns = block(yes, indent + "    ", scope, true_bounds)
                 lines.extend(branch)
                 if no:
                     lines.append(indent + "} else {")
-                    branch, right_returns = block(no, indent + "    ", scope)
+                    branch, right_returns = block(no, indent + "    ", scope, false_bounds)
                     lines.extend(branch)
                     finished = left_returns and right_returns
+                    if right_returns:
+                        bounds = true_bounds
+                if left_returns:
+                    bounds = false_bounds
                 lines.append(indent + "}")
         return lines, finished
 
-    args = ", ".join(key + ": " + (ts_model_name(modules, *kind) if isinstance(kind, tuple) else kind) for key, kind in scope.items())
-    lines, finished = block(value, "    ", scope, root=True)
+    def uc_type(kind):
+        if isinstance(kind, list):
+            return f"Array<{uc_type(kind[0])}>"
+        return ts_model_name(modules, *kind) if isinstance(kind, tuple) else kind
+
+    args = ", ".join(key + ": " + uc_type(kind) for key, kind in scope.items())
+    lines, finished = block(value, "    ", scope, {}, root=True)
     require(finished, "missing return path")
     body = "\n".join(lines)
     prefix = "export " if exported else ""
-    return f"{prefix}fn {output_names[path, name]}({args}) -> {result} {{\n{body}\n}}", calls, needs_decimal
+    return f"{prefix}fn {output_names[path, name]}({args}) -> {result} {{\n{body}\n}}", calls, needed
 
 
 def typescript_models(modules, files):
@@ -1631,6 +1708,9 @@ def typescript_models(modules, files):
     decimal = "ucWireDecimal"
     while decimal in occupied or decimal in function_names:
         decimal += "_"
+    count_name = "ucArrayCount"
+    while count_name in occupied or count_name in function_names:
+        count_name += "_"
     models, candidates = [], {}
     for path, (item, records, imports, functions) in sorted(modules.items()):
         if path in rejected:
@@ -1662,8 +1742,8 @@ def typescript_models(modules, files):
             symbol = dict(kind="function", name=name, line=signature[0])
             symbols.append(symbol)
             try:
-                code, calls, needs_decimal = typescript_function(path, name, signature, modules, bindings, imported[path], output_names, function_names, decimal)
-                candidates[path, name] = (item, symbol, code, calls, needs_decimal)
+                code, calls, needed = typescript_function(path, name, signature, modules, bindings, imported[path], output_names, function_names, decimal, count_name)
+                candidates[path, name] = (item, symbol, code, calls, needed)
             except NativeOnly as exc:
                 symbol["conversion"] = str(exc)
         if symbols:
@@ -1671,28 +1751,30 @@ def typescript_models(modules, files):
     # Emit a caller only after all of its dependencies have been converted.
     # A rejected callee cannot accidentally bind to a same-named UC function.
     converted = {}
-    helpers = []
+    helpers = {}
     for _ in range(32):
         ready = [key for key, (_, _, _, calls, _) in candidates.items()
                  if all((c["path"], c["name"]) not in candidates for c in calls)]
         if not ready:
             break
         for key in ready:
-            item, symbol, code, calls, needs_decimal = candidates.pop(key)
+            item, symbol, code, calls, needed = candidates.pop(key)
             missing = next((c for c in calls if (c["path"], c["name"]) not in converted), None)
             if missing:
                 symbol["conversion"] = "callee stays native: " + missing["local"]
                 continue
-            if needs_decimal and not helpers:
-                helpers.append(wire_decimal_helper(decimal))
+            if "decimal" in needed:
+                helpers["decimal"] = wire_decimal_helper(decimal)
+            if "count" in needed:
+                helpers["count"] = array_count_helper(count_name)
             converted[key] = code
             symbol.update(conversion="function-candidate", calls=calls, ucName=output_names[key])
-            item["functionNote"] = "Use plain immutable data, finite numbers and well-formed Unicode strings."
+            item["functionNote"] = "Use plain immutable data, finite numbers and well-formed Unicode strings. Arrays must be dense and match their declared element types."
             if item["status"] == "native":
                 item["status"] = "function-candidate"
     for _, symbol, _, _, _ in candidates.values():
         symbol["conversion"] = "recursive or deep call chain"
-    return models, list(converted.values()), helpers
+    return models, list(converted.values()), list(helpers.values())
 
 
 def scan(root):
