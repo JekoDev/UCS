@@ -129,7 +129,7 @@ cargo run -p uc -- lsp
 
 ## Inspect an existing native project
 
-Use [uc migrate](docs/migration-guide.md) to review a Python or TypeScript project without running its modules. The report lists native files, imports, possible routes and matching function definitions. Simple frozen dataclasses, typed Python functions and [TypeScript record modules](docs/migration-guide.md#typescript-models) can produce a checked UC draft.
+Use [uc migrate](docs/migration-guide.md) to review a Python or TypeScript project without running its modules. The report lists native files, imports, possible routes and matching function definitions. Simple frozen dataclasses, TypeScript record modules and typed functions in [Python](docs/migration-guide.md#import-typed-functions) and [TypeScript](docs/migration-guide.md#typescript-functions) can produce a checked UC draft.
 
 ## Reverse edits in a source-root project
 

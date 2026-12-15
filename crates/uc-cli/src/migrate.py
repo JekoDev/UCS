@@ -1092,14 +1092,15 @@ def match_workspaces(files):
 
 TS_TYPES = {"string": "String", "boolean": "Bool", "number": "Float"}
 TS_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
-TS_TOKEN = re.compile(r"""[ \t\n]+|//[^\n]*|/\*.*?\*/|[A-Za-z_][A-Za-z_0-9]*|"[A-Za-z_0-9./-]+"|'[A-Za-z_0-9./-]+'|[{}:;,=<>\[\]?]""", re.S)
+TS_PRECEDENCE = {"||": 1, "&&": 2, "===": 3, "!==": 3, "<": 4, ">": 4, "<=": 4, ">=": 4, "+": 5}
+TS_TOKEN = re.compile(r"""[ \t\n]+|//[^\n]*|/\*.*?\*/|[A-Za-z_][A-Za-z_0-9]*|"[^"\\\n]*"|'[^'\\\n]*'|(?:0|[1-9][0-9]*)(?:\.[0-9]+)?|===|!==|&&|\|\||<=|>=|[{}:;,=<>\[\]?().!+-]""", re.S)
 TS_RESERVED = set(("any unknown never object symbol bigint null undefined void Array ReadonlyArray "
                    "export import class extends interface type function default enum this new typeof "
-                   "declare namespace module string boolean number true false").split())
+                   "declare namespace module string boolean number true false return const var let if else this throw await yield").split())
 
 
 class TypeScriptSchema:
-    """Parse complete record modules. Never search executable code for snippets."""
+    """Parse complete typed modules. Never search executable code for snippets."""
 
     def __init__(self, source):
         self.tokens = []
@@ -1168,21 +1169,87 @@ class TypeScriptSchema:
                 break
         self.check(self.take("}") and self.take("from"), "expected type import source")
         token = self.peek()
-        self.check(token.startswith(("'", '"')), "expected quoted module path")
+        self.check(token.startswith(("'", '"')) and re.fullmatch(r"[A-Za-z_0-9./-]+", token[1:-1]), "expected quoted module path")
         self.index += 1
         self.check(self.take(";") or not self.peek() or self.tokens[self.index][1] > self.tokens[self.index - 1][1],
                    "missing import separator")
         for local, exported in bindings:
             imports[local] = (line, token[1:-1], exported)
 
+    def expression(self, minimum=0, depth=0):
+        self.nodes += 1
+        self.check(depth < 32 and self.nodes <= 64, "function expression limit")
+        if self.take("("):
+            left = self.expression(depth=depth + 1)
+            self.check(self.take(")"), "expected closing parenthesis")
+        elif self.take("!"):
+            left = ("!", self.expression(6, depth + 1))
+        elif self.peek().startswith(("'", '"')):
+            value = self.peek()[1:-1]
+            self.check(not value or value.isprintable(), "unsupported string literal")
+            left = ("literal", json.dumps(value, ensure_ascii=False), "String")
+            self.index += 1
+        elif self.peek() in ("true", "false"):
+            left = ("literal", self.peek(), "Bool")
+            self.index += 1
+        elif self.peek() == "-" or self.peek()[:1].isdigit():
+            sign = "-" if self.take("-") else ""
+            self.check(self.peek()[:1].isdigit(), "expected numeric literal")
+            text, _, _ = float_literal(float(sign + self.peek()))
+            left = ("literal", text, "Float")
+            self.index += 1
+        else:
+            chain = [self.name()]
+            while self.take("."):
+                self.check(len(chain) < 16, "field access limit")
+                chain.append(self.name())
+            left = ("read", chain)
+        while TS_PRECEDENCE.get(self.peek(), -1) >= minimum:
+            op = self.peek()
+            self.index += 1
+            right = self.expression(TS_PRECEDENCE[op] + 1, depth + 1)
+            left = (op, left, right)
+        return left
+
+    def function(self, line):
+        name = identifier(self.name())
+        self.check(name not in TS_RESERVED and self.take("("), "expected named function")
+        params = {}
+        while not self.take(")"):
+            key = identifier(self.name())
+            self.check(key not in TS_RESERVED and key not in params and self.take(":"),
+                       "expected distinct typed parameters")
+            params[key] = self.name()
+            self.check(self.take(",") or self.peek() == ")", "expected parameter separator")
+        self.check(self.take(":"), "expected explicit return type")
+        result = self.name()
+        self.check(result in TS_TYPES, "expected scalar return type")
+        self.check(self.take("{") and self.take("return"), "expected direct return")
+        self.check(self.tokens[self.index][1] == self.tokens[self.index - 1][1], "newline after return")
+        self.nodes = 0
+        value = self.expression()
+        if self.take("?"):
+            yes = self.expression()
+            self.check(self.take(":"), "expected conditional alternative")
+            value = ("?", value, yes, self.expression())
+        self.take(";")
+        self.check(self.take("}"), "unsupported function body")
+        self.take(";")
+        return name, (line, params, TS_TYPES[result], value)
+
     def parse(self):
-        records, imports = {}, {}
+        records, imports, functions = {}, {}, {}
         while self.peek():
             line = self.tokens[self.index][1]
             if self.take("import"):
                 self.type_import(line, imports, records)
                 continue
-            self.check(self.take("export"), "expected an exported record declaration")
+            self.check(self.take("export"), "expected an exported record or typed function")
+            if self.take("function"):
+                name, signature = self.function(line)
+                self.check(name not in functions, "repeated function name")
+                functions[name] = signature
+                continue
             alias = self.take("type")
             self.check(alias or self.take("interface"), "expected interface or object type alias")
             name = self.name()
@@ -1210,7 +1277,8 @@ class TypeScriptSchema:
             for key, (element, _) in fields.items():
                 require(element in TS_TYPES or element in records or element in imports,
                         f"L{line} unresolved field type in {name}.{key}")
-        return records, imports
+        require(not functions.keys() & (records.keys() | imports.keys()), "conflicting function and type names")
+        return records, imports, functions
 
 
 def typescript_target(path, specifier, inventory):
@@ -1239,11 +1307,72 @@ def typescript_target(path, specifier, inventory):
     return matches[0] if len(matches) == 1 else None
 
 
+def typescript_function(path, name, signature, modules, bindings):
+    _, params, result, value = signature
+
+    def resolve(owner, key):
+        if key in TS_TYPES:
+            return TS_TYPES[key]
+        if key in modules[owner][1]:
+            return owner, key
+        require(key in bindings[owner], "unresolved type " + key)
+        return bindings[owner][key]
+
+    scope = {key: resolve(path, kind) for key, kind in params.items()}
+
+    def render(expr):
+        op = expr[0]
+        if op == "literal":
+            return expr[1], expr[2]
+        if op == "read":
+            chain = expr[1]
+            require(chain[0] in scope, "only parameter reads are supported")
+            kind = scope[chain[0]]
+            for key in chain[1:]:
+                require(isinstance(kind, tuple), "expected a model field")
+                owner, model = kind
+                fields = modules[owner][1][model][2]
+                require(key in fields and not fields[key][1], "unknown or array-valued field " + key)
+                kind = resolve(owner, fields[key][0])
+            return ".".join(chain), kind
+        left, kind = render(expr[1])
+        if op == "!":
+            require(kind == "Bool", "implicit truthiness")
+            return f"(!{left})", "Bool"
+        right, other = render(expr[2])
+        require(kind == other and isinstance(kind, str), "coercion or reference comparison")
+        if op == "+":
+            require(kind == "String", "only text concatenation is supported")
+            return f"({left} + {right})", kind
+        if op in ("&&", "||"):
+            require(kind == "Bool", "implicit truthiness")
+        elif op in ("===", "!=="):
+            op = op[:2]
+        else:
+            require(kind == "Float", "only numeric ordering is supported")
+        return f"({left} {op} {right})", "Bool"
+
+    def returned(expr):
+        text, kind = render(expr)
+        require(kind == result, "incompatible return type")
+        return f"return {text};"
+
+    args = ", ".join(key + ": " + (kind[1] if isinstance(kind, tuple) else kind) for key, kind in scope.items())
+    if value[0] == "?":
+        test, kind = render(value[1])
+        require(kind == "Bool", "implicit truthiness")
+        body = f"if ({test}) {{\n        {returned(value[2])}\n    }}\n    {returned(value[3])}"
+    else:
+        body = returned(value)
+    return f"export fn {name}({args}) -> {result} {{\n    {body}\n}}"
+
+
 def typescript_models(modules, files):
     inventory = {item["path"] for item in files}
-    dependents, rejected = {}, {}
-    for path, (item, records, imports) in sorted(modules.items()):
+    dependents, rejected, bindings = {}, {}, {}
+    for path, (item, records, imports, functions) in sorted(modules.items()):
         links = []
+        bindings[path] = {}
         for local, (line, specifier, exported) in imports.items():
             target = typescript_target(path, specifier, inventory)
             if target == path or target not in modules:
@@ -1253,6 +1382,7 @@ def typescript_models(modules, files):
             if exported not in target_records:
                 rejected[path] = f"L{line} missing exported type {exported}"
                 break
+            bindings[path][local] = (target, exported)
             dependents.setdefault(target, []).append((path, line, local))
             links.append(dict(line=line, local=local, name=exported, path=target, targetLine=target_records[exported][0]))
         if links and path not in rejected:
@@ -1267,13 +1397,11 @@ def typescript_models(modules, files):
                 rejected[path] = f"L{line} imported type {local} stays native"
                 pending.append(path)
 
-    models = []
-    for path, (item, records, imports) in sorted(modules.items()):
+    models, converted = [], []
+    for path, (item, records, imports, functions) in sorted(modules.items()):
         if path in rejected:
             item["reason"] = rejected[path]
             item.pop("typeImports", None)
-            continue
-        if not records:
             continue
         symbols = []
         for name, (line, kind, fields) in records.items():
@@ -1283,9 +1411,23 @@ def typescript_models(modules, files):
                 body.append(f"    {key}: " + (f"Array<{mapped}>" if array else mapped))
             models.append("model " + name + " {\n" + "\n".join(body) + "\n}")
             symbols.append(dict(kind=kind, name=name, line=line, fields=list(fields)))
-        item.update(status="schema-candidate", symbols=symbols,
-                    schemaNote="Structural draft only. UC values are immutable and numbers must be finite.")
-    return models
+        if records:
+            item.update(status="schema-candidate",
+                        schemaNote="Structural draft only. UC values are immutable and numbers must be finite.")
+        for name, signature in functions.items():
+            symbol = dict(kind="function", name=name, line=signature[0])
+            symbols.append(symbol)
+            try:
+                converted.append(typescript_function(path, name, signature, modules, bindings))
+                symbol["conversion"] = "function-candidate"
+                item["functionNote"] = "Use plain immutable data, finite numbers and well-formed Unicode strings."
+                if not records:
+                    item["status"] = "function-candidate"
+            except NativeOnly as exc:
+                symbol["conversion"] = str(exc)
+        if symbols:
+            item["symbols"] = sorted(symbols, key=lambda symbol: symbol["line"])
+    return models, converted
 
 
 def scan(root):
@@ -1357,10 +1499,10 @@ def scan(root):
                     if item["language"] == "TypeScript":
                         item["status"] = "native"
                         try:
-                            declarations_ts, imports_ts = TypeScriptSchema(source).parse()
+                            declarations_ts, imports_ts, functions_ts = TypeScriptSchema(source).parse()
                             require(len(imports_ts) <= import_budget, "TypeScript import limit")
                             import_budget -= len(imports_ts)
-                            ts_modules[item["path"]] = (item, declarations_ts, imports_ts)
+                            ts_modules[item["path"]] = (item, declarations_ts, imports_ts, functions_ts)
                         except NativeOnly as exc:
                             item["reason"] = str(exc)
                         continue
@@ -1374,9 +1516,11 @@ def scan(root):
                     modules[item["path"]] = bindings
             except (UnicodeError, SyntaxError, RecursionError, OSError) as exc:
                 item.update(status="skipped", reason=type(exc).__name__)
-    models.extend(typescript_models(ts_modules, files))
+    ts_models, ts_functions = typescript_models(ts_modules, files)
+    models.extend(ts_models)
     match_workspaces(files)
     functions, helpers = convert_functions(records, modules, files)
+    functions.extend(ts_functions)
     return dict(version=1, helpers=helpers, files=sorted(files, key=lambda x: x["path"]),
                 frameworkHints=sorted(frameworks), models=sorted(models), functions=sorted(functions),
                 matchingFunctions=[sorted(group, key=lambda x: (x["path"], x["line"]))

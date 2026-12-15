@@ -45,6 +45,7 @@ async function runPreview() {
       mkdirSync(join(root, "existing"));
       writeFileSync(join(root,"existing/models.py"),schema);
       mkdirSync(join(root,"existing/web"));
+      writeFileSync(join(root,"existing/web/display.ts"), "import type { Card } from './card';\nexport function caption(item: Card): string { return item.title.score >= 0 ? item.title.caption : 'hidden'; }");
       writeFileSync(join(root,"existing/web/card.ts"), "import type { Label as Title } from './types';\nexport interface Card { title: Title }");
       writeFileSync(join(root,"existing/web/types.ts"), "export interface Label { readonly caption: string; score: number }");
       writeFileSync(join(root,"existing/web/package.json"), JSON.stringify({dependencies:{react:"^19.0.0"}}));
@@ -201,6 +202,7 @@ async function runPreview() {
       assert.match(readFileSync(join(root,"imported-project/src/imported.uc"),"utf8"),/model Label [^}]*score: Float/);
       assert.match(readFileSync(join(root,"imported-project/src/imported.uc"),"utf8"),/tags: Array<String>/);
       assert.match(readFileSync(join(root,"imported-project/src/imported.uc"),"utf8"),/export fn ready/);
+      assert.match(readFileSync(join(root,"imported-project/src/imported.uc"),"utf8"),/export fn caption\(item: Card\) -> String/);
       assert.ok(existsSync(join(root,"imported-project/build/main.py")));
       console.log("Verified migration preview, destination protection, schema creation and generation");
       continue;

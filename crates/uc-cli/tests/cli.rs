@@ -6787,3 +6787,77 @@ fn migrate_typescript_resolves_named_type_imports_and_propagates_missing_depende
     assert!(draft.contains("model Card "));
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn migrate_typescript_functions_check_nested_field_types_and_keep_reference_operations_native() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
+    let exe = String::from_utf8(exe.stdout).unwrap();
+    let dir = sandbox();
+    let inputs = [
+        ("label.ts", r#"export interface Label { name: string; price: number }"#),
+        ("card.ts", r#"import type { Label as Caption } from './label'; export interface Card { visible: boolean; label: Caption }"#),
+        ("logic.ts", r#"import type { Card as Entry } from "./card";
+export function display(item: Entry, prefix: string): string {
+  return item.visible && item.label.price >= 2.5 ? prefix + ": " + item.label.name : "hidden";
+}
+export function ready(item: Entry, blocked: boolean): boolean {
+  return !blocked && (item.visible || item.label.name === "sample");
+}
+export function eligible(n: number): boolean { return n > -1 && n <= 20 || n === 99; }
+export function price(item: Entry): number { return item.label.price; }
+export function different(s: string): boolean { return s !== "none"; }
+"#),
+        ("unsafe.ts", r#"import type { Card } from "./card";
+export function same(a: Card, b: Card): boolean { return a === b; }
+export function mixed(a: string, b: number): string { return a + b; }
+export function sum(a: number, b: number): number { return a + b; }
+export function bad(a: Card): string { return a.label.missing; }
+export function truth(a: string): boolean { return !a; }
+export function order(a: string, b: string): boolean { return a < b; }
+export function missing(a: Remote): boolean { return true; }
+export function outside(): string { return globalValue; }
+export function mismatch(): string { return false; }
+export function wrong(a: number): string { return a ? "yes" : "no"; }
+"#),
+        ("asi.ts", "export function newline(): boolean { return\ntrue; }"),
+        ("script.ts", "export function invoke(): string { return run(); }"),
+        ("loose.ts", "export function loose(a: number): boolean { return a == 1; }"),
+        ("untyped.ts", "export function untyped(x) { return x; }"),
+    ];
+    for (name, body) in inputs { fs::write(dir.join(name), body).unwrap(); }
+    let result = invoke(&dir, &["migrate",".","--python",exe.trim()]);
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(report["functionCount"], 5, "{report}");
+    let files = report["files"].as_array().unwrap();
+    let file = |path: &str| files.iter().find(|f| f["path"] == path).unwrap();
+    for (name, body) in &inputs[3..] {
+        assert_eq!(file(name)["status"], "native", "{name}");
+        assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), *body);
+    }
+    assert_eq!(file("unsafe.ts")["symbols"][0]["conversion"], "coercion or reference comparison");
+    assert_eq!(file("logic.ts")["symbols"][0]["line"], 2);
+    let source = report["source"].as_str().unwrap_or_else(|| panic!("{report}"));
+    assert!(source.contains("export fn display(item: Card, prefix: String) -> String"));
+    assert!(!report["models"].as_str().unwrap().contains("export fn"));
+    fs::write(dir.join("app.uc"), source.to_owned() + r#"fn main() {
+    let a = Card(true, Label("Maple", 2.5));
+    let b = Card(false, Label("sample", 2.49));
+    print(display(a, "Name"));
+    print(display(b, "Name"));
+    print(ready(a, true));
+    print(ready(b, false));
+    print(price(a) == 2.5);
+    print(different("none"));
+    print(different("None"));
+    for n in [-1.0, -0.5, 0.0, 20.0, 20.1, 99.0] { print(eligible(n)); }
+}"#).unwrap();
+    let build = invoke(&dir, &["build","app.uc","-o","app.py"]);
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let run = Command::new(python).current_dir(&dir).args(["-I","-S","app.py"]).output().unwrap();
+    assert!(run.status.success());
+    assert_eq!(String::from_utf8(run.stdout).unwrap().lines().collect::<Vec<_>>(),
+        ["Name: Maple","hidden","false","true","true","false","true","false","true","true","true","false","true"]);
+    fs::remove_dir_all(dir).unwrap();
+}

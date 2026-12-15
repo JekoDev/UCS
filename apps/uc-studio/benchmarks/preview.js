@@ -623,7 +623,14 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
     if (find("mig-code").textContent.includes("export fn")) throw Error("Unexpected functions in models mode");
     find("mig-mode").value = "source";
     find("mig-mode").dispatchEvent(new Event("change"));
-    if (!find("mig-code").textContent.includes("export fn ready") ||
+    files.selectedIndex = [...files.options].findIndex(option => option.text.startsWith("web/display.ts"));
+    if (files.selectedIndex < 0) throw Error("TypeScript function missing");
+    files.dispatchEvent(new Event("change"));
+    if (!find("mig-details").textContent.includes("function caption") ||
+        !find("mig-details").textContent.includes("finite numbers") ||
+        !find("mig-code").textContent.includes("export fn caption(item: Card) -> String") ||
+        !find("mig-code").textContent.includes("return item.title.caption;") ||
+        !find("mig-code").textContent.includes("export fn ready") ||
         !find("mig-code").textContent.includes("return positive(count);") ||
         find("mig-code").textContent.includes("fn items")) throw Error("Wrong function selection");
     find("mig-parent").value = source;

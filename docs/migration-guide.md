@@ -4,7 +4,7 @@ For the graphical workflow, use [New project → Import Python or TypeScript…]
 
 ## Command line
 
-Run the CLI on a stable copy of your project. Choose a trusted Python 3.9+ executable outside the project. The command starts that interpreter explicitly in isolated mode with site initialization and bytecode writing disabled. It parses Python source with the standard library AST and scans TypeScript model declarations with a small built-in parser. It never imports project modules, installs dependencies or runs a build.
+Run the CLI on a stable copy of your project. Choose a trusted Python 3.9+ executable outside the project. The command starts that interpreter explicitly in isolated mode with site initialization and bytecode writing disabled. It parses Python source with the standard library AST and scans TypeScript model declarations and typed functions with a small built-in parser. It never imports project modules, installs dependencies or runs a build.
 
 ```powershell
 $python = (Get-Command python.exe).Source
@@ -36,7 +36,7 @@ In a mixed project, select each `package.json` to see the package name and decla
 
 For example, if `web/package.json` declares `"@demo/shared": "workspace:*"` and exactly one other scanned package has that name, its path appears as a name match. Check the actual workspace configuration before relying on it. The scanner does not expand workspace globs, check version compatibility or consult lockfiles. Ambiguous names, malformed manifests and duplicate JSON keys are flagged for review.
 
-The overview separates frameworks inferred from Python imports from those suggested by npm declarations such as React, Angular, Vue, Express and Tauri. A declared package may be unused. JavaScript and executable TypeScript remain native references. Checked TypeScript records can join Python declarations in the same UC draft.
+The overview separates frameworks inferred from Python imports from those suggested by npm declarations such as React, Angular, Vue, Express and Tauri. A declared package may be unused. JavaScript stays native. Checked TypeScript records and functions can join Python declarations in the same UC draft.
 
 ## TypeScript models
 
@@ -66,7 +66,7 @@ The draft contains two UC models. Property order becomes constructor order. Requ
 | `number` | `Float` | Only finite values are representable. Integer identifiers need manual review. |
 | `T[]`, `readonly T[]`, `Array<T>`, `ReadonlyArray<T>` | `Array<T>` | One dimension of a supported element type. |
 
-Only complete `.ts` files containing exported interfaces and object type aliases with simple property names are candidates. Comments and simple quoted property names are allowed. Value imports, optional properties, unions, methods, inheritance, generic declarations, unresolved names and executable statements keep the entire file native. Select the file to inspect its review reason. Ambient `.d.ts` and JSX files are not parsed.
+The scanner accepts complete `.ts` modules containing exported interfaces, object type aliases, supported type-only imports and [typed functions](#typescript-functions). Comments and simple quoted property names are allowed. Value imports, optional properties, unions, methods, inheritance, generic declarations, unresolved model names and top-level executable statements keep the entire file native. Select the file to inspect its review reason. Ambient `.d.ts` and JSX files are not parsed.
 
 This is a structural conversion. Validate the original with its own TypeScript toolchain. The scanner does not load tsconfig, check declaration merging across modules or preserve structural assignability. UC checks the combined draft for all three targets. Conflicting model names and cyclic fields can stop draft emission. The TypeScript scan reads at most 1 MiB per file and 16 MiB overall, with 32,768 tokens per file and 4,096 named type imports per scan.
 
@@ -87,6 +87,28 @@ The UC draft uses `Product` and `Array<Product>`. The alias is local to the impo
 The scanner matches relative paths only within the scanned inventory. Use exact casing and simple path segments. An extensionless path can match a single `.ts` file or a directory's `index.ts`. Explicit `.ts` paths are accepted. A `.js` suffix can refer to the corresponding `.ts` file when there is no competing JavaScript file. A missing or ambiguous target, an unsupported declaration or a missing export keeps the importing module and its dependents native. Other checked modules remain eligible.
 
 Package names, tsconfig path aliases, default and namespace imports, re-exports and runtime bindings need manual review. The scanner never opens a path supplied by an import. A cycle of module references is allowed when the resulting model fields are acyclic. UC model names must still be unique across the combined draft.
+
+## TypeScript functions
+
+Choose **Models + functions** or **Functions** in Studio, or request `uc migrate ./existing-app --python $python --source`. The scanner reads the source without executing it. For example, alongside the earlier `models.ts` file, create `labels.ts` with these declarations.
+
+```ts
+import type { Product as Entry } from "./models"
+
+export function display(item: Entry, prefix: string): string {
+  return item.available ? prefix + ": " + item.name : "hidden"
+}
+
+export function eligible(n: number): boolean {
+  return n > -1 && n <= 20 || n === 99
+}
+```
+
+Each named exported function needs typed parameters, an explicit scalar result and one direct return. Parameters may be scalars or records. A return can read nested fields, concatenate strings, use Boolean operators, compare numbers, use strict scalar equality or choose between two results with one outer conditional. The importer resolves aliases in the module that owns each field. It preserves grouping and short-circuit evaluation. Keep the expression on the same line as the return keyword or open a parenthesis there.
+
+Use plain data with immutable fields, finite numbers and well-formed Unicode. Getters, proxies and other observable property access are outside the mapping. The importer rejects implicit conversions, object identity, string ordering, numeric addition, array field reads and incompatible returns. These checks report a reason against the function. Unsupported syntax such as calls, loops, default arguments, escaped string literals or an untyped function keeps the whole module native. The expression limit is 64 nodes per function, with a nesting limit of 32 and at most 16 names per field chain.
+
+Use the TypeScript compiler to check the original program separately. UC validates the combined draft for Python, JavaScript and Rust. Review the result before adopting it.
 
 ## Try a schema
 

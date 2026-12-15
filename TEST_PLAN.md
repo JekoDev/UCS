@@ -1,5 +1,7 @@
 # Test plan
 
+Compare the original typed TypeScript functions under Node with generated Python, JavaScript and Rust. Exercise nested aliases, Boolean precedence, strict comparisons, numeric boundaries and conditional strings. Reject object equality, implicit coercion, unbound names, unknown fields and a newline directly after return. Check Studio model-only and combined drafts separately.
+
 Check relative TypeScript model imports in sibling and parent folders, direct and inline type aliases, directory index files, missing exports, competing files, invalid dependencies and acyclic records across cyclic module imports. Verify that missing dependencies propagate and that independent modules remain available.
 
 Import TypeScript interfaces and object type aliases with forward references, comments, readonly arrays and quoted keys. Check field order and constructor use on all three targets. Reject partial files, optional fields, methods, unresolved names and cycles. Verify Windows wizard review and creation alongside Python candidates.

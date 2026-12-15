@@ -90,3 +90,17 @@ test("TypeScript type import details point to the source export and preserve loc
   assert.ok(details.includes("L2 · Label as Title → models/index.ts:7"));
   assert.ok(details.includes("L2 · Price → models/index.ts:9"));
 });
+
+test("typed TypeScript function candidates show their input assumptions and native reasons", () => {
+  const file = {path:"logic.ts", language:"TypeScript", status:"function-candidate",
+    functionNote:"Use finite numbers.", symbols:[
+      {kind:"function", name:"ready", line:2, conversion:"function-candidate"},
+      {kind:"function", name:"same", line:3, conversion:"coercion or reference comparison"},
+    ]};
+  const text = describeFile(file);
+  assert.ok(text.includes("Use finite numbers."));
+  assert.ok(text.includes("function ready · L2"));
+  assert.ok(text.includes("Native · coercion or reference comparison"));
+  assert.ok(overview({files:[file], frameworkHints:[], matchingFunctions:[], diagnostics:[], functionCount:1})
+    .includes("TypeScript functions"));
+});

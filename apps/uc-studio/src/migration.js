@@ -1,6 +1,7 @@
 export function describeFile(file) {
   const lines = [file.path, [file.language, file.status, file.reason].filter(Boolean).join(" · ")];
   if (file.schemaNote) lines.push("", file.schemaNote);
+  if (file.functionNote) lines.push("", file.functionNote);
   if (file.packageName) lines.push("Package  " + file.packageName);
   if (file.declaredFrameworks?.length) lines.push("Declared frameworks  " + file.declaredFrameworks.join(", "));
   if (file.dependencies) {
@@ -51,6 +52,7 @@ export function overview(report) {
     count("schema-candidate")+" schema files · "+count("native")+" native · "+count("skipped")+" skipped",
     ...(files.some(file => file.schemaNote && file.language === "TypeScript")
       ? ["TypeScript models · immutable values · number → finite Float"] : []),
+    ...(files.some(file => file.functionNote) ? ["TypeScript functions · plain data and finite numbers"] : []),
     "Function candidates  "+(report.functionCount ?? 0),
     "Framework hints  "+(report.frameworkHints.join(", ") || "none"),
     ...(manifests.length ? ["Dependency declarations  " + declared + " · manifests " + manifests.length +
@@ -75,7 +77,7 @@ export async function importWizard({invoke, open, create}) {
       <button type="button" id="mig-source" class="button button-quiet">Browse…</button></div>
     <label class="field-label" for="mig-python">Trusted Python interpreter · from PATH</label>
     <select id="mig-python"></select>
-    <p class="modal-note">Analyze runs the selected interpreter in isolated mode. It reads Python code, TypeScript model declarations and dependency files without running the project. Choose a trusted installation outside the source folder.</p>
+    <p class="modal-note">Analyze runs the selected interpreter in isolated mode. It reads Python code, TypeScript models and typed functions and dependency files without running the project. Choose a trusted installation outside the source folder.</p>
     <div class="mig-row"><button type="button" class="button button-secondary" id="mig-scan" disabled>Analyze project</button>
       <span role="status" id="mig-status">Finding Python…</span></div>
     <section hidden id="mig-results">
