@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+The Python import wizard and CLI report declared dependencies from requirements files and standard pyproject.toml tables, including entries that need manual review.
+
 Studio avoids repeated source and output scans during live preview and ignores late validation replies after the user confirms exit.
 
 Python migration now supports `any` and `all` with Boolean lists and generator expressions in assignments, returns and direct conditions.

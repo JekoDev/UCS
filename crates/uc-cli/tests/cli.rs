@@ -6524,3 +6524,67 @@ print(guarded("a!"));"#;
     assert!(String::from_utf8_lossy(&trap.stderr).contains("UC index out of bounds"));
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn migrate_reports_declarations_without_following_references_or_copying_private_urls() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable); print(int(sys.version_info >= (3,11)))"]).output().unwrap();
+    let output = String::from_utf8(exe.stdout).unwrap();
+    let mut lines = output.lines();
+    let exe = lines.next().unwrap();
+    let toml = lines.next() == Some("1");
+    let dir = sandbox();
+    let requirements = r#"# dependencies
+FastAPI[standard]>=0.110, <1 ; python_version >= "3.10"
+widget @ https://example.invalid/widget.whl?key=DO_NOT_COPY
+--extra-index-url https://example.invalid/DO_NOT_COPY/
+-r ../DO_NOT_COPY.txt
+requests==2.32.0 # DO_NOT_COPY
+./DO_NOT_COPY
+"#;
+    let metadata = r#"[project]
+dependencies = ["httpx~=0.27", "name @ https://example.invalid/DO_NOT_COPY"]
+[project.optional-dependencies]
+tests = ["pytest>=8"]
+[dependency-groups]
+lint = ["ruff", {include-group = "other"}]
+"#;
+    fs::create_dir(dir.join("sub")).unwrap();
+    let inputs = [
+        ("requirements-dev.txt", requirements),
+        ("pyproject.toml", metadata),
+        ("sub/pyproject.toml", "[invalid"),
+        ("logic.py", "def answer() -> int:\n    return 42\n"),
+    ];
+    for (name, body) in inputs { fs::write(dir.join(name), body).unwrap(); }
+    let out = invoke(&dir, &["migrate",".","--python",exe]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("DO_NOT_COPY"));
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["functionCount"], 1);
+    let file = |path: &str| report["files"].as_array().unwrap().iter().find(|f| f["path"] == path).unwrap();
+    let req = file("requirements-dev.txt");
+    assert_eq!(req["dependencies"].as_array().unwrap().len(), 3, "{req}");
+    assert_eq!(req["dependencies"][0], serde_json::json!({
+        "name":"FastAPI", "extras":["standard"], "constraint":">=0.110,<1",
+        "conditional":true, "line":2, "group":"requirements"
+    }));
+    assert_eq!(req["dependencies"][1]["directReference"], true);
+    assert_eq!(req["dependencies"][2]["name"], "requests");
+    assert_eq!(req["unparsedDependencies"], 3);
+    let pyproject = file("pyproject.toml");
+    if toml {
+        let deps = &pyproject["dependencies"];
+        assert_eq!(deps[0]["constraint"], "~=0.27");
+        assert_eq!(deps[1]["directReference"], true);
+        assert_eq!(deps[2]["group"], "extra/tests");
+        assert_eq!(deps[3]["group"], "group/lint");
+        assert_eq!(pyproject["unparsedDependencies"], 1);
+        assert_eq!(file("sub/pyproject.toml")["dependencyNotes"][0], "invalid TOML");
+    } else {
+        assert_eq!(pyproject["dependencyNotes"][0], "TOML review requires Python 3.11+");
+    }
+    for (name, body) in inputs { assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), body); }
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 4);
+    fs::remove_dir_all(dir).unwrap();
+}

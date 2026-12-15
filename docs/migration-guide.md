@@ -19,6 +19,17 @@ The first command prints a JSON report. Review the file list and skipped entries
 - `matchingFunctions` groups identical Python function syntax trees, ignoring source positions and comments. Identical functions can still use different global bindings.
 - `models` contains a UC declaration fragment or null. A schema candidate is a structural mapping only. Review value ranges, immutability and serialization before adopting it. If the combined schema fails validation, inspect `diagnostics` for target and candidate line information. No partial schema is emitted.
 
+## Declared dependencies
+
+Select a requirements file or `pyproject.toml` in Studio to see the declarations in that file. The overview counts declarations, so a package listed in two files counts twice. Imports and framework hints remain separate. The scanner does not resolve installed versions, follow includes, evaluate environment markers or access package indexes.
+
+- `requirements.txt` and variants such as `requirements-dev.txt` report one-line package names, extras, common numeric version constraints and source line numbers.
+- With Python 3.11 or later, the interpreter's standard TOML reader also checks `project.dependencies`, `project.optional-dependencies` and `dependency-groups`. Earlier interpreters keep the file in the inventory with a review note.
+- Each recognized file has a `dependencies` list. For example, `httpx[http2]>=0.27 ; python_version >= "3.10"` records the package name, extra, constraint and a conditional flag. The marker text is omitted. A named direct reference written as `name @ URL` records only the declaration metadata and a direct-reference flag.
+- Check `unparsedDependencies` and `dependencyNotes` for unsupported lines, options, includes, malformed tables and review limits. Tool-specific settings, lockfiles, build requirements and transitive dependencies need separate review. An empty list does not prove that the project has no dependencies.
+
+The parser accepts a bounded subset of package syntax. It reads at most 1 MiB per manifest and 4 MiB of manifest data per scan, with at most 1,000 recognized declarations per file and 10,000 overall. Check skipped files as well as manifest notes before sharing the report.
+
 ## Try a schema
 
 Put this in a separate Python module in the inspected directory.

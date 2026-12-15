@@ -1,5 +1,16 @@
 export function describeFile(file) {
   const lines = [file.path, [file.language, file.status, file.reason].filter(Boolean).join(" · ")];
+  if (file.dependencies) {
+    lines.push("", "Declared dependencies · " + file.dependencies.length);
+    for (const dep of file.dependencies) {
+      const extras = dep.extras?.length ? "[" + dep.extras.join(", ") + "]" : "";
+      const label = dep.name + extras + (dep.constraint ?? "");
+      lines.push([label, dep.group, dep.conditional && "conditional", dep.directReference && "direct reference",
+        dep.line && "L" + dep.line].filter(Boolean).join(" · "));
+    }
+    if (file.unparsedDependencies) lines.push("Review manually · " + file.unparsedDependencies + " entries");
+    for (const note of file.dependencyNotes ?? []) lines.push("Review · " + note);
+  }
   if (file.imports?.length) lines.push("", "Imports", ...file.imports);
   for (const symbol of file.symbols ?? []) {
     lines.push("", symbol.kind+" "+symbol.name+" · L"+symbol.line);
@@ -18,11 +29,16 @@ export function describeFile(file) {
 
 export function overview(report) {
   const files = report.files.filter(f => f.status !== "directory");
+  const manifests = files.filter(file => file.dependencies);
+  const declared = manifests.reduce((total, file) => total + file.dependencies.length, 0);
+  const review = manifests.filter(file => file.unparsedDependencies || file.dependencyNotes?.length).length;
   const count = status => files.filter(f => f.status === status).length;
   return [
     count("schema-candidate")+" schema files · "+count("native")+" native · "+count("skipped")+" skipped",
     "Function candidates  "+(report.functionCount ?? 0),
     "Framework hints  "+(report.frameworkHints.join(", ") || "none"),
+    ...(manifests.length ? ["Dependency declarations  " + declared + " · manifests " + manifests.length +
+      (review ? " · review " + review : "")] : []),
     "Matching function groups  "+report.matchingFunctions.length,
     ...report.matchingFunctions.map(group => group.map(f => f.path+":"+f.line+" "+f.name).join("  ≈  ")),
     ...report.diagnostics.map(d => [d.target,d.code,d.line && "L"+d.line,d.message].filter(Boolean).join(" · ")),

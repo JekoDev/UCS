@@ -1,5 +1,7 @@
 # Target capabilities
 
+Python project inspection reads common requirements files and uses the selected Python 3.11+ interpreter for standard TOML dependency tables. These declarations are report metadata only. Generated programs for Python, JavaScript and Rust do not install or reference the listed packages automatically.
+
 Python migration emits UC loops for Boolean `any` and `all` on all three targets. Generator expressions stop as soon as the result is known. List comprehensions build the complete array first. The generated code requires no target-specific iterator runtime.
 
 Python migration lowers scalar list comprehensions to UC loops with Boolean filters and immutable array extension for Python, JavaScript and Rust. The generated loops use the existing reverse mappings. They do not reconstruct the original Python comprehension.

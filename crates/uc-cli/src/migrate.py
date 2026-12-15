@@ -4,6 +4,7 @@ from collections import Counter
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 import stat
 import sys
@@ -892,10 +893,113 @@ def inspect_module(source, item, duplicates, frameworks):
     return models, functions, module_bindings(tree.body)
 
 
+# Record only a bounded subset of declaration metadata. Never pass through
+# source lines, option arguments, marker text, paths or private index URLs.
+PACKAGE = r"[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,126}[A-Za-z0-9])?"
+REQUIREMENT = re.compile(r"(" + PACKAGE + r")(?:\s*\[([A-Za-z0-9_., -]+)\])?\s*(.*)")
+VERSION = re.compile(r"(?:~=|==|!=|<=|>=|<|>)\s*[0-9][A-Za-z0-9.*!+_-]{0,63}")
+
+
+def dependency_record(text, group, line):
+    if not isinstance(text, str) or len(text) > 4096 or not text.isprintable():
+        return None
+    declaration, marker, _ = text.strip().partition(";")
+    match = REQUIREMENT.fullmatch(declaration.strip())
+    if not match:
+        return None
+    name, extras, rest = match.groups()
+    record = dict(name=name, group=group, conditional=bool(marker))
+    if line:
+        record["line"] = line
+    if extras:
+        entries = [part.strip() for part in extras.split(",")]
+        if len(entries) > 16 or not all(re.fullmatch(PACKAGE, part) for part in entries):
+            return None
+        record["extras"] = entries
+    if rest.startswith("@") and " @ " in declaration:
+        record["directReference"] = True
+    elif rest:
+        parts = [part.strip() for part in rest.split(",")]
+        if len(parts) > 8 or not all(VERSION.fullmatch(part) for part in parts):
+            return None
+        record["constraint"] = ",".join(parts)
+    return record
+
+
+def inspect_dependencies(source, item, budget):
+    records, notes = [], set()
+    item.update(status="native", dependencies=records)
+    skipped = 0
+
+    def add(text, group, line=None):
+        nonlocal skipped
+        if len(records) >= 1000 or budget[0] == 0:
+            notes.add("dependency limit reached")
+            return
+        record = dependency_record(text, group, line)
+        if record:
+            records.append(record)
+            budget[0] -= 1
+        else:
+            skipped += 1
+
+    if item["language"] == "TOML":
+        try:
+            import tomllib
+        except ImportError:
+            notes.add("TOML review requires Python 3.11+")
+        else:
+            try:
+                config = tomllib.loads(source)
+            except (ValueError, RecursionError):
+                notes.add("invalid TOML")
+                config = {}
+            project = config.get("project", {})
+            if not isinstance(project, dict):
+                notes.add("invalid project table")
+                project = {}
+            if project.get("dynamic"):
+                notes.add("review dynamic project metadata")
+            tool = config.get("tool")
+            if isinstance(tool, dict) and "poetry" in tool:
+                notes.add("review Poetry settings separately")
+            groups = [("runtime", project.get("dependencies", []))]
+            for prefix, section in [("extra", project.get("optional-dependencies", {})),
+                                    ("group", config.get("dependency-groups", {}))]:
+                if not isinstance(section, dict):
+                    notes.add("invalid dependency table")
+                    continue
+                for name, entries in section.items():
+                    if re.fullmatch(PACKAGE, name):
+                        groups.append((prefix + "/" + name, entries))
+                    else:
+                        notes.add("unsupported group name")
+            for group, entries in groups:
+                if isinstance(entries, list):
+                    for entry in entries:
+                        add(entry, group)
+                else:
+                    notes.add("expected a dependency list")
+    else:
+        continuation = False
+        for line, raw in enumerate(source.splitlines(), 1):
+            text = raw.strip()
+            previous, continuation = continuation, text.endswith("\\")
+            if previous or continuation:
+                notes.add("review multiline requirements")
+            elif len(text) > 4096:
+                notes.add("review long requirements")
+            elif text and not text.startswith("#"):
+                add(re.split(r"\s+#", text, maxsplit=1)[0], "requirements", line)
+    item.update(dependencyNotes=sorted(notes), unparsedDependencies=skipped)
+
+
 def scan(root):
     files, models, duplicates, frameworks = [], [], {}, set()
     records, modules = [], {}
     remaining = 16 * 1024 * 1024
+    dependency_budget = [10000]
+    metadata_remaining = 4 * 1024 * 1024
     pending = [(root, 0)]
     while pending:
         directory, depth = pending.pop()
@@ -918,19 +1022,36 @@ def scan(root):
                         pending.append((path, depth + 1))
                 elif not stat.S_ISREG(meta.st_mode):
                     item["reason"] = "special-file"
-                elif path.suffix.lower() != ".py":
-                    item.update(status="native", language=LANGUAGES.get(path.suffix.lower(), "Other"))
                 else:
-                    item["language"] = "Python"
+                    name = path.name.lower()
+                    if name == "pyproject.toml":
+                        item["language"] = "TOML"
+                    elif re.fullmatch(r"requirements(?:[-_.][a-z0-9_.-]+)?\.txt", name):
+                        item["language"] = "Requirements"
+                    elif path.suffix.lower() == ".py":
+                        item["language"] = "Python"
+                    else:
+                        item.update(status="native", language=LANGUAGES.get(path.suffix.lower(), "Other"))
+                        continue
                     if meta.st_size > 1024 * 1024:
                         item["reason"] = "size"
                         continue
+                    if item["language"] != "Python":
+                        if meta.st_size > metadata_remaining:
+                            item["reason"] = "metadata budget"
+                            continue
+                        metadata_remaining -= meta.st_size
                     with path.open("rb") as stream:
                         data = stream.read(1024 * 1024 + 1)
-                    remaining -= len(data)
+                    if item["language"] == "Python":
+                        remaining -= len(data)
                     if remaining < 0 or len(data) != meta.st_size:
                         raise ValueError("size limit or source changed")
-                    schemas, logic, bindings = inspect_module(data.decode("utf-8-sig"), item, duplicates, frameworks)
+                    source = data.decode("utf-8-sig")
+                    if item["language"] != "Python":
+                        inspect_dependencies(source, item, dependency_budget)
+                        continue
+                    schemas, logic, bindings = inspect_module(source, item, duplicates, frameworks)
                     models.extend(schemas)
                     records.extend(logic)
                     modules[item["path"]] = bindings

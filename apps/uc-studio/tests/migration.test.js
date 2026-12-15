@@ -33,3 +33,20 @@ test("function details link call lines to the original native definition", () =>
     conversion:"function-candidate",calls:[{line:3,name:"clamp",path:"limits.py",targetLine:7}]}]});
   assert.ok(details.includes("L3 → clamp · limits.py:7"));
 });
+
+test("declared packages retain constraints, group and review status apart from source imports", () => {
+  const file = {path:"requirements-dev.txt", status:"native", dependencies:[
+    {name:"FastAPI", extras:["standard"], constraint:">=0.110,<1", line:2, group:"requirements", conditional:true},
+    {name:"widget", directReference:true, group:"extra/tests"},
+  ], unparsedDependencies:2, dependencyNotes:["review multiline requirements"]};
+  const summary = overview({files:[file, {status:"native", imports:["flask"]}],
+    frameworkHints:[], matchingFunctions:[], diagnostics:[]});
+  assert.match(summary, /Dependency declarations  2 · manifests 1 · review 1/);
+  const details = describeFile(file);
+  assert.ok(details.includes("FastAPI[standard]>=0.110,<1 · requirements · conditional · L2"));
+  assert.ok(details.includes("widget · extra/tests · direct reference"));
+  assert.ok(details.includes("Review manually · 2 entries"));
+  assert.ok(details.includes("Review · review multiline requirements"));
+  assert.ok(describeFile({path:"pyproject.toml", dependencies:[], dependencyNotes:["invalid TOML"]})
+    .includes("Review · invalid TOML"));
+});

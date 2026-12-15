@@ -1,5 +1,7 @@
 # UC progress
 
+The CLI and Studio import wizard list [declared Python dependencies](docs/migration-guide.md#declared-dependencies) separately from observed imports. Package groups, constraints, conditional flags and manual review counts are available per file. Resolution and installation remain outside the scan.
+
 Studio stores live diagnostics only for paths with findings. It reuses the display records for each compiler reply and skips output indexing when only sources are open. Final window shutdown invalidates pending checks and cancels preview timers. A failed shutdown schedules a fresh validation.
 
 Reverse preview, apply and undo now cover generated array appends with supported operands. Concurrent changes to the input array and the appended value can merge independently.

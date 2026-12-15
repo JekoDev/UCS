@@ -44,6 +44,7 @@ async function runPreview() {
     if (stage === "migration") {
       mkdirSync(join(root, "existing"));
       writeFileSync(join(root,"existing/models.py"),schema);
+      writeFileSync(join(root,"existing/requirements.txt"),"fastapi>=0.100\n-r other.txt\n");
       writeFileSync(join(root,"existing/api.py"),"import fastapi\nfrom rules import positive as valid\n@app.get('/items')\ndef items(): return []\ndef ready(count: int) -> bool:\n    return valid(count)\n");
       writeFileSync(join(root,"existing/rules.py"),"def positive(count: int) -> bool:\n    return count > 0\n");
     }
@@ -186,7 +187,8 @@ async function runPreview() {
     const state = JSON.parse(readFileSync(join(config, "state.json"), "utf8"));
     if (stage === "migration") {
       assert.equal(basename(state.last_workspace),"imported-project");
-      assert.deepEqual(readdirSync(join(root,"existing")).sort(),["api.py","models.py","rules.py"]);
+      assert.deepEqual(readdirSync(join(root,"existing")).sort(),["api.py","models.py","requirements.txt","rules.py"]);
+      assert.equal(readFileSync(join(root,"existing/requirements.txt"),"utf8"),"fastapi>=0.100\n-r other.txt\n");
       assert.equal(readFileSync(join(root,"existing/models.py"),"utf8"),schema);
       assert.match(readFileSync(join(root,"imported-project/src/imported.uc"),"utf8"),/tags: Array<String>/);
       assert.match(readFileSync(join(root,"imported-project/src/imported.uc"),"utf8"),/export fn ready/);
