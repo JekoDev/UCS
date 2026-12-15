@@ -1,5 +1,7 @@
 # UC progress
 
+The CLI supports [direct execution](docs/direct-run.md) of UC files, projects and tests. The [agent setup guide](docs/setup.md) covers Windows, macOS and Linux. Database operations still require the Python adapter.
+
 The optional [local chat](docs/local-chat.md) offers four presets across two protocols, one-use request reviews, optional UC selection, project file snapshots from disk or editor, selectable semantic project context and in-memory history, cancellation and token counts. Edit selection supports one reviewed replacement with compiler checks and undo. Real-model conformance, authenticated providers and model tool use remain open.
 
 [First-run setup](IDE_SPEC.md#first-run) now offers local preferences, PATH discovery and example creation. Existing sessions resume their workspace directly. Local provider configuration is optional.

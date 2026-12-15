@@ -60,14 +60,11 @@ jobs:
           UC_TEST_PYTHON: python
           UC_TEST_PYTHON_VERSION: "3.12"
         run: cargo test --locked --workspace
-      - name: Build UC compiler release resource
-        run: cargo build --locked --release -p uc
-      - name: Build UC Studio frontend
+      - name: Build and verify UC and Studio with the agent setup helper
+        run: python scripts/setup-uc.py --studio
+      - name: Check Studio syntax
         working-directory: apps/uc-studio
         run: |
-          npm ci
-          npm test
-          npm run build
           node --check src/main.js
           node --check src/uc-language.js
       - name: Test UC Studio backend

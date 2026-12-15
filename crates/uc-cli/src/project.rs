@@ -86,25 +86,33 @@ impl AgentSymbolFilter {
     }
 }
 
-pub fn debug_map(args: &[OsString]) -> Result<i32, String> {
-    const USAGE: &str = "usage: uc debug-map <uc.project|file.uc> [--target python|javascript|rust] [--test NAME]";
+pub fn launch(args: &[OsString], direct: bool) -> Result<i32, String> {
+    let usage = if direct {
+        "usage: uc run <file.uc|uc.project> [--target python|javascript|rust] [--test NAME] [--steps N]"
+    } else {
+        "usage: uc debug-map <uc.project|file.uc> [--target python|javascript|rust] [--test NAME]"
+    };
+    let mut steps = None;
     let mut args = args.iter();
-    let path = PathBuf::from(args.next().ok_or(USAGE)?);
+    let path = PathBuf::from(args.next().ok_or(usage)?);
     let (mut target, mut test) = (None, None);
     while let Some(flag) = args.next() {
-        let value = args.next().and_then(|v| v.to_str()).ok_or(USAGE)?;
+        let value = args.next().and_then(|v| v.to_str()).ok_or(usage)?;
         match flag.to_str() {
-            Some("--target") if target.is_none() => target = Some(Target::parse(value).ok_or(USAGE)?),
+            Some("--steps") if direct && steps.is_none() => {
+                steps = Some(value.parse::<u64>().ok().filter(|n| *n > 0).ok_or(usage)?);
+            }
+            Some("--target") if target.is_none() => target = Some(Target::parse(value).ok_or(usage)?),
             Some("--test") if test.is_none() => test = Some(value),
-            _ => return Err(USAGE.into()),
+            _ => return Err(usage.into()),
         }
     }
     let (sources, split, target) = if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("uc")) {
         let source = fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-        (vec![SourceUnit { path:path.file_name().and_then(|s| s.to_str()).ok_or(USAGE)?.into(), source }],
+        (vec![SourceUnit { path:path.file_name().and_then(|s| s.to_str()).ok_or(usage)?.into(), source }],
             false, target.unwrap_or(Target::Python))
     } else {
-        if path.file_name().is_none_or(|name| name != PROJECT_FILE) { return Err(USAGE.into()); }
+        if path.file_name().is_none_or(|name| name != PROJECT_FILE) { return Err(usage.into()); }
         let project = resolve_project(path)?;
         let selected = target.unwrap_or(project.config.target);
         if !project.config.targets.contains(&selected) { return Err("target is not configured in this project".into()); }
@@ -115,6 +123,9 @@ pub fn debug_map(args: &[OsString]) -> Result<i32, String> {
         super::print_diagnostics(Path::new(&issue.path), std::slice::from_ref(&issue.diagnostic), false);
     }
     let Some(suite) = suite else { return Ok(1); };
+    if direct {
+        return crate::execute::execute(&suite, test, steps.unwrap_or(10_000_000));
+    }
     let (program, marks) = uc_core::source_map::debug_program(&suite, test)
         .ok_or("unknown @test function for selected target")?;
     let inputs: Vec<_> = sources.iter().map(|unit| serde_json::json!({

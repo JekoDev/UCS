@@ -16,6 +16,45 @@ The product page address is reserved for deployment. Until then, open [the local
 
 [**☕ Buy me a coffee**](https://buymeacoffee.com/leafypaw) · Support UC Studio development with a voluntary contribution.
 
+## Lass deinen Agenten UC einrichten
+
+Kopiere diesen Auftrag in deinen Coding-Agenten. Für die reine Kommandozeile ersetze „UC und UC Studio“ durch „nur die UC-CLI“ und überspringe den App-Build.
+
+```text
+Richte UC und UC Studio lokal für mein Betriebssystem ein. Verwende
+https://github.com/JekoDev/UCS und lies README.md und docs/setup.md.
+Erkenne Betriebssystem, Architektur, Shell und vorhandene Werkzeuge.
+Nutze eine frische Arbeitskopie. Bewahre vorhandene Projekte und Einstellungen.
+Installiere fehlende Voraussetzungen passend zum System. Frage vor Adminrechten
+oder globalen Änderungen. Verwende scripts/setup-uc.py wie dokumentiert.
+Prüfe uc --version, uc check und uc run mit examples/hello.uc. Kontrolliere
+die Ausgabe und bei Studio auch den App-Build. Nenne mir die tatsächlichen
+Pfade, passende Startbefehle für meine Shell und offene Probleme. Richte keinen
+KI-Dienst ein und lade keine meiner Projektdateien hoch.
+```
+
+[Anleitung für Windows, macOS und Linux](docs/setup.md) · [UC direkt ausführen](docs/direct-run.md)
+
+<details>
+<summary>Let your agent set up UC</summary>
+
+```text
+Set up UC and UC Studio locally from https://github.com/JekoDev/UCS.
+Read README.md and docs/setup.md. Detect my OS, architecture, shell and tools.
+Use a fresh checkout. Preserve existing projects and settings. Install missing
+prerequisites for my system. Ask before privileged or global changes.
+Use scripts/setup-uc.py as documented. Verify uc --version, uc check and
+uc run with examples/hello.uc. Check the output and the Studio build.
+Report actual paths, launch commands for my shell and any remaining issues.
+Do not configure AI services or upload my project files.
+```
+
+</details>
+
+## Run UC directly
+
+With the built compiler on your PATH, run `uc run examples/hello.uc`. UC executes the checked program in memory with no target runtime or generated files. [Run projects and tests](docs/direct-run.md).
+
 ## Local chat
 
 Studio can [connect to a local model](docs/local-chat.md) after you review and approve a request. This is optional and disabled by default.

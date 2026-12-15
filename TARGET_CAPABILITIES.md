@@ -1,5 +1,7 @@
 # Target capabilities
 
+[Direct execution](docs/direct-run.md) supports standalone UC and resolved projects, including a named test, with no external target process. The target profile selects declarations. Database operations are rejected and no HTTP adapter is started.
+
 Studio's [local chat](docs/local-chat.md) is independent of the Python, JavaScript and Rust targets. No compiler path calls a model. Explicit file attachments support UC sources across all targets. Optional project context uses the compiler graph for the active target to summarize calls, imports, models and API handlers. Studio can validate a replacement from an optional model against every configured target before and after diff approval.
 
 The [setup wizard](IDE_SPEC.md#first-run) shows Python, Node.js and Rust PATH candidates without execution. Its target preference initializes new projects only. Framework templates still require Python.

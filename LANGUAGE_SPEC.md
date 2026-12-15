@@ -3,6 +3,10 @@
 Status: working language specification, 15 December 2026
 This specification retains the v0.1 baseline and defines the implemented v0.2 Float, v0.3 immutable-array, v0.4 Unicode string-length, v0.5 Unicode string-indexing, v0.6 array-iteration, v0.7 loop control, v0.8 string iteration, v0.9 assertions, v0.10 array equality, v0.11 API routes, v0.12 models, v0.13 model arrays, v0.14 model equality, v0.15 model responses, v0.16 JSON requests, v0.17 database reads, v0.18 database writes and v0.19 array append. It is not a complete specification of every feature in the product request. A feature absent from this document is unsupported until a later version defines its syntax and semantics.
 
+## Direct execution
+
+[uc run](docs/direct-run.md) evaluates the same target-filtered typed program as the test and debug tools. Arguments evaluate once from left to right. Logical operators short-circuit. Every function call has a separate local frame. Arrays and model records are immutable and compare structurally. String indexing and iteration use Unicode scalars. Numeric checks and output follow this specification. Interpreter resource limits and unavailable database adapters are explicit execution failures.
+
 ## 1. Design goals
 
 The initial UC subset must be easy to read, statically checkable, deterministic, and small enough to implement with precise diagnostics. The compiler rejects unsupported syntax and semantics; it must not guess a translation. Generated Python, JavaScript, and Rust source remain ordinary editable target-language files and do not require a separate UC runtime installation.

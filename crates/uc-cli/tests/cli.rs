@@ -7501,3 +7501,137 @@ fn plugin_rejects_bad_contracts_and_missing_coverage() {
     }
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn direct_run_executes_without_a_target_runtime_or_file_writes() {
+    let root = sandbox();
+    for (name, expected) in [
+        ("hello", "Hello, LeafyPaw\nHello, LeafyPaw\n"),
+        ("models", "title\nleft\nright\nMaple leaf\n7\n9\ntitle\nM\n"),
+        ("array_equality", "left\nright\nok\n"),
+        ("loop_control", "1\n3\n4\n11\n13\n31\n33\n"),
+        ("string_iteration", "A\n🌱\ne\n\u{301}\ntrue\n"),
+        ("unicode_index", "true\ntrue\ntrue\n1\n"),
+        ("unicode_length", "3\n2\n3\n"),
+        ("assertions", "Checks passed\n"),
+        ("arrays", "Fern\n3\n0\n"),
+        ("array_iteration","8\n13\n21\n"),
+        ("api_models", "Maple\n"),
+        ("api", "Hello, UC\n"),
+    ] {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples").join(format!("{name}.uc"));
+        fs::copy(path, root.join("sample.uc")).unwrap();
+        let before = snapshot_tree(&root);
+        let out = Command::new(env!("CARGO_BIN_EXE_uc")).current_dir(&root)
+            .env("PATH","").args(["run","sample.uc"]).output().unwrap();
+        assert!(out.status.success(), "{name}: {}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(String::from_utf8(out.stdout).unwrap().replace("\r\n","\n"),expected,"{name}");
+        assert_eq!(snapshot_tree(&root),before);
+    }
+}
+
+#[test]
+fn direct_run_preserves_order_scopes_and_numeric_semantics() {
+    let root = sandbox();
+    fs::write(root.join("main.uc"),r#"
+fn trace(n: Int) -> Int { print(n); return n; }
+fn factorial(n: Int) -> Int { if (n <= 1) { return 1; } return n * factorial(n - 1); }
+fn main() {
+    assert(true || trace(99) == 1);
+    assert(!(false && trace(98) == 2));
+    print(trace(3) - trace(1));
+    print(factorial(5));
+    print(-7 / 3);
+    print(-7 % 3);
+    print(-0.0);
+    print(1.0e-7);
+    print(1.0e21);
+    print(-7.5 % 3.0);
+    let initial = [1, 2];
+    let full = arrayAppend(initial, 3);
+    print(length(initial));
+    print(full[2]);
+    for value in full { if (value == 2) { return; } print(value); }
+}"#).unwrap();
+    let out = invoke(&root,&["run","main.uc"]);
+    assert!(out.status.success(),"{}",String::from_utf8_lossy(&out.stderr));
+    assert_eq!(String::from_utf8(out.stdout).unwrap().replace("\r\n","\n"),
+        "3\n1\n2\n120\n-2\n-1\n-0\n1e-7\n1e+21\n-1.5\n2\n3\n1\n");
+}
+
+#[test]
+fn direct_run_checks_projects_and_localizes_runtime_failures() {
+    let root = sandbox();
+    fs::create_dir(root.join("src")).unwrap();
+    fs::write(root.join("uc.project"),"UC-PROJECT 5\ntarget=python\ntargets=python,rust\nsourceRoot=src\noutput=build\nsplit=function\n").unwrap();
+    fs::write(root.join("src/main.uc"),"import \"src/lib.uc\";\nfn main() { greet(); }\n").unwrap();
+    fs::write(root.join("src/lib.uc"),"@target(python) export fn greet() { print(1); }\r\n@target(rust) export fn greet() { print(2); }\r\n@test fn broken() {\r\n    assert(false, \"here\");\r\n}\r\n").unwrap();
+    let before = snapshot_tree(&root);
+    for (target,text) in [("python","1"),("rust","2")] {
+        let out = invoke(&root,&["run","uc.project","--target",target]);
+        assert!(out.status.success(),"{}",String::from_utf8_lossy(&out.stderr));
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(),text);
+    }
+    let out = invoke(&root,&["run","uc.project","--test","broken"]);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("src/lib.uc:4:5:") && err.contains("UC assertion failed: here"),"{err}");
+    assert!(out.stdout.is_empty());
+    for tail in [["--target","javascript"],["--test","greet"],["--steps","0"],["-o","out.py"]] {
+        assert_eq!(invoke(&root,&["run","uc.project",tail[0],tail[1]]).status.code(),Some(2));
+    }
+    assert_eq!(snapshot_tree(&root),before);
+}
+
+#[test]
+fn direct_run_rejects_errors_before_execution_and_traps_at_the_source() {
+    let root = sandbox();
+    for (body,expected) in [
+        ("print(0); missing();","UC20"),
+        ("print(9223372036854775807 + 1);","Int overflow"),
+        ("print(1 / 0);","invalid division"),
+        ("print(2 % 0);","invalid remainder"),
+        ("print(2.0 / -0.0);","Float division by zero"),
+        ("print(1.0e308 * 10.0);","not finite"),
+        ("print(\"🌱\"[1]);","index out of bounds"),
+        ("let a = [1]; print(a[-1]);","index out of bounds"),
+        ("while (true) {}","step limit"),
+    ] {
+        fs::write(root.join("a.uc"),format!("fn main() {{\n{body}\n}}")).unwrap();
+        let out = invoke(&root,&["run","a.uc","--steps","1000"]);
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert!(out.stdout.is_empty() && out.status.code() == Some(1) &&
+            error.contains(expected) && error.contains("a.uc:2:"),"{body}: {error}");
+    }
+    fs::write(root.join("a.uc"),"fn recurse() { recurse(); } fn main() { recurse(); }").unwrap();
+    let out = invoke(&root,&["run","a.uc"]);
+    assert!(String::from_utf8_lossy(&out.stderr).contains("depth limit"),"{out:?}");
+    fs::write(root.join("a.uc"),include_str!("../../../examples/database.uc")).unwrap();
+    let out = invoke(&root,&["run","a.uc"]);
+    assert!(out.stdout.is_empty() && String::from_utf8_lossy(&out.stderr).contains("database adapter"));
+}
+
+#[test]
+fn direct_run_matches_all_generated_runtimes() {
+    let source = r#"
+model Item { id: Int }
+fn main() {
+    let values = arrayAppend([Item(1)], Item(2));
+    print(values == [Item(1),Item(2)]);
+    for item in values { print(item.id); }
+    print(-0.0);
+    print(1.0e21);
+    print(-3.5 % 2.0);
+    print("🌱"[0]);
+    print(9223372036854775807 / 3);
+}
+"#;
+    let root = sandbox();
+    fs::write(root.join("main.uc"),source).unwrap();
+    let direct = invoke(&root,&["run","main.uc"]);
+    assert!(direct.status.success(),"{}",String::from_utf8_lossy(&direct.stderr));
+    for output in run_optimized_split(source) {
+        assert!(output.status.success(),"{}",String::from_utf8_lossy(&output.stderr));
+        assert_eq!(String::from_utf8_lossy(&output.stdout).replace("\r\n","\n"),
+                   String::from_utf8_lossy(&direct.stdout).replace("\r\n","\n"));
+    }
+}

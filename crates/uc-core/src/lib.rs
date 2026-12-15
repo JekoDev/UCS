@@ -117,6 +117,7 @@ fn generate_entry(typed: &semantic::TypedProgram, target: Target, trace: &mut Tr
 /// A checked target with source-local test locations. Only marked functions
 /// may be selected as the launcher of a standalone test program.
 pub struct TestSuite {
+    segments: Vec<SourceSegment>,
     program: semantic::TypedProgram,
     target: Target,
     cases: Vec<TestCase>,
@@ -138,9 +139,17 @@ impl TestSuite {
                 localize_span(&mut span, segment);
                 TestCase { name:f.name.clone(), path:segment.path.clone(), span }
             }).collect();
-            Self { program, target, cases }
+            Self { program, target, cases, segments }
         });
         (suite, diagnostics)
+    }
+
+    pub fn program(&self) -> &semantic::TypedProgram { &self.program }
+
+    pub fn location(&self, mut span: Span) -> (&str, Span) {
+        let segment = segment_at(&self.segments, span.start.offset).expect("checked node belongs to a source");
+        localize_span(&mut span, segment);
+        (&segment.path, span)
     }
 
     pub fn cases(&self) -> &[TestCase] { &self.cases }
