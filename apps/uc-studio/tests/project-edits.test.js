@@ -1,3 +1,4 @@
+import {ClosedTabs} from "../src/tab-history.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {EditorState} from "@codemirror/state";
@@ -79,4 +80,37 @@ test("coordinated history stays intact on conflict and restores previously dirty
   b.text = "foo() // unsaved";
   assert.ok(redo({state,dispatch}));
   assert.deepEqual([active,a,b].map(doc => doc.text),renamed);
+});
+
+test("reopening an unchanged caller reconnects the original history to the fresh buffer", () => {
+  const tabs = new ClosedTabs();
+  const active = new SourceDocument("decl.uc","fn foo() {}");
+  const caller = new SourceDocument("caller.uc","foo()");
+  const docs = new Map([[active.key,active],[caller.key,caller]]);
+  const edit = {entry:caller,before:"foo()",after:"bar()"};
+  const transaction = {effects:[relatedEdits.of([edit])]};
+  tabs.remember(caller);
+  docs.delete(caller.key);
+  assert.equal(relatedConflict(docs,active,[transaction]),caller.path);
+  const reopened = tabs.restore(new SourceDocument(caller.path,"foo()"));
+  docs.set(caller.key,reopened);
+  assert.equal(relatedConflict(docs,active,[transaction]),null);
+  assert.ok(applyRelated(docs,[edit]));
+  assert.equal(reopened.text,"bar()");
+  assert.equal(reopened.dirty,true);
+  assert.equal(caller.text,"foo()");
+  assert.equal(docs.get(caller.key),reopened);
+  reopened.diskStatus = "changed";
+  const inverse = {entry:caller,before:"bar()",after:"foo()"};
+  assert.equal(applyRelated(docs,[inverse]),false);
+  assert.equal(reopened.text,"bar()");
+  reopened.diskStatus = "";
+  assert.ok(applyRelated(docs,[inverse]));
+  assert.equal(reopened.dirty,false);
+  tabs.remember(reopened);
+  const changed = tabs.restore(new SourceDocument(caller.path,"foo() // new"));
+  docs.set(caller.key,changed);
+  changed.text = "foo()";
+  assert.equal(relatedConflict(docs,active,[transaction]),caller.path);
+  assert.equal(applyRelated(docs,[edit]),false);
 });

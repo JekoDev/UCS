@@ -22,7 +22,7 @@ import { previewBase, previewFiles, syncPreviewTabs, validationInput, previewRes
 import { applyRelated, relatedConflict, relatedEdits, relatedHistory, renamePlan } from "./project-edits.js";
 import { constructorEdits, modelDialog, modelInsertion } from "./model-edit.js";
 import { architecture } from "./architecture.js";
-import { bindSourceView, rememberSourceView, resumeSource } from "./tab-history.js";
+import { ClosedTabs, bindSourceView, rememberSourceView, resumeSource } from "./tab-history.js";
 import { adjacentProblem, offsetForColumn, problemPosition } from "./problem-navigation.js";
 import { createSidePreview, destinationFile, preferredFile, revealLine, sourceLocation, targetFiles } from "./side-preview.js";
 import {
@@ -51,6 +51,7 @@ const MAX_RECOVERY_BUFFER_FILES = 128;
 const MAX_RECOVERY_BUFFER_BYTES = 32 * 1024 * 1024;
 const MAX_SOURCE_BUFFER_BYTES = 10 * 1024 * 1024;
 const documents = new Map();
+const closedTabs = new ClosedTabs();
 let liveDiagnostics = null;
 const logEntries = [];
 const editorEditability = new Compartment();
@@ -1134,7 +1135,7 @@ async function jumpFromPreview(view, { identifier, path, line }) {
       return;
     }
     if (sourceKey !== key) {
-      documents.set(sourceKey, source);
+      documents.set(sourceKey, closedTabs.restore(source));
       activateDocument(sourceKey);
     }
     const pos = lspOffset(editorView.state, location);
@@ -2937,6 +2938,7 @@ async function reloadOpenDocumentsAfterGitChange(snapshot, changeDescription) {
   }));
 
   const warnings = refreshed.map((item) => item.warning).filter(Boolean);
+  closedTabs.clear();
   documents.clear();
   for (const item of refreshed) {
     if (item.entry) documents.set(item.entry.key, item.entry);
@@ -4763,6 +4765,7 @@ function renderFileTabs() {
   fileTabs.replaceChildren();
   let tabIndex = 0;
   for (const [key, docEntry] of documents) {
+    closedTabs.forget(key);
     const tab = document.createElement("button");
     tab.type = "button";
     tab.disabled = actionBusy;
@@ -4985,6 +4988,8 @@ function closeDocument(key) {
   if (index < 0) return;
   const wasActive = activeKey === key;
   const closing = documents.get(key);
+  if (wasActive && editorView) rememberSourceView(editorView);
+  closedTabs.remember(closing);
   documents.delete(key);
   if (closing.dirty) {
     validationSequence++;
@@ -5042,6 +5047,21 @@ function returnToSource() {
   if (path) void openSource(path);
 }
 
+function lastClosedTab() {
+  return project && closedTabs.next(project.files, displayedOutputs());
+}
+
+async function reopenClosedTab() {
+  if (actionBusy || windowClose.pending || document.querySelector("dialog[open]")) return;
+  const tab = lastClosedTab();
+  if (!tab) return showToast("No recently closed tabs in this project.", "info");
+  if (tab.kind === "source") await openSource(tab.path);
+  else {
+    const output = displayedOutputs().find(item => item.path === tab.path);
+    if (output) openOutput(output);
+  }
+}
+
 async function openSource(path) {
   const current = navigation.beginRead();
   let reading = false;
@@ -5060,7 +5080,7 @@ async function openSource(path) {
       activateDocument(key);
       return true;
     }
-    documents.set(key, new SourceDocument(path, contents));
+    documents.set(key, closedTabs.restore(new SourceDocument(path, contents)));
     activateDocument(key);
     return true;
   } catch (error) {
@@ -5975,6 +5995,7 @@ function availableCommands() {
     { label: "Toolchains and versions…", category: "Build", enabled: !actionBusy, run: openToolchains },
     { label: "Open project…", category: "Workspace", enabled: !actionBusy, run: chooseProject },
     { label: "Create project…", category: "Workspace", enabled: !actionBusy, run: openCreateDialog },
+    { label: "Reopen closed tab", category: "Navigation", enabled: !actionBusy && Boolean(lastClosedTab()), run: reopenClosedTab },
     { label: "Quick open file…", category: "Navigation", enabled: Boolean(project) && !actionBusy, run: openQuickOpen },
     { label: "Find in files…", category: "Navigation", enabled: Boolean(project) && !actionBusy, run: openFindInFiles },
     { label: "Find in current file…", category: "Editor", enabled: Boolean(active), run: () => openSearchPanel(editorView) },
@@ -6395,6 +6416,7 @@ function resetOpenDocuments() {
   autoGenerationDeadline = 0;
   autoGenerationTimer = null;
   liveDiagnostics = null;
+  closedTabs.clear();
   documents.clear();
   activeKey = null;
   navigation.reset();
@@ -6605,6 +6627,11 @@ window.addEventListener("keydown", (event) => {
   if (key === "q" && !event.shiftKey) {
     event.preventDefault();
     if (!event.repeat && !document.querySelector("dialog[open]:not(#tool-dialog):not(#debug-dialog)")) void windowClose.request();
+    return;
+  }
+  if (key === "t" && event.shiftKey) {
+    event.preventDefault();
+    if (!event.repeat) void reopenClosedTab();
     return;
   }
   if (key === "f" && event.shiftKey) {

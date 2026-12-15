@@ -1,5 +1,7 @@
 # Target capabilities
 
+Studio can reopen recent UC source tabs and generated previews across targets. Generated tabs reopen by path from the current plan. Only unchanged sources with retained snapshots can reconnect coordinated history.
+
 Studio checks rename proposals across configured targets. Undo and redo coordinate the affected UC buffers. Generated files follow the existing manual and automatic generation settings.
 
 Studio restores the saved project preview for every target when the final edited source returns to its saved content. Other unsaved tabs continue to participate in validation.

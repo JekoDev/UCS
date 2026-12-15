@@ -497,6 +497,31 @@ async function checkRenameRestoration(view) {
     throw Error("Expected the declaration and caller to be unsaved");
   if (!undo(view()) || view().state.doc.toString() !== initial || select(".dirty-tab-marker"))
     throw Error("Rename undo did not restore both files");
+  const closeTab = async path => {
+    const selector = `.file-tab[title="src/${path}.uc"]`;
+    select(selector).querySelector(".tab-close").click();
+    await until("close " + path, () => !select(selector));
+  };
+  const shortcut = key => window.dispatchEvent(new KeyboardEvent("keydown",
+    {key, ctrlKey:true, shiftKey:true, cancelable:true}));
+  const cursor = view().state.selection.main.head;
+  await closeTab("usage");
+  redo(view());
+  if (view().state.doc.toString() !== initial || !select("#toast").textContent.includes("usage.uc"))
+    throw Error("Closed caller did not block redo");
+  await closeTab("scroll");
+  shortcut("t");
+  await until("reopen initiating tab", () => view().state.doc.toString() === initial);
+  if (view().state.selection.main.head !== cursor) throw Error("Reopened tab lost its selection");
+  shortcut("p");
+  await until("commands", () => select("#command-palette-dialog").open);
+  const query = select("#command-palette-query");
+  query.value = "Reopen closed tab";
+  query.dispatchEvent(new Event("input",{bubbles:true}));
+  select("#command-palette-results .command-option").click();
+  await until("reopen caller", () => view().state.doc.toString().includes("caller() { section(); }"));
+  select('.file-tab[title="src/scroll.uc"]').click();
+  await until("restored rename history", () => view().state.doc.toString() === initial);
   if (!redo(view()) || document.querySelectorAll(".dirty-tab-marker").length !== 2)
     throw Error("Rename redo did not restore both drafts");
   const open = async (path, expected) => {

@@ -1,5 +1,7 @@
 # UC progress
 
+Studio restores recent clean tabs after checking the saved source text. The command palette and Ctrl/Cmd+Shift+T reopen the latest available tab in the current workspace.
+
 Project renames share one undo and redo step in the initiating Studio tab. A conflict with an independently edited caller leaves the history entry available for retry.
 
 Studio compares each source tab with its saved content on undo, redo and ordinary changes. Returning the last draft to its baseline clears pending generation and restores the generated view without a save.

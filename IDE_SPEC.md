@@ -120,11 +120,13 @@ After 220 ms without edits or cursor movement, a focused UC source tab with one 
 
 ## Structural editing
 
-A rename is one isolated history event in the initiating tab. Verify the original identifier at every UTF-16 range and check the complete proposed source set before opening additional tabs. Preserve caller line endings. Undo and redo for multi-file renames and constructor updates must check tab identity, expected related text and disk-change flags before advancing editor history. A conflict names the file and leaves the event pending. A secondary tab reopened under the same path has a different identity.
+A rename is one isolated history event in the initiating tab. Verify the original identifier at every UTF-16 range and check the complete proposed source set before opening additional tabs. Preserve caller line endings. Undo and redo for multi-file renames and constructor updates must check tab identity, expected related text and disk-change flags before advancing editor history. A conflict names the file and leaves the event pending. Only a verified snapshot for the same path and exact disk contents can reconnect a reopened tab.
 
 The UC syntax tree defines folds inside multiline blocks, array literals and block comments. Delimiters stay visible. A gutter and palette commands control the current fold or all folds in the active UC file. Indentation uses four spaces inside blocks and arrays and aligns closing delimiters to the enclosing level. The editor supports simultaneous selections. Generated previews and busy source editors disable both DOM editing and CodeMirror editing commands.
 
 ## Closing and editor updates
+
+Ctrl/Cmd+Shift+T and Reopen closed tab select the latest available closed tab. Keep up to ten entries in memory within the workspace. Retain source snapshots for up to 8,388,608 UTF-16 code units of saved text in total, prioritizing recent tabs. Older snapshots can fall back to path-only reopen. Reread the file and compare exact text before transferring selection, folds, scroll state, history and the coordinated edit identity to a fresh document. Discarded drafts, unresolved disk changes, missing files and recovered drafts are ineligible. Generated tabs use current output by path. Reset the list on workspace replacement.
 
 Compare the immutable editor document with saved content on edits, undo and redo. Use editor line endings for comparison and retain original disk text when equal. Invalidate the baseline after saves and external updates. Applying a merge or recovery still requires review. Clearing the last draft cancels pending Auto Generate work and restores the project preview and plan. Preserve other modified tabs and disk conflict indicators.
 

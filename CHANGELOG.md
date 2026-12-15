@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Studio reopens recent clean tabs with Ctrl/Cmd+Shift+T. Unchanged source files can resume their history, including coordinated rename and model edits.
+
 Studio now undoes and redoes a function rename across files in one step. A conflicting tab blocks the whole step for renames and model constructor updates.
 
 Studio clears the unsaved marker when edits return to the saved content. Undoing the last draft restores the saved preview and cancels pending Auto Generate work.

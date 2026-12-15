@@ -8,10 +8,16 @@ export const relatedHistory = invertedEffects.of(transaction => transaction.effe
   .map(effect => relatedEdits.of(effect.value.map(({entry,before,after}) =>
     ({entry,before:after,after:before})))));
 
+function currentEntry(documents, entry) {
+  const current = documents.get(entry.key);
+  return current === entry || (entry.historyId && current?.historyId === entry.historyId) ? current : null;
+}
+
 export function applyRelated(documents, edits) {
-  if (edits.some(({entry,before}) => documents.get(entry.key) !== entry ||
+  const targets = edits.map(({entry,before,after}) => ({entry:currentEntry(documents,entry),before,after}));
+  if (targets.some(({entry,before}) => !entry ||
       entry.diskStatus || entry.text !== before)) return false;
-  for (const {entry,after} of edits) {
+  for (const {entry,after} of targets) {
     entry.text = after;
     entry.dirty = after !== entry.savedText;
     documents.set(entry.key,entry);
@@ -28,9 +34,10 @@ export function relatedConflict(documents, active, transactions) {
     if (documents.get(active.key) !== active || active.diskStatus) return active.path;
     pending ??= new Map();
     for (const {entry,before,after} of effect.value) {
-      if (documents.get(entry.key) !== entry || entry.diskStatus ||
-          (pending.get(entry) ?? entry.text) !== before) return entry.path;
-      pending.set(entry, after);
+      const current = currentEntry(documents, entry);
+      if (!current || current.diskStatus ||
+          (pending.get(current) ?? current.text) !== before) return entry.path;
+      pending.set(current, after);
     }
   }
   return null;

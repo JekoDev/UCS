@@ -20,6 +20,7 @@ export function recoveryContentHash(text) {
 // and flatten it once when a consumer needs a string (save, validation, etc.).
 export class SourceDocument {
   #buffer;
+  historyId = {};
   #savedText;
   #savedDoc;
 

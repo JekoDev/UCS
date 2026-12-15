@@ -1,5 +1,7 @@
 # Test plan
 
+Close the caller and declaration after undoing a rename. Check that redo stays blocked until both tabs are open. Restore one with Ctrl/Cmd+Shift+T and the other through Commands. Verify the cursor and multi-file redo. Test exact text, changed line endings, conflicting tabs, discarded drafts, workspace resets, cache limits and current generated paths.
+
 Rename an exported function with a caller in a second file. Undo and redo from the initiating tab. Edit the caller independently, verify the next undo changes neither file, undo the caller edit and retry. Check reopened or missing tabs, disk conflicts, previously unsaved caller text, malformed ranges, CRLF and UTF-16 positions.
 
 Check exact restoration after manual edits, undo, redo and coordinated model edits. Verify Unicode and CRLF, changed save baselines, other unsaved tabs and immutable document comparison without flattening. Exercise split preview, queued Auto Generate cancellation and project switching without an intervening save in the Windows harness.

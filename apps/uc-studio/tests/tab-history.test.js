@@ -4,7 +4,7 @@ import { EditorState, EditorSelection } from "@codemirror/state";
 import { codeFolding, foldEffect, foldedRanges } from "@codemirror/language";
 import { history, undo, redo, undoDepth, redoDepth } from "@codemirror/commands";
 import { SourceDocument } from "../src/source-document.js";
-import { bindSourceView, rememberSourceView, resumeSource } from "../src/tab-history.js";
+import { ClosedTabs, bindSourceView, rememberSourceView, resumeSource } from "../src/tab-history.js";
 
 function open(source) {
   const tab = resumeSource(source);
@@ -86,4 +86,70 @@ test("replacement during or after deactivation invalidates old history even for 
     assert.equal(undoDepth(fresh.state), 0);
     assert.equal(undoDepth(open(new SourceDocument("a.uc", "old!")).state), 0);
   }
+});
+
+test("reopening a clean source restores selection and redo on a fresh document", () => {
+  const tabs = new ClosedTabs();
+  const entry = new SourceDocument("main.uc","hello");
+  let view = open(entry);
+  view.dispatch(view.state.update({selection:{anchor:2}}));
+  append(view, "!");
+  assert.ok(undo(view));
+  rememberSourceView(view);
+  tabs.remember(entry);
+  const reopened = tabs.restore(new SourceDocument(entry.path,"hello"));
+  assert.notEqual(reopened,entry);
+  assert.equal(reopened.historyId,entry.historyId);
+  assert.equal(tabs.next(["main.uc"],[]), null);
+  view = open(reopened);
+  assert.equal(view.state.selection.main.head,2);
+  assert.equal(view.restored,"scroll");
+  assert.ok(redo(view));
+  assert.equal(reopened.text,"hello!");
+});
+
+test("reopen compares exact disk text and forgets mismatches even after a later revert", () => {
+  const tabs = new ClosedTabs();
+  const entry = new SourceDocument("a.uc","a\r\n");
+  rememberSourceView(open(entry));
+  tabs.remember(entry);
+  const changed = tabs.restore(new SourceDocument(entry.path,"a\n"));
+  assert.notEqual(changed.historyId,entry.historyId);
+  assert.equal(open(changed).restored,undefined);
+  assert.notEqual(tabs.restore(new SourceDocument(entry.path,entry.savedText)).historyId,entry.historyId);
+  tabs.remember(entry);
+  tabs.clear();
+  assert.equal(tabs.next([entry.path],[]),null);
+  assert.notEqual(tabs.restore(new SourceDocument(entry.path,entry.savedText)).historyId,entry.historyId);
+});
+
+test("discarded and conflicting tabs cannot bring back previous contents or identity", () => {
+  for (const flags of [{dirty:true},{diskStatus:"changed"},{diskStatus:"unavailable"},{recovered:true}]) {
+    const tabs = new ClosedTabs();
+    const entry = Object.assign(new SourceDocument("a.uc","on disk"),flags);
+    if (flags.dirty) entry.text = "discard me";
+    tabs.remember(entry);
+    assert.equal(tabs.next([entry.path],[]),null);
+    const fresh = tabs.restore(new SourceDocument(entry.path,"on disk"));
+    assert.notEqual(fresh.historyId,entry.historyId);
+    assert.equal(fresh.text,"on disk");
+  }
+});
+
+test("closed tabs are recent-first, bounded, and generated tabs retain only paths", () => {
+  const tabs = new ClosedTabs();
+  const first = new SourceDocument("0.uc","small");
+  tabs.remember(first);
+  for (let i=1;i<=10;i++) tabs.remember(new SourceDocument(i+".uc","a"));
+  assert.equal(tabs.next([first.path],[]),null);
+  const output = {key:"output:app.py",kind:"output",path:"app.py",get text(){throw Error("read preview")}};
+  tabs.remember(output);
+  assert.deepEqual(tabs.next(["10.uc"],[output]),{key:output.key,path:output.path,kind:"output"});
+  assert.equal(tabs.next(["10.uc","9.uc"],[]).path,"10.uc");
+  tabs.forget("source:10.uc");
+  assert.equal(tabs.next(["10.uc","9.uc"],[]).path,"9.uc");
+  const huge = new SourceDocument("long.uc","x".repeat(8*1024*1024+1));
+  tabs.remember(huge);
+  assert.equal(tabs.next([huge.path],[]).path,huge.path);
+  assert.notEqual(tabs.restore(new SourceDocument(huge.path,huge.savedText)).historyId,huge.historyId);
 });

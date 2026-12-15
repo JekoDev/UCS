@@ -33,3 +33,49 @@ export function resumeSource(source) {
   if (folds?.size) extension.push(foldState.init(() => folds));
   return {doc, selection, scrollTo, extension};
 }
+
+// Only keep clean tabs from this workspace. Paths are cheap, but a CodeMirror
+// snapshot also keeps a document tree and its undo history alive.
+export class ClosedTabs {
+  #items = new Map();
+
+  clear() { this.#items.clear(); }
+  forget(key) { this.#items.delete(key); }
+
+  remember(entry) {
+    this.forget(entry.key);
+    if (entry.dirty || entry.diskStatus || entry.unavailable || entry.recovered) return;
+    const {key, kind, path} = entry;
+    const item = {key, kind, path};
+    if (kind === "source" && entry.text === entry.savedText) {
+      item.history = {text:entry.savedText, id:entry.historyId, snapshot:entry.editorSession.snapshot};
+    }
+    this.#items.set(key, item);
+    if (this.#items.size > 10) this.forget(this.#items.keys().next().value);
+    let remaining = 8 * 1024 * 1024;
+    for (const tab of [...this.#items.values()].reverse()) {
+      if (!tab.history) continue;
+      if (tab.history.text.length > remaining) delete tab.history;
+      else remaining -= tab.history.text.length;
+    }
+  }
+
+  next(files, outputs) {
+    for (const item of [...this.#items.values()].reverse()) {
+      if (item.kind === "source" ? files.includes(item.path) : outputs.some(o => o.path === item.path))
+        return {key:item.key, kind:item.kind, path:item.path};
+    }
+    return null;
+  }
+
+  restore(source) {
+    const saved = this.#items.get(source.key)?.history;
+    this.forget(source.key);
+    if (saved && source.savedText === saved.text && !source.dirty && !source.diskStatus) {
+      // Keep a fresh document object for in-flight reads and file watchers.
+      source.historyId = saved.id;
+      source.editorSession.snapshot = saved.snapshot;
+    }
+    return source;
+  }
+}

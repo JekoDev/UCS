@@ -104,7 +104,7 @@ Live validation retains one revision of file-local syntax in memory. It checks f
 
 Open **Architecture** in the bottom dock. **File generation** groups project inputs by output in single-file projects and links UC owners to generated files in function-split projects. **Dependencies** shows recorded imports between generated files. **Function calls** shows direct UC calls for the selected target, including recursion. Select a function to jump to its declaration. **UC imports** shows declared source imports even if no function is called. **Workflow** shows possible statement transitions for the chosen UC function. Match step numbers between the two columns to follow a path. Click a step to open its source. These views include unsaved edits. Use the workspace target picker, filter by path or function, drag the background to pan, zoom, or choose **Expand**. Click a node to open its file. SVG and PNG export the current filtered page (up to 48 links).
 
-Switching between open UC files and generated previews keeps each source tab’s selections, folded blocks, scroll position and undo/redo history in memory. Closing the tab, restarting Studio or replacing the buffer outside the editor clears that history. Saving or generating keeps it.
+Switching between open UC files and generated previews keeps each source tab’s selections, folded blocks, scroll position and undo/redo history in memory. Restarting Studio or replacing the buffer outside the editor clears that history. Saving or generating keeps it.
 
 Press **F8** or **Shift+F8** to move to the next or previous source problem across project files. Both commands wrap around and select the affected target. Within the current file, jumping keeps your undo history. The same actions are available from Commands.
 
@@ -164,7 +164,9 @@ UC Studio is the first local desktop shell for the Unified Code compiler. It cur
 
 ## Editor shortcuts
 
-To undo or redo a project rename, use the tab where you pressed **F2**. Keep the affected tabs open. If you edit a caller independently, undo that edit in its tab first, then retry the rename undo. Studio names the conflicting file and leaves the whole step pending. Closing and reopening a related tab breaks the link to that history step. In that case, review your edits and use a new rename to reverse the change.
+Press **Ctrl/Cmd+Shift+T** or choose **Reopen closed tab** in Commands. Studio remembers up to ten clean tabs for the current workspace. A source must still match its saved text to recover its selection, folds and undo history. Studio limits how much closed source text it keeps, so large files may reopen without history. A generated tab shows the current preview. This command cannot recover discarded edits.
+
+To undo or redo a project rename, use the tab where you pressed **F2**. Keep the affected tabs open. If you edit a caller independently, undo that edit in its tab first, then retry the rename undo. Studio names the conflicting file and leaves the whole step pending. Reopen any clean closed tabs before retrying. If the file changed or its history expired, review your edits and use a new rename to reverse the change.
 
 Undoing all changes or typing the saved content again clears **Unsaved**. If no other source has edits, Studio shows the saved preview and cancels pending automatic generation. Redo marks the file as edited again. Applying a merge or recovering a draft still requires review.
 
