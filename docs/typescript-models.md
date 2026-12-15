@@ -50,3 +50,19 @@ Files beginning with `// UC wire models v1` preserve UC names, field order, scal
 An FNV-1a checksum detects accidental edits after normalizing CRLF to LF. It cannot authenticate the file. The scanner independently checks the declaration syntax and never runs TypeScript. Keep the original export if a formatter changes the comments or whitespace. For older exports without a version, export again from the UC project to a new filename. Without the original project, review string fields manually before deciding which were integers.
 
 Only model definitions are recovered. Functions, source file layout, documentation, routes and database contents are outside the declaration format.
+
+## Import a TypeScript consumer
+
+Place this `summary.ts` alongside the versioned `models.d.ts` for the order example.
+
+```ts
+import type { UcModel_Order as Order } from "./models";
+
+export function summary(order: Order): string {
+  return order.previous.name + " #" + order.previous.id;
+}
+```
+
+Choose **Models + functions** in Studio or run `uc migrate ./transfer --python /absolute/path/to/python --source`. Select the consumer in Studio to inspect the alias and the declaration line. The recovered parameter has UC type `Order`. The ID remains an `Int` in the model. When the TypeScript function reads it as a decimal string, the UC draft calls a shared conversion helper. This assumes canonical signed decimal input, without leading zeros or a plus sign.
+
+Named type imports can also appear in wrapper interfaces and arrays of models. Only checked v1 declarations participate. A missing or ambiguous import leaves the dependent file native. The scanner does not execute the TypeScript or support arbitrary array operations. Use a TypeScript compiler to check the original program separately.

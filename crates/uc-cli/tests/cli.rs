@@ -6702,6 +6702,77 @@ fn migrate_mixed_project_reports_node_groups_and_unique_workspace_hints_without_
 }
 
 #[test]
+fn migrate_typescript_consumers_preserve_wire_model_identity_and_decimal_text() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
+    let exe = String::from_utf8(exe.stdout).unwrap();
+    let dir = sandbox();
+    assert!(invoke(&dir, &["project", "init", "original"]).status.success());
+    let root = dir.join("original");
+    fs::write(root.join("src/main.uc"), "model Entry { id: Int; text: String } model Page { first: Entry } fn main() {}").unwrap();
+    let export = invoke(&root, &["project", "typescript-models"]);
+    assert!(export.status.success());
+    let folder = dir.join("web");
+    fs::create_dir_all(folder.join("types")).unwrap();
+    let path = folder.join("types/index.d.ts");
+    fs::write(&path, &export.stdout).unwrap();
+    fs::write(folder.join("label.ts"), r#"import type { UcModel_Entry as Item } from './types';
+export function label(item: Item): string { return item.text + item.id; }
+export function same(item: Item): boolean { return item.id === "0"; }
+"#).unwrap();
+    fs::write(folder.join("view.ts"), r#"import { type UcModel_Page as Screen } from "./types/index.js";
+import { label } from "./label";
+export type View = { current: Screen; history: ReadonlyArray<Screen> };
+export function heading(view: View): string { return label(view.current.first); }
+"#).unwrap();
+    fs::write(folder.join("invalid.ts"), "import { UcModel_Entry } from './types'; export function bad(): string {return 'ignored';}").unwrap();
+    fs::write(folder.join("missing.ts"), "import type { Entry } from './types'; export interface Missing { row: Entry }").unwrap();
+    let scan = || {
+        let output = invoke(&folder, &["migrate", ".", "--python", exe.trim()]);
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
+    };
+    let report = scan();
+    let file = |name| report["files"].as_array().unwrap().iter().find(|f| f["path"] == name).unwrap();
+    assert_eq!(file("label.ts")["typeImports"][0]["ucName"], "Entry", "{report}");
+    assert_eq!(file("view.ts")["typeImports"][0]["path"], "types/index.d.ts");
+    assert_eq!(file("invalid.ts")["status"], "native");
+    assert_eq!(file("missing.ts")["status"], "native");
+    assert_eq!(report["helperCount"], 1);
+    assert_eq!(report["functionCount"], 3);
+    let schema = report["models"].as_str().unwrap();
+    assert!(schema.contains("current: Page\n    history: Array<Page>"));
+    assert!(!schema.contains("ucWireDecimal"));
+    let source = report["source"].as_str().unwrap_or_else(|| panic!("{report}"));
+    assert!(source.contains("label(item: Entry) -> String"));
+    let program = source.to_owned() + r#"fn main() {
+        let page = Page(Entry(-9223372036854775808, "ID="));
+        print(heading(View(page, [page])));
+        print(label(Entry(9223372036854775807, "ID=")));
+        print(label(Entry(0, "ID=")));
+        assert(same(Entry(0, "")));
+        assert(!same(Entry(-1, "")));
+    }"#;
+    for output in run_optimized_split(&program) {
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        assert_eq!(String::from_utf8(output.stdout).unwrap().replace("\r\n", "\n"),
+                   "ID=-9223372036854775808\nID=9223372036854775807\nID=0\n");
+    }
+    fs::write(folder.join("types/index.ts"), "export interface Other { n: number }").unwrap();
+    let ambiguous = scan();
+    assert_eq!(ambiguous["functionCount"], 0);
+    assert_eq!(ambiguous["helperCount"], 0);
+    assert!(!ambiguous["models"].as_str().unwrap().contains("model View"));
+    fs::remove_file(folder.join("types/index.ts")).unwrap();
+    fs::write(&path, [export.stdout, b"// changed".to_vec()].concat()).unwrap();
+    let changed = scan();
+    assert_eq!(changed["functionCount"], 0);
+    assert!(changed["models"].is_null());
+    assert!(changed["source"].is_null());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn migrate_uc_wire_declarations_round_trip_and_reject_ambiguous_types() {
     let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
     let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();

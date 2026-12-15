@@ -1,5 +1,7 @@
 # Target capabilities
 
+[TypeScript consumers of UC declarations](docs/typescript-models.md#import-a-typescript-consumer) can reference original models in parameters, model fields and arrays of models. Scalar wire integer reads use a shared UC decimal conversion on Python, JavaScript and Rust. Array-valued property reads in functions remain unsupported.
+
 `uc migrate` recognizes [UC wire models v1](docs/typescript-models.md#bring-models-back-into-uc) in `.d.ts` files and checks recovered models on all three compiler targets. Arbitrary ambient TypeScript and older unmarked declarations remain native.
 
 [TypeScript model declarations](docs/typescript-models.md) support all current UC model field types in single and function layouts. The declaration file describes wire values. It cannot run UC functions or validate JSON.

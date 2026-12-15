@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Import TypeScript consumers of UC model declarations, including aliased type imports, nested property reads and integer IDs used as text.
+
 - Restore original model names, integer types and references from versioned UC `.d.ts` exports in the migration wizard and CLI.
 
 - Export standalone TypeScript declarations for all saved models from Studio or `uc project typescript-models`, including projects without web routes.

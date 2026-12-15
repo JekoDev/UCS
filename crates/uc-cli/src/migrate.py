@@ -1113,15 +1113,15 @@ def wire_models(source, item):
     lines = body.split("\n")
     require(lines.pop() == "", "Incomplete UC declarations")
     index = 0
-    models, symbols, names, references = [], [], set(), set()
+    records, references = {}, set()
     while index < len(lines):
-        require(len(models) < 128 and lines[index] == "" and index + 1 < len(lines), "Invalid UC model block or limit")
+        require(len(records) < 128 and lines[index] == "" and index + 1 < len(lines), "Invalid UC model block or limit")
         index += 1
         declaration = re.fullmatch(r"export interface UcModel_([A-Za-z_][A-Za-z_0-9]*) \{", lines[index])
         require(declaration, f"L{index+2} expected UC interface")
         name, line = declaration[1], index + 2
-        require(name not in names, f"L{line} duplicate UC interface")
-        names.add(name)
+        exported = "UcModel_" + name
+        require(exported not in records, f"L{line} duplicate UC interface")
         index += 1
         fields = {}
         while index < len(lines) and lines[index] != "}":
@@ -1133,25 +1133,20 @@ def wire_models(source, item):
                 element = element[14:-1]
             if integer:
                 require(element == "string", f"L{index+2} incompatible Int field")
-                mapped = "Int"
+                element = "@wire-int"
             elif element.startswith("UcModel_"):
-                mapped = element[8:]
-                require(TS_IDENTIFIER.fullmatch(mapped), f"L{index+2} invalid model reference")
-                references.add(mapped)
+                require(TS_IDENTIFIER.fullmatch(element[8:]), f"L{index+2} invalid model reference")
+                references.add(element)
             else:
                 require(element in TS_TYPES, f"L{index+2} unsupported UC wire type")
-                mapped = TS_TYPES[element]
-            fields[key] = f"Array<{mapped}>" if array else mapped
+            fields[key] = element, array
             index += 1
         require(fields and index < len(lines), f"L{line} incomplete UC interface")
         index += 1
-        members = "\n".join(f"    {key}: {value}" for key, value in fields.items())
-        models.append(f"model {name} {{\n{members}\n}}")
-        symbols.append(dict(kind="interface", name=name, line=line, fields=list(fields)))
-    require(models and references <= names, "Empty or unresolved UC wire models")
-    item.update(status="schema-candidate", symbols=symbols, wireVersion=1,
-                schemaNote="UC wire models v1. Restored model names and signed integer fields. Review before importing.")
-    return models
+        records[exported] = (line, "interface", fields)
+    require(records and references <= records.keys(), "Empty or unresolved UC wire models")
+    item["wireVersion"] = 1
+    return records
 
 
 class TypeScriptSchema:
@@ -1405,15 +1400,42 @@ def typescript_target(path, specifier, inventory):
     if base.endswith(".ts"):
         return base
     if base.endswith(".js"):
-        return None if base in inventory else base[:-3] + ".ts"
-    competitors = (".tsx", ".d.ts", ".js", ".jsx", "/package.json", "/index.tsx", "/index.d.ts", "/index.js")
+        if base in inventory:
+            return None
+        candidates = [base[:-3] + suffix for suffix in (".ts", ".tsx", ".d.ts")]
+        matches = [p for p in candidates if p in inventory]
+        return matches[0] if len(matches) == 1 else None
+    competitors = (".tsx", ".js", ".jsx", "/package.json", "/index.tsx", "/index.js")
     if any(base + suffix in inventory for suffix in competitors):
         return None
-    matches = [p for p in (base + ".ts", base + "/index.ts") if p in inventory]
+    matches = [p for p in (base + ".ts", base + ".d.ts", base + "/index.ts", base + "/index.d.ts") if p in inventory]
     return matches[0] if len(matches) == 1 else None
 
 
-def typescript_function(path, name, signature, modules, bindings, imported, output_names, function_names):
+def wire_decimal_helper(name):
+    # Take the absolute value of each remainder, never of the minimum Int.
+    return f"""fn {name}(wireValue: Int) -> String {{
+    let wireDigits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
+    var wireRest = wireValue;
+    var wireText = "";
+    if (wireRest == 0) {{ return "0"; }}
+    while (wireRest != 0) {{
+        var wireDigit = wireRest % 10;
+        if (wireDigit < 0) {{ wireDigit = -wireDigit; }}
+        wireText = wireDigits[wireDigit] + wireText;
+        wireRest = wireRest / 10;
+    }}
+    if (wireValue < 0) {{ return "-" + wireText; }}
+    return wireText;
+}}"""
+
+
+def ts_model_name(modules, owner, exported):
+    return exported[8:] if modules[owner][0].get("wireVersion") else exported
+
+
+def typescript_function(path, name, signature, modules, bindings, imported, output_names, function_names, decimal):
+    needs_decimal = False
     _, params, result, value, exported = signature
     calls = []
 
@@ -1428,6 +1450,7 @@ def typescript_function(path, name, signature, modules, bindings, imported, outp
     scope = {key: resolve(path, kind) for key, kind in params.items()}
 
     def render(expr, scope):
+        nonlocal needs_decimal
         op = expr[0]
         if op == "literal":
             return expr[1], expr[2]
@@ -1450,11 +1473,16 @@ def typescript_function(path, name, signature, modules, bindings, imported, outp
             require(chain[0] in scope, "unresolved local " + chain[0])
             kind = scope[chain[0]]
             require(kind is not None, "read before initialization of " + chain[0])
-            for key in chain[1:]:
+            for index, key in enumerate(chain[1:], 1):
                 require(isinstance(kind, tuple), "expected a model field")
                 owner, model = kind
                 fields = modules[owner][1][model][2]
                 require(key in fields and not fields[key][1], "unknown or array-valued field " + key)
+                if fields[key][0] == "@wire-int":
+                    require(index == len(chain) - 1, "expected a model field")
+                    require(decimal not in scope, "local shadows the UC wire decimal helper")
+                    needs_decimal = True
+                    return decimal + "(" + ".".join(chain) + ")", "String"
                 kind = resolve(owner, fields[key][0])
             return ".".join(chain), kind
         require(op != "?", "conditional requires a return position")
@@ -1526,12 +1554,12 @@ def typescript_function(path, name, signature, modules, bindings, imported, outp
                 lines.append(indent + "}")
         return lines, finished
 
-    args = ", ".join(key + ": " + (kind[1] if isinstance(kind, tuple) else kind) for key, kind in scope.items())
+    args = ", ".join(key + ": " + (ts_model_name(modules, *kind) if isinstance(kind, tuple) else kind) for key, kind in scope.items())
     lines, finished = block(value, "    ", scope, root=True)
     require(finished, "missing return path")
     body = "\n".join(lines)
     prefix = "export " if exported else ""
-    return f"{prefix}fn {output_names[path, name]}({args}) -> {result} {{\n{body}\n}}", calls
+    return f"{prefix}fn {output_names[path, name]}({args}) -> {result} {{\n{body}\n}}", calls, needs_decimal
 
 
 def typescript_models(modules, files):
@@ -1560,7 +1588,10 @@ def typescript_models(modules, files):
                 break
             bindings[path][local] = (target, exported)
             dependents.setdefault(target, []).append((path, line, local))
-            links.append(dict(line=line, local=local, name=exported, path=target, targetLine=target_records[exported][0]))
+            link = dict(line=line, local=local, name=exported, path=target, targetLine=target_records[exported][0])
+            if modules[target][0].get("wireVersion"):
+                link["ucName"] = ts_model_name(modules, target, exported)
+            links.append(link)
         if links and path not in rejected:
             item["typeImports"] = links
 
@@ -1578,8 +1609,8 @@ def typescript_models(modules, files):
     # stable, but disambiguate module-private helpers shared by several files.
     counts = Counter(name for path in modules if path not in rejected for name in modules[path][3])
     occupied = set(counts)
-    for _, records, _, functions in modules.values():
-        occupied.update(records)
+    for path, (_, records, _, functions) in modules.items():
+        occupied.update(ts_model_name(modules, path, key) for key in records)
         for signature in functions.values():
             occupied.update(signature[1])
     output_names = {}
@@ -1597,6 +1628,9 @@ def typescript_models(modules, files):
             output_names[path, name] = output
 
     function_names = set(output_names.values())
+    decimal = "ucWireDecimal"
+    while decimal in occupied or decimal in function_names:
+        decimal += "_"
     models, candidates = [], {}
     for path, (item, records, imports, functions) in sorted(modules.items()):
         if path in rejected:
@@ -1604,22 +1638,32 @@ def typescript_models(modules, files):
             item.pop("typeImports", None)
             continue
         symbols = []
-        for name, (line, kind, fields) in records.items():
+        for exported, (line, kind, fields) in records.items():
+            name = ts_model_name(modules, path, exported)
             body = []
             for key, (element, array) in fields.items():
-                mapped = imports[element][2] if element in imports else TS_TYPES.get(element, element)
+                if element in imports:
+                    mapped = ts_model_name(modules, *bindings[path][element])
+                elif element == "@wire-int":
+                    mapped = "Int"
+                elif element in TS_TYPES:
+                    mapped = TS_TYPES[element]
+                else:
+                    mapped = ts_model_name(modules, path, element)
                 body.append(f"    {key}: " + (f"Array<{mapped}>" if array else mapped))
             models.append("model " + name + " {\n" + "\n".join(body) + "\n}")
             symbols.append(dict(kind=kind, name=name, line=line, fields=list(fields)))
         if records:
             item.update(status="schema-candidate",
-                        schemaNote="Structural draft only. UC values are immutable and numbers must be finite.")
+                        schemaNote=("UC wire models v1. Restored model names and signed integer fields. Review before importing."
+                                    if item.get("wireVersion") else
+                                    "Structural draft only. UC values are immutable and numbers must be finite."))
         for name, signature in functions.items():
             symbol = dict(kind="function", name=name, line=signature[0])
             symbols.append(symbol)
             try:
-                code, calls = typescript_function(path, name, signature, modules, bindings, imported[path], output_names, function_names)
-                candidates[path, name] = (item, symbol, code, calls)
+                code, calls, needs_decimal = typescript_function(path, name, signature, modules, bindings, imported[path], output_names, function_names, decimal)
+                candidates[path, name] = (item, symbol, code, calls, needs_decimal)
             except NativeOnly as exc:
                 symbol["conversion"] = str(exc)
         if symbols:
@@ -1627,25 +1671,28 @@ def typescript_models(modules, files):
     # Emit a caller only after all of its dependencies have been converted.
     # A rejected callee cannot accidentally bind to a same-named UC function.
     converted = {}
+    helpers = []
     for _ in range(32):
-        ready = [key for key, (_, _, _, calls) in candidates.items()
+        ready = [key for key, (_, _, _, calls, _) in candidates.items()
                  if all((c["path"], c["name"]) not in candidates for c in calls)]
         if not ready:
             break
         for key in ready:
-            item, symbol, code, calls = candidates.pop(key)
+            item, symbol, code, calls, needs_decimal = candidates.pop(key)
             missing = next((c for c in calls if (c["path"], c["name"]) not in converted), None)
             if missing:
                 symbol["conversion"] = "callee stays native: " + missing["local"]
                 continue
+            if needs_decimal and not helpers:
+                helpers.append(wire_decimal_helper(decimal))
             converted[key] = code
             symbol.update(conversion="function-candidate", calls=calls, ucName=output_names[key])
             item["functionNote"] = "Use plain immutable data, finite numbers and well-formed Unicode strings."
             if item["status"] == "native":
                 item["status"] = "function-candidate"
-    for _, symbol, _, _ in candidates.values():
+    for _, symbol, _, _, _ in candidates.values():
         symbol["conversion"] = "recursive or deep call chain"
-    return models, list(converted.values())
+    return models, list(converted.values()), helpers
 
 
 def scan(root):
@@ -1726,7 +1773,7 @@ def scan(root):
                         try:
                             if name.endswith(".d.ts"):
                                 require(source.startswith("// UC wire models"), "Ambient declarations stay native")
-                                models.extend(wire_models(source, item))
+                                ts_modules[item["path"]] = (item, wire_models(source, item), {}, {})
                                 continue
                             declarations_ts, imports_ts, functions_ts = TypeScriptSchema(source).parse()
                             require(len(imports_ts) <= import_budget, "TypeScript import limit")
@@ -1745,11 +1792,12 @@ def scan(root):
                     modules[item["path"]] = bindings
             except (UnicodeError, SyntaxError, RecursionError, OSError) as exc:
                 item.update(status="skipped", reason=type(exc).__name__)
-    ts_models, ts_functions = typescript_models(ts_modules, files)
+    ts_models, ts_functions, ts_helpers = typescript_models(ts_modules, files)
     models.extend(ts_models)
     match_workspaces(files)
     functions, helpers = convert_functions(records, modules, files)
     functions.extend(ts_functions)
+    helpers.extend(ts_helpers)
     return dict(version=1, helpers=helpers, files=sorted(files, key=lambda x: x["path"]),
                 frameworkHints=sorted(frameworks), models=sorted(models), functions=sorted(functions),
                 matchingFunctions=[sorted(group, key=lambda x: (x["path"], x["line"]))

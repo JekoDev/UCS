@@ -231,6 +231,8 @@ GitHub Actions runs the compiler tests and release build, the Studio frontend pr
 
 ## Project behavior
 
+Select a TypeScript file that imports [UC wire models](../../docs/typescript-models.md#import-a-typescript-consumer) to see the original UC model name beside the alias. Choose **Models + functions** to review supported consumers and any generated decimal conversion helper.
+
 To recover model definitions, open the native import wizard on a folder containing a [versioned UC model export](../../docs/typescript-models.md#bring-models-back-into-uc). Select the `.d.ts` entry to review supported declarations or the reason the file stays native. Import creates a separate project.
 
 Choose **TypeScript models…** in the generation plan to preview all saved UC models as a declaration file. Review internal models before sharing. Studio compares an existing file and only creates a new filename. See [field mappings](../../docs/typescript-models.md).

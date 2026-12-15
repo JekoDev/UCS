@@ -22,7 +22,8 @@ export function describeFile(file) {
     lines.push("", "Type imports");
     for (const link of file.typeImports) {
       const binding = link.local === link.name ? link.name : link.name + " as " + link.local;
-      lines.push("L" + link.line + " · " + binding + " → " + link.path + ":" + link.targetLine);
+      lines.push("L" + link.line + " · " + binding + " → " + link.path + ":" + link.targetLine +
+        (link.ucName ? " · UC model " + link.ucName : ""));
     }
   }
   for (const symbol of file.symbols ?? []) {

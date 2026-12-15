@@ -790,6 +790,13 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
     if (find("mig-code").textContent.includes("export fn")) throw Error("Unexpected functions in models mode");
     find("mig-mode").value = "source";
     find("mig-mode").dispatchEvent(new Event("change"));
+    files.selectedIndex = [...files.options].findIndex(option => option.text.startsWith("web/page.ts"));
+    if (files.selectedIndex < 0) throw Error("Missing wire consumer");
+    files.dispatchEvent(new Event("change"));
+    if (!find("mig-details").textContent.includes("UcModel_ProductPage as Page → web/models.d.ts:") ||
+        !find("mig-details").textContent.includes("UC model ProductPage") ||
+        !find("mig-code").textContent.includes("cursorText(page: ProductPage) -> String") ||
+        !find("mig-code").textContent.includes("ucWireDecimal(page.cursor)")) throw Error("Missing wire consumer mapping");
     files.selectedIndex = [...files.options].findIndex(option => option.text.startsWith("web/display.ts"));
     if (files.selectedIndex < 0) throw Error("TypeScript function missing");
     files.dispatchEvent(new Event("change"));

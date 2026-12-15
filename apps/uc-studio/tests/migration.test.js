@@ -123,3 +123,9 @@ test("wire exports report restored types independently of ordinary TS imports", 
   assert.ok(summary.includes("original names and Int fields restored"));
   assert.ok(!summary.includes("number → finite Float"));
 });
+
+test("wire imports keep the TypeScript alias and identify the original UC model", () => {
+  const text = describeFile({path:"view.ts", language:"TypeScript", status:"function-candidate",
+    typeImports:[{line:2, name:"UcModel_ProductPage", local:"Page", path:"models.d.ts", targetLine:5, ucName:"ProductPage"}]});
+  assert.ok(text.includes("UcModel_ProductPage as Page → models.d.ts:5 · UC model ProductPage"));
+});

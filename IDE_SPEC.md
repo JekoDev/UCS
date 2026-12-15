@@ -80,6 +80,8 @@ Manual preview with unsaved edits immediately queues validation through the same
 
 ## Manual generation
 
+For an imported TypeScript consumer of a UC model export, show the local type alias, source path and declaration line together with the original UC model name. The report stores that name in `typeImports[].ucName`.
+
 The import wizard identifies UC wire model v1 declarations separately from ordinary TypeScript. Show original UC names and source line numbers for supported files. Keep the input native if its checksum or declaration syntax fails validation.
 
 The TypeScript models action in the generation plan previews all saved model declarations without requiring routes. Limit creation to a new project-root `.d.ts` file after checking the preview again. Compare existing files without modifying them.

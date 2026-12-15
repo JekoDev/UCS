@@ -50,6 +50,7 @@ async function runPreview() {
       writeFileSync(join(root,"existing/models.py"),schema);
       mkdirSync(join(root,"existing/web"));
       writeFileSync(join(root,"existing/web/models.d.ts"), readFileSync(join(root,"flask-catalog/models.d.ts")));
+      writeFileSync(join(root,"existing/web/page.ts"), "import type { UcModel_ProductPage as Page } from './models';\nexport function cursorText(page: Page): string { return 'after=' + page.cursor; }");
       writeFileSync(join(root,"existing/web/score.ts"), "export function visible(value: number): boolean { return value >= 0; }");
       writeFileSync(join(root,"existing/web/display.ts"), "import type { Card } from './card';\nimport { visible as show } from './score';\nexport function caption(item: Card): string { return show(item.title.score) ? item.title.caption : 'hidden'; }");
       writeFileSync(join(root,"existing/web/card.ts"), "import type { Label as Title } from './types';\nexport interface Card { title: Title }");
@@ -207,6 +208,7 @@ async function runPreview() {
       assert.match(readFileSync(join(root,"imported-project/src/imported.uc"),"utf8"),/model Card [^}]*title: Label/);
       assert.match(readFileSync(join(root,"imported-project/src/imported.uc"),"utf8"),/model Label [^}]*score: Float/);
       assert.match(readFileSync(join(root,"imported-project/src/imported.uc"),"utf8"),/model ProductPage [^}]*keys: Array<Int>/);
+      assert.match(readFileSync(join(root,"imported-project/src/imported.uc"),"utf8"),/ucWireDecimal\(page.cursor\)/);
       assert.match(readFileSync(join(root,"imported-project/src/imported.uc"),"utf8"),/tags: Array<String>/);
       assert.match(readFileSync(join(root,"imported-project/src/imported.uc"),"utf8"),/visible\(item\.title\.score\)/);
       assert.match(readFileSync(join(root,"imported-project/src/imported.uc"),"utf8"),/export fn ready/);

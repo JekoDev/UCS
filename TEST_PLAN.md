@@ -1,5 +1,7 @@
 # Test plan
 
+Import a TypeScript wrapper and functions that reference a UC declaration through an alias and a directory index. Execute the converted functions for minimum and maximum Int and zero on all three targets. Verify that edited declarations, missing exports, runtime bindings and competing paths cannot create dangling candidates. Check the original UC name and declaration line in Studio.
+
 Export scalar and array Int and String fields, nested model references and a name already starting with `UcModel_`. Convert to CRLF, import and compare the re-export byte for byte. Test edits, old formats, duplicate models, unknown types, malformed arrays and extra statements, including inputs with recomputed checksums. The Windows fixture imports the actual Flask catalog declarations and checks the generated project's key list.
 
 Check `uc project typescript-models` for both layouts across Python, JavaScript and Rust. A Rust-only error must prevent output. Verify stale preview rejection, edited files, strict TypeScript consumption and read-only arrays. The Windows catalog test creates and reopens `models.d.ts` in Studio.
