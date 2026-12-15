@@ -654,6 +654,43 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
     await until("array field navigation", () => at("tags: Array<String>"));
     find('g[aria-label="Open uc_model_Product in src/main.uc"]').dispatchEvent(new MouseEvent("click"));
     await until("SQLite owner navigation", () => at("model Product {"));
+    const original = view().state.doc.toString();
+    if (find("#auto-generate").checked) find("#auto-generate").click();
+    filter.value = "";
+    mode.value = "models";
+    mode.dispatchEvent(new Event("change"));
+    const editButton = () => find('[data-act="edit-model"]');
+    const set = (id, value) => {
+      find("#model-"+id).value = value;
+      find("#model-"+id).dispatchEvent(new Event("input",{bubbles:true}));
+    };
+    editButton().click();
+    set("owner", "ProductPage");
+    set("field", "extra");
+    find("#model-apply").click();
+    await until("invalidated constructor rejected", () => !find("#model-apply")?.disabled &&
+      find("#model-error")?.textContent.includes("UC2"));
+    if (view().state.doc.toString() !== original) throw Error("Rejected diagram edit changed source");
+    set("owner", "");
+    set("name", "Order");
+    set("field", "items");
+    set("type", "Product");
+    find("#model-many").click();
+    find("#model-apply").click();
+    await until("new model draft", () => !find("#model-dialog") && view().state.doc.toString().includes("items: Array<Product>") &&
+      find('g[aria-label="Open Order.items in src/main.uc"]') && !editButton().disabled);
+    const added = view().state.doc.toString();
+    if (await saved() !== original || !added.includes("model Order {\n    items: Array<Product>")) throw Error("Unexpected model draft");
+    editButton().click();
+    set("owner", "Order");
+    set("field", "quantity");
+    set("type", "Int");
+    find("#model-apply").click();
+    await until("new field draft", () => !find("#model-dialog") && find('g[aria-label="Open Order.quantity in src/main.uc"]'));
+    if (await saved() !== original || !undo(view()) || view().state.doc.toString() !== added ||
+        !undo(view()) || view().state.doc.toString() !== original) throw Error("Model history is not atomic");
+    if (!find("#save-file").disabled) find("#save-file").click();
+    await until("clean model source", () => find("#save-file").disabled && !view().state.readOnly);
     if (stage === "flask-catalog") localStorage.setItem(id, "fastapi-catalog");
     await report(stage);
     await close();

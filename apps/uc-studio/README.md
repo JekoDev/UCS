@@ -13,6 +13,14 @@ Open **Architecture → Data models** after validation. Try the catalog starter 
 
 Click a header, field or referenced model to open its declaration. Keyboard users can focus a row and press Enter or Space. Search matches model names, qualified fields, types and source paths. Large models continue on the next page. SVG and PNG export the filtered page. This view describes UC values and does not infer database keys or ownership.
 
+### Add a model or field
+
+In **Architecture → Data models**, choose **Add model / field…**. This works even when no models exist yet. Choose a UC source, enter a new model name and its first field, or select an existing model to append a field. For a relationship, pick a declared model as the field type. Select **Array of values** for a list.
+
+For example, add Order with an items field of type Product and select the array option. Review the UC declaration, then choose **Validate and insert**. Studio checks the candidate for every configured target before placing it in the editor. Each insertion is one undo step. The usual Auto Generate setting applies. Turn it off first to review drafts before saving.
+
+Adding a field can invalidate existing constructors. Studio leaves the source unchanged if validation fails. It does not update constructor arguments, migrate existing databases or rewrite native code to match new API contracts. Review and regenerate affected outputs separately.
+
 ## Trace an API request
 
 Choose **Architecture → API routes** in a validated, single-module Python project. In a catalog project, search for `POST /api/products/update`. The request body is ProductEdit, the handler is update_product and the response message contains Product. Select the input or output card to jump to its model declaration. Select the handler or endpoint to jump to the UC function. A card for a primitive type opens its handler.

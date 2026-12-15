@@ -1756,6 +1756,7 @@ fn validate_source(
     hint_path: Option<String>,
     cursor: Option<PreviewCursor>,
     preview_base: Option<String>,
+    model_hashes: Option<HashMap<String, String>>,
 ) -> Result<LiveCompilation, String> {
     if contents.len() as u64 > MAX_SOURCE_BYTES {
         return Err("source file exceeds the 10 MiB editor limit".to_owned());
@@ -1764,11 +1765,24 @@ fn validate_source(
     let _edited_path = resolve_source(&root, &relative_path)?;
     let project = source_metadata(&root)?;
     let source_paths = project.source_paths();
-    let mut unsaved_sources = overrides;
-    if source_paths.contains(&relative_path) {
-        unsaved_sources.insert(relative_path, contents);
-    }
-    let sources = load_editor_sources(&root, source_paths, unsaved_sources)?;
+    let sources = if let Some(hashes) = model_hashes {
+        let mut sources = load_editor_sources(&root, source_paths, overrides)?;
+        if sources.len() != hashes.len() || sources.iter().any(|unit| {
+            hashes.get(&unit.path) != Some(&recovery_content_hash(unit.source.as_bytes()))
+        }) {
+            return Err("The model diagram is out of date. Refresh it before editing.".into());
+        }
+        let unit = sources.iter_mut().find(|unit| unit.path == relative_path)
+            .ok_or("The selected source is no longer in this project.")?;
+        unit.source = contents;
+        sources
+    } else {
+        let mut unsaved_sources = overrides;
+        if source_paths.contains(&relative_path) {
+            unsaved_sources.insert(relative_path, contents);
+        }
+        load_editor_sources(&root, source_paths, unsaved_sources)?
+    };
     let paths = (preview.unwrap_or(false) || cursor.is_some()).then(|| Value::Object(project.config.targets.iter()
         .map(|&target| (target.name().to_owned(), Value::String(uc_project::manifest_path_string(&project.output_for(target)))))
         .collect()));
@@ -1914,6 +1928,7 @@ fn source_graph(
             "line": field.line, "column": field.column,
         })).collect();
         json!({"path":model.path, "name":model.name, "line":model.line, "column":model.column,
+               "closeLine":model.close_line, "closeColumn":model.close_column,
                "hash":hashes.get(&model.path), "fields":fields})
     }).collect();
     let functions: Vec<_> = graph.functions.iter().map(|(path,name,line,column)| {
@@ -1925,7 +1940,7 @@ fn source_graph(
         })).collect();
         json!({"index":index, "nodes":nodes})
     });
-    Ok(json!({"schema":schema,"routes":routes,"models":models,"imports":graph.imports,"functions":functions,"calls":graph.calls,"flow":flow}))
+    Ok(json!({"hashes":hashes,"schema":schema,"routes":routes,"models":models,"imports":graph.imports,"functions":functions,"calls":graph.calls,"flow":flow}))
 }
 
 #[tauri::command(async)]

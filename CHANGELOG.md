@@ -2,6 +2,8 @@
 
 ## Unreleased SQLite support
 
+Add a model or append a field directly from Data models. Studio checks all targets before inserting a single undoable UC edit.
+
 Added SQLite schema diagrams with column types, key relationships and navigation from generated columns to UC declarations.
 
 Added API routes to Architecture with request and response types, direct source navigation and database access labels.

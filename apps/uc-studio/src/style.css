@@ -596,3 +596,9 @@ button:disabled { opacity: .43; cursor: not-allowed !important; }
   .topbar { gap: 15px; padding: 0 13px; }
   .toolbar { padding: 0 13px; }
 }
+
+#model-dialog { max-height: min(90vh, 690px); overflow: auto; }
+#model-dialog .target-choice { display: flex; align-items: center; gap: 7px; margin: 14px 0; font-size: 11px; }
+#model-preview { min-height: 48px; margin: 10px 0; border-radius: 6px; background: #101714; color: var(--green); padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--mono); }
+#model-error { font-size: 11px; color: #ffb190; overflow-wrap: anywhere; }
+#model-dialog .modal-actions { margin-top: 12px; }

@@ -289,9 +289,10 @@ export async function graphBlob(svg, format) {
   return new Promise((resolve,reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("PNG export failed"))));
 }
 
-export function architecture(panel, read, open, warn, loadGraph) {
+export function architecture(panel, read, open, warn, loadGraph, editModels) {
   panel.innerHTML = `<div class="graph-tools">
     <select aria-label="Graph" id="graph-mode"><option value="generation">File generation</option><option value="dependencies">Dependencies</option><option value="calls">Function calls</option><option value="imports">UC imports</option></select>
+    <button data-act="edit-model" hidden>Add model / field…</button>
     <select aria-label="Workflow function" id="flow-function" hidden></select>
     <input type="search" aria-label="Filter graph" placeholder="Path or function" />
     <button data-act="prev" aria-label="Previous graph page">‹</button><span></span><button data-act="next" aria-label="Next graph page">›</button>
@@ -360,6 +361,8 @@ export function architecture(panel, read, open, warn, loadGraph) {
       picker.replaceChildren(...(graph?.functions ?? []).map(fn => new Option(fn.name, fn.name)));
       if (graph?.flow) picker.value = selected = graph.functions[graph.flow.index].name;
     }
+    button("edit-model").hidden = mode.value !== "models";
+    button("edit-model").disabled = !project || !!pending || !graph?.hashes;
     const data = project && !pending && (!semantic || graph)
       ? graphPage(project,outputs,target,mode.value,search.value,page,graph) : null;
     page = data?.page ?? 0;
@@ -392,6 +395,11 @@ export function architecture(panel, read, open, warn, loadGraph) {
     scale(zoom);
   }
   function reset() { page = 0; area.scrollTo(0,0); render(); }
+  button("edit-model").onclick = () => {
+    if (!graph?.hashes || button("edit-model").disabled) return;
+    expand(false);
+    editModels(graph);
+  };
   search.oninput = reset;
   picker.onchange = () => {
     selected = picker.value;

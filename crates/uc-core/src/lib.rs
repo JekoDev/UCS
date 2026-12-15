@@ -485,6 +485,8 @@ pub struct GraphModel {
     pub name: String,
     pub line: usize,
     pub column: usize,
+    pub close_line: usize,
+    pub close_column: usize,
     pub fields: Vec<GraphField>,
 }
 
@@ -550,6 +552,7 @@ pub fn project_graph_with_flow(sources: &[SourceUnit], split: bool, target: Targ
         }).collect();
         GraphModel {
             path: segment.path.clone(), name: model.name, fields,
+            close_line: model.span.end.line - segment.line_base, close_column: model.span.end.column - 1,
             line: start.line - segment.line_base, column: start.column,
         }
     }).collect();
@@ -1788,6 +1791,7 @@ fn main() {}"#.into() }];
                 (f.name.as_str(), f.ty.model_dependency(), f.line, f.column)).collect();
             assert_eq!(fields, [("first", Some("Item"), 4, 5), ("rest", Some("Item"), 5, 5), ("codes", None, 6, 5)]);
             assert_eq!(order.fields[1].ty.name(), "Array<Item>");
+            assert_eq!((order.close_line, order.close_column), (7, 1));
         }
         sources[1].source = "model Order { item: Unknown }".into();
         assert!(project_graph(&sources, false, Target::Python).is_err());

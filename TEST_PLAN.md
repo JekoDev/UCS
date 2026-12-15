@@ -1,5 +1,7 @@
 # Test plan
 
+In both catalog fixtures, reject a field that breaks existing constructor calls, insert Order with an array of Product references, append a quantity field, verify the saved source is unchanged with Auto Generate off, and undo each addition. Test comments, Unicode column offsets, one-line braces, duplicate names and invalid identifiers.
+
 Compare the SQLite plan and rendered DDL against table_list, table_info and foreign_key_list in SQLite. Verify compound key order, owner cascades, model reference targets, type checks, ASCII case collisions, array column navigation and SVG/PNG export from both catalog starters.
 
 Verify route graph source locations, typed signatures, rejected invalid bindings and transitive database effects. Filter by method, path, input name, model source, result type and database access. For both catalog frameworks, export the filtered API graph to SVG and PNG, jump to request model, handler and response model, and distinguish page reads from writes.

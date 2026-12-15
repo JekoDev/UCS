@@ -4,7 +4,7 @@ Studio now visualizes the [SQLite storage layout](apps/uc-studio/README.md#inspe
 
 The [API routes diagram](apps/uc-studio/README.md#trace-an-api-request) links request models, UC handlers and responses. It distinguishes possible database writes from read-only UC access.
 
-Studio has a read-only [Data models view](apps/uc-studio/README.md#explore-data-models) with typed fields, model references, source navigation and export.
+Studio has a [Data models view](apps/uc-studio/README.md#explore-data-models) with typed fields, model references, source navigation and export. The editor supports adding a model or field, including scalar and array references, with a checked preview and one undo step.
 
 Both catalog starters support editing and deleting products and their tags. Conflicting writes return HTTP 409. The client asks for confirmation before deleting.
 

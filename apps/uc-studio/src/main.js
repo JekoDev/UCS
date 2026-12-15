@@ -1,5 +1,5 @@
 import { autocompletion, closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, isolateHistory, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, defaultHighlightStyle, foldAll, foldGutter, foldKeymap, indentOnInput, indentUnit, syntaxHighlighting, syntaxTree, toggleFold, unfoldAll } from "@codemirror/language";
 import { Compartment, EditorSelection, EditorState, StateEffect, StateField } from "@codemirror/state";
 import { gotoLine, openSearchPanel } from "@codemirror/search";
@@ -18,6 +18,7 @@ import { lspOffset, prepareFix } from "./quick-fix.js";
 import { applyFormatting } from "./format-source.js";
 import { nativeOffset, toolchainDialog } from "./toolchains.js";
 import { previewBase, previewFiles, syncPreviewTabs, validationInput, previewResult, livePlanChanges, previewTimer, splitDelay, previewWarning, validationQueue } from "./live-preview.js";
+import { modelDialog, modelInsertion } from "./model-edit.js";
 import { architecture } from "./architecture.js";
 import { bindSourceView, rememberSourceView, resumeSource } from "./tab-history.js";
 import { adjacentProblem, offsetForColumn, problemPosition } from "./problem-navigation.js";
@@ -642,6 +643,45 @@ async function openCheckedFunction(file) {
   await navigateToDiagnostic({source:file.path, line:file.line, column:file.column});
 }
 
+function editDiagram(graph) {
+  const root = project?.root;
+  const auto = autoGenerateEnabled;
+  const current = () => root && project?.root === root && !actionBusy &&
+    !diskConflict() && autoGenerateEnabled === auto;
+  if (!current()) return showToast("Finish pending work and resolve disk changes first.", "warning");
+  modelDialog(graph, documents.get(activeKey)?.path, auto, async (path, owner, code) => {
+    const key = "source:" + path;
+    if (!current() || (activeKey !== key && !(await openSource(path)))) {
+      throw Error("Cannot open this source. Refresh the diagram.");
+    }
+    const view = editorView;
+    const entry = documents.get(key);
+    if (!current() || !view || view.state.readOnly || activeKey !== key ||
+        !entry || recoveryContentHash(entry.text) !== graph.hashes[path]) {
+      throw Error("Source changed. Refresh the diagram before editing.");
+    }
+    const doc = view.state.doc;
+    const edit = modelInsertion(doc, owner, code);
+    const contents = view.state.changes(edit).apply(doc).toString();
+    const overrides = otherSources(documents, null, true);
+    const {diagnostics} = await invoke("validate_source", {
+      relativePath:path, contents, overrides, modelHashes:graph.hashes,
+    });
+    const error = diagnostics.find(item => item.severity === "error");
+    if (error) throw Error([error.target, error.code, error.message || "Invalid model edit"].filter(Boolean).join(" · "));
+    const latest = otherSources(documents, null, true);
+    if (!current() || view !== editorView || activeKey !== key || doc !== view.state.doc ||
+        view.state.readOnly || Object.keys(latest).length !== Object.keys(overrides).length ||
+        Object.keys(overrides).some(p => overrides[p] !== latest[p])) {
+      throw Error("Project changed during validation. Refresh the diagram.");
+    }
+    const pos = edit.from + edit.insert.indexOf(code);
+    view.dispatch({changes:edit, selection:EditorSelection.cursor(pos),
+      annotations:isolateHistory.of("full"), scrollIntoView:true});
+    showToast(owner ? "Field inserted in "+owner.name : "Model inserted in "+path, "success");
+  });
+}
+
 const refreshArchitecture = architecture($("#architecture-panel"), () => ({
   project, outputs:liveOutputs ?? project?.outputs ?? [], target:editorTarget, live:Boolean(liveOutputs),
   pending:previewState || (!liveOutputs && !project?.plan_valid ? "Resolve compiler diagnostics to view the graph." : ""),
@@ -651,7 +691,7 @@ const refreshArchitecture = architecture($("#architecture-panel"), () => ({
   if (!file.name) return openSource(file.path);
   await openCheckedFunction(file);
 }, message => showToast(message, "warning"), (target, workflow, sqlite) =>
-  invoke("source_graph", {target, workflow, sqlite, overrides:otherSources(documents, null, true)}));
+  invoke("source_graph", {target, workflow, sqlite, overrides:otherSources(documents, null, true)}), editDiagram);
 let testRevision = 0, testTimer, testCases = [];
 let testRun = null, lastBatch = null;
 const openTestHistory = historyDialog($("#test-history-dialog"), () => project?.root);
