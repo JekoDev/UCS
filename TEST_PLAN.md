@@ -2,6 +2,8 @@
 
 With UC_TEST_PYTHON set to an absolute interpreter path on PATH, the Windows WebView test also opens the import wizard, reviews a route hint and a typed array, switches from models to the combined draft, checks decorator exclusion, rejects the source directory as destination, creates a separate project and checks generated Python. Native unit tests cover review IDs and existing file preservation.
 
+Run the Python local update fixture before and after conversion. Check repeated assignments, conditionally initialized strings, early returns, Boolean and Float updates, parameter name collisions and conditional returns. Reject stale bounds after a write, overflows on a single path, uninitialized reads, object writes and type changes.
+
 Compare calls through module aliases, named imports, relative sibling imports and forward references against the Python fixture. Check inferred return ranges, argument mismatch, shadowing, duplicate aliases, dependency refusal and cycles. Verify original call lines and target locations in Studio.
 
 Compare original Python and migrated Float output as binary64 bits, including signed zero, subnormal input, rounding after multiplication, and the largest finite value. Reject possible intermediate overflow, divisors spanning zero, unrepresentable integer promotion and non-finite literals.

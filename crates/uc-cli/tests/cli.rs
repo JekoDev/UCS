@@ -5808,3 +5808,133 @@ def assigned_later() -> int:
     assert_eq!(reference.stdout,generated.stdout);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn migrate_updates_scalar_locals_and_merges_only_initialized_live_branches() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
+    let exe = String::from_utf8(exe.stdout).unwrap();
+    let dir = sandbox();
+    let original = r#"def invoice(n: int, sale: bool) -> int:
+    if n < 0:
+        n = 0
+    elif n > 100:
+        n = 100
+    price = n * 4
+    if sale:
+        price -= n
+    price += 2
+    return price
+
+def greeting(name: str, formal: bool) -> str:
+    if formal:
+        prefix = "Hello "
+    else:
+        prefix = "Hi "
+    prefix += name
+    return prefix
+
+def rating(n: int, enabled: bool) -> int:
+    if not enabled:
+        return -1
+    else:
+        value = 2
+    if n > 0:
+        value *= 10
+    return value + 1
+
+def factor(x: float, active: bool) -> float:
+    x /= 2
+    if active:
+        x *= 1.5
+    return x
+
+def capped(n: int) -> int:
+    input_n = 3
+    if n < 0 or n > 100:
+        n = 0
+    n += input_n
+    return n // 2 if n > 10 else n
+
+def flag(toggle: bool) -> bool:
+    current = False
+    if toggle:
+        current = not current
+    return current
+
+def missing(flagged: bool) -> int:
+    if flagged:
+        n = 1
+    return n
+def partial(flagged: bool) -> int:
+    if flagged:
+        n = 1
+    n += 1
+    return n
+def changing(x: int) -> str:
+    x = "no"
+    return x
+def overflow(n: int, toggle: bool) -> int:
+    subtotal = 0
+    if toggle:
+        subtotal = n
+    subtotal += 1
+    return subtotal
+def stale(n: int, other: int) -> int:
+    if n < 0 or n > 10:
+        return -1
+    n = other
+    return n * 2
+def conflict(test: bool) -> int:
+    if test:
+        a = 1
+    else:
+        a = "bad"
+    return a
+def wrong(x: int) -> int:
+    x /= 2
+    return x
+def indirect(x: int) -> int:
+    x.attr = 3
+    return x
+"#;
+    fs::write(dir.join("locals.py"),original).unwrap();
+    let out = invoke(&dir,&["migrate",".","--python",exe.trim()]);
+    assert!(out.status.success(), "{}",String::from_utf8_lossy(&out.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["functionCount"],6,"{report}");
+    let symbols = report["files"][0]["symbols"].as_array().unwrap();
+    for (i,symbol) in symbols.iter().enumerate() {
+        assert_eq!(symbol["conversion"] == "function-candidate", i < 6, "{symbol}");
+    }
+    assert_eq!(symbols[7]["conversion"],"update before initialization: n");
+    assert_eq!(symbols[8]["conversion"],"assignment changes type: x");
+    assert_eq!(symbols[9]["conversion"],"possible signed 64-bit overflow");
+    assert_eq!(symbols[10]["conversion"],"possible signed 64-bit overflow");
+    let draft = report["source"].as_str().unwrap_or_else(|| panic!("{report}"));
+    assert!(draft.contains("var n = input_n_;"));
+    assert!(draft.contains("let input_n = 3;"));
+    assert!(draft.contains("var price = (n * 4);"));
+    let calls = r#"print(invoice(-5, True));
+print(invoice(10, False));
+print(invoice(200, True));
+print(greeting("Ada", True));
+print(greeting("Ben", False));
+print(rating(1, True));
+print(rating(0, True));
+print(rating(1, False));
+print(factor(8.5, True));
+print(factor(-9.0, False));
+print(capped(100));
+print(capped(0));"#;
+    let reference = Command::new(python).args(["-I","-S","-c",&format!("{original}\n{calls}")]).output().unwrap();
+    assert!(reference.status.success());
+    let uc_calls = calls.replace("True","true").replace("False","false");
+    fs::write(dir.join("locals.uc"),format!("{draft}\nfn main() {{\n{uc_calls}\n    assert(flag(true));\n    assert(!flag(false));\n}}\n")).unwrap();
+    let build = invoke(&dir,&["build","locals.uc","-o","generated.py"]);
+    assert!(build.status.success(), "{}",String::from_utf8_lossy(&build.stderr));
+    let generated = Command::new(python).current_dir(&dir).args(["-I","-S","generated.py"]).output().unwrap();
+    assert!(generated.status.success(), "{}",String::from_utf8_lossy(&generated.stderr));
+    assert_eq!(reference.stdout,generated.stdout);
+    fs::remove_dir_all(dir).unwrap();
+}

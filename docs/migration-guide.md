@@ -70,9 +70,32 @@ fn main() {
 
 The function prints `ok: Ada` when you run the generated program. The importer does not run the inspected Python code.
 
-The converter accepts plain synchronous functions with explicit scalar parameter and result annotations. Use positional UC arguments with the declared types, signed 64-bit integers, finite floats and Unicode scalar strings. Supported logic includes immutable locals, Boolean conditions and short-circuit operations, comparisons of matching types, string concatenation and explicit returns. Every branch entered by an if must return. A final return can cover the fallthrough path.
+The converter accepts plain synchronous functions with explicit scalar parameter and result annotations. Use positional UC arguments with the declared types, signed 64-bit integers, finite floats and Unicode scalar strings. Supported logic includes scalar locals, Boolean conditions and short-circuit operations, comparisons of matching types, string concatenation and explicit returns. Every path through the function must return a value.
 
-Decorators, unresolved calls, external value bindings, defaults, mutations, unchecked arithmetic, implicit truthiness, complex comparison chains and other unsupported constructs leave the whole function native. Python type annotations are treated as a contract. Check original call sites for coercions, subclasses and values outside the UC domain. The scanner extracts definitions from syntax and does not resolve rebinding, module initialization or runtime dispatch. Function candidates can come from mixed modules. Dataclass conversion retains its separate module restrictions.
+Decorators, unresolved calls, external value bindings, defaults, object mutation, unchecked arithmetic, implicit truthiness, complex comparison chains and other unsupported constructs leave the whole function native. Python type annotations are treated as a contract. Check original call sites for coercions, subclasses and values outside the UC domain. The scanner extracts definitions from syntax and does not resolve runtime module rebinding, module initialization or runtime dispatch. Function candidates can come from mixed modules. Dataclass conversion retains its separate module restrictions.
+
+### Local variables and branches
+
+A scalar variable may be updated without changing its type. The importer accepts direct assignment and supported compound operations on a single name. It uses the same range checks as for an ordinary expression. For example, the following function limits the count before calculating the price.
+
+```python
+def invoice(n: int, sale: bool) -> int:
+    if n < 0:
+        n = 0
+    elif n > 100:
+        n = 100
+    price = n * 4
+    if sale:
+        price -= n
+    price += 2
+    return price
+```
+
+UC parameters are immutable. When Python reassigns a parameter, the draft gives the incoming parameter a distinct name and copies it into a mutable local. Other top-level locals use `let` for one assignment or `var` for repeated writes.
+
+A Python variable first assigned inside a conditional can remain visible after that conditional. The importer reserves a UC variable at function scope for it. UC requires an initializer, but the importer still checks every read against Python's assignments. A value set on only one branch cannot be used after the branch unless the other path returns first. The range after a conditional covers all paths that can reach the next statement. Assigning a new value replaces any earlier bounds.
+
+A conditional return such as `return price if sale else 0` becomes an explicit UC branch. Missing returns, type changes, tuple unpacking, field and index writes, loops, and changes to globals or nonlocals keep the function native.
 
 ### Calls between Python functions
 

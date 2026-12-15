@@ -1,5 +1,6 @@
 """Isolated static analysis for uc migrate. Never import the inspected modules."""
 import ast
+from collections import Counter
 import hashlib
 import json
 import math
@@ -291,50 +292,95 @@ def expression(node, scope, targets, depth=0):
     raise NativeOnly("unsupported expression: " + type(node).__name__)
 
 
-def block(body, scope, result, calls, ranges, depth=1):
-    require(depth <= 16, "branch nesting limit")
-    pad = "    " * depth
-    lines = []
-    returned = False
-    for stmt in body:
-        require(not returned, "unreachable statements")
-        if isinstance(stmt, ast.Return):
-            text, kind, bounds = expression(stmt.value, scope, calls)
-            require(kind == result, "return type mismatch")
-            if bounds is not None:
-                ranges.append(bounds)
-            lines.append(f"{pad}return {text};")
-            returned = True
-        elif isinstance(stmt, ast.If):
-            test, kind, _ = expression(stmt.test, scope, calls)
-            require(kind == "Bool", "Python truthiness")
-            branch = scope.copy()
-            refine(branch, stmt.test, True)
-            then, done = block(stmt.body, branch, result, calls, ranges, depth + 1)
-            require(done, "branch needs an explicit return")
-            lines.extend([f"{pad}if ({test}) {{", *then])
-            refine(scope, stmt.test, False)
-            if stmt.orelse:
-                other, returned = block(stmt.orelse, scope.copy(), result, calls, ranges, depth + 1)
-                require(returned, "branch needs an explicit return")
-                lines.extend([pad + "} else {", *other])
-            lines.append(pad + "}")
-        elif isinstance(stmt, (ast.Assign, ast.AnnAssign)):
-            targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
-            require(len(targets) == 1 and isinstance(targets[0], ast.Name), "unsupported assignment")
-            name = identifier(targets[0].id)
-            require(name not in scope, "reassignment")
-            text, kind, bounds = expression(stmt.value, scope, calls)
-            if isinstance(stmt, ast.AnnAssign):
-                require(scalar(stmt.annotation) == kind, "local type mismatch")
-            scope[name] = (kind, bounds)
-            lines.append(f"{pad}let {name} = {text};")
+SCALAR_DEFAULTS = {"Int": "0", "Float": "0.0", "Bool": "false", "String": '""'}
+
+
+def join_scopes(left, right):
+    # A name may be read only if every path reaching this point initialized it.
+    joined = {}
+    for name, (kind, a) in left.items():
+        if name not in right:
+            continue
+        other, b = right[name]
+        require(kind == other, "type changes between branches: " + name)
+        bounds = None if a is None else (min(a[0], b[0]), max(a[1], b[1]))
+        joined[name] = (kind, bounds)
+    return joined
+
+
+class FunctionDraft:
+    def __init__(self, node, calls, result):
+        self.calls = calls
+        self.result = result
+        self.ranges = []
+        self.hoisted = {}
+        self.writes = Counter(n.id for n in ast.walk(node)
+                              if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store))
+
+    def assignment(self, stmt, scope, depth):
+        targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
+        require(len(targets) == 1 and isinstance(targets[0], ast.Name), "unsupported assignment")
+        name = identifier(targets[0].id)
+        value = stmt.value
+        if isinstance(stmt, ast.AugAssign):
+            require(name in scope, "update before initialization: " + name)
+            value = ast.BinOp(left=stmt.target, op=stmt.op, right=value)
+        text, kind, bounds = expression(value, scope, self.calls)
+        if isinstance(stmt, ast.AnnAssign):
+            require(scalar(stmt.annotation) == kind, "local type mismatch")
+        prefix = ""
+        if name in scope:
+            require(scope[name][0] == kind, "assignment changes type: " + name)
+        elif depth > 1 or name in self.hoisted:
+            # UC blocks have lexical scope. Python branches share function locals.
+            require(self.hoisted.setdefault(name, kind) == kind, "type changes between branches: " + name)
         else:
-            raise NativeOnly("unsupported statement: " + type(stmt).__name__)
-    return lines, returned
+            prefix = "var " if self.writes[name] > 1 else "let "
+        scope[name] = (kind, bounds)
+        return f"{prefix}{name} = {text};"
+
+    def block(self, body, scope, depth=1):
+        require(depth <= 16, "branch nesting limit")
+        pad = "    " * depth
+        lines = []
+        for stmt in body:
+            require(scope is not None, "unreachable statements")
+            if isinstance(stmt, ast.Return) and isinstance(stmt.value, ast.IfExp):
+                expr = stmt.value
+                stmt = ast.If(test=expr.test, body=[ast.Return(value=expr.body)],
+                              orelse=[ast.Return(value=expr.orelse)])
+            if isinstance(stmt, ast.Return):
+                text, kind, bounds = expression(stmt.value, scope, self.calls)
+                require(kind == self.result, "return type mismatch")
+                if bounds is not None:
+                    self.ranges.append(bounds)
+                lines.append(f"{pad}return {text};")
+                scope = None
+            elif isinstance(stmt, ast.If):
+                test, kind, _ = expression(stmt.test, scope, self.calls)
+                require(kind == "Bool", "Python truthiness")
+                branch = scope.copy()
+                refine(branch, stmt.test, True)
+                then, yes = self.block(stmt.body, branch, depth + 1)
+                lines.extend([f"{pad}if ({test}) {{", *then])
+                refine(scope, stmt.test, False)
+                no = scope
+                if stmt.orelse:
+                    other, no = self.block(stmt.orelse, scope, depth + 1)
+                    lines.extend([pad + "} else {", *other])
+                lines.append(pad + "}")
+                if yes is None or no is None:
+                    scope = no if yes is None else yes
+                else:
+                    scope = join_scopes(yes, no)
+            elif isinstance(stmt, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+                lines.append(pad + self.assignment(stmt, scope, depth))
+            elif not isinstance(stmt, ast.Pass):
+                raise NativeOnly("unsupported statement: " + type(stmt).__name__)
+        return lines, scope
 
 
-def function_source(node, calls):
+def function_source(node, calls, function_names):
     args = node.args
     require(isinstance(node, ast.FunctionDef) and not node.decorator_list
             and not getattr(node, "type_params", []), "async, generic or decorated function")
@@ -342,26 +388,37 @@ def function_source(node, calls):
             "defaults, keywords or variadic parameters")
     name = identifier(node.name)
     require(name != "main", "reserved entry point")
-    scope = {}
-    params = []
-    for arg in args.posonlyargs + args.args:
+    result = scalar(node.returns)
+    draft = FunctionDraft(node, calls, result)
+    scope, params, prelude = {}, [], []
+    arguments = args.posonlyargs + args.args
+    occupied = set(draft.writes) | {arg.arg for arg in arguments}
+    bounds = {"Int": (INT_MIN, INT_MAX), "Float": (-FLOAT_MAX, FLOAT_MAX)}
+    for arg in arguments:
         key = identifier(arg.arg)
         require(key not in scope, "duplicate parameter")
         kind = scalar(arg.annotation)
-        bounds = {"Int": (INT_MIN, INT_MAX), "Float": (-FLOAT_MAX, FLOAT_MAX)}
         scope[key] = (kind, bounds.get(kind))
-        params.append(key + ": " + kind)
-    result = scalar(node.returns)
+        param = key
+        if key in draft.writes:
+            param = "input_" + key
+            while param in occupied or param in function_names:
+                param += "_"
+            occupied.add(param)
+            prelude.append(f"    var {key} = {param};")
+        params.append(param + ": " + kind)
     body = node.body
     if isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) and isinstance(body[0].value.value, str):
         body = body[1:]
     parameter_types = [kind for kind, _ in scope.values()]
-    ranges = []
-    lines, returned = block(body, scope, result, calls, ranges)
-    require(returned, "missing return")
+    lines, remaining = draft.block(body, scope)
+    require(remaining is None, "missing return")
+    for key, kind in draft.hoisted.items():
+        prelude.append(f"    var {key} = {SCALAR_DEFAULTS[kind]};")
     header = f"export fn {name}(" + ", ".join(params) + f") -> {result} {{"
+    ranges = draft.ranges
     bounds = (min(a for a, _ in ranges), max(b for _, b in ranges)) if ranges else None
-    return "\n".join([header, *lines, "}"]), parameter_types, result, bounds
+    return "\n".join([header, *prelude, *lines, "}"]), parameter_types, result, bounds
 
 
 def module_bindings(body):
@@ -424,6 +481,7 @@ def call_target(node, path, modules, entries, locals_):
 
 
 def convert_functions(records, modules, files):
+    function_names = {node.name for _, _, node in records}
     entries = {item["path"] for item in files}
     pending = {}
     converted = {}
@@ -456,7 +514,7 @@ def convert_functions(records, modules, files):
                     require(target in converted, "callee stays native: " + target.name)
                     targets[call] = (target.name, *converted[target][1:])
                     links.append(dict(line=call.lineno, path=path, name=target.name, targetLine=target.lineno))
-                converted[node] = function_source(node, targets)
+                converted[node] = function_source(node, targets, function_names)
                 symbol.update(conversion="function-candidate", calls=links)
                 item["status"] = "function-candidate"
             except NativeOnly as exc:
