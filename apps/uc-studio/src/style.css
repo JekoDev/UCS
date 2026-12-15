@@ -800,3 +800,8 @@ body:has(.compact.app-shell) { min-width: 0; }
 #chat-attachments > div { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; }
 #chat-attachments span { color: var(--muted); }
 #chat-attachments bdi { font-family: var(--mono); overflow-wrap: anywhere; }
+
+#chat-project { font-size: 12px; margin: 6px 0; }
+#chat-project summary { cursor: pointer; color: var(--green); }
+#chat-project .chat-actions { margin: 6px 0; }
+#chat-project small { display: block; font-size: 12px; color: var(--muted); margin: 4px 0; }

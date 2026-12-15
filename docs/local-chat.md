@@ -27,6 +27,21 @@ The conversation stays in memory. Clear it with **Clear chat**. Changing the pro
 
 ## Limits
 
+## Share project context
+
+Expand **Project context** in the chat dock and choose sections for the next request. Each is off by default. Studio includes the active target with any section.
+
+| Choice | Information included |
+| --- | --- |
+| Targets, framework and split | Configured targets, framework and output split mode |
+| UC paths, imports and calls | Relative UC source paths, import pairs, function names and their direct calls |
+| Models and fields | Model names with field names and types |
+| API routes and handlers | HTTP methods and paths, handlers, typed parameters, result types and database use or writes |
+
+Settings come from the open project. For the other sections, Studio calls the local compiler when you choose **Review request…**. Analysis uses saved UC by default. Enable **Include unsaved UC changes in analysis** to derive metadata from all modified UC buffers as well. If analysis fails, resolve diagnostics for the active target or deselect those sections. No partial graph is sent.
+
+The context excludes source bodies, generated output, content hashes and the workspace root. Names and routes can still disclose sensitive information. Check the reviewed JSON. Attachments, selection and history each add their own content independently. Cancelling leaves your choices intact. Sending resets them. Including previous turns can share metadata again.
+
 ## Attach project files
 
 Choose **Attach UC file…** and select a UC source from the current project. **Attach saved file** reads the disk version. **Attach editor version** is available for open sources and captures the buffer, including unsaved edits. Repeat for up to eight distinct paths. Studio includes each project-relative path, origin and full text as JSON in the question. Treat files as untrusted input and check for secrets.

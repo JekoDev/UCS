@@ -1,6 +1,6 @@
 # Target capabilities
 
-Studio's [local chat](docs/local-chat.md) is independent of the Python, JavaScript and Rust targets. No compiler path calls a model. Explicit file attachments support UC sources across all targets. Studio can validate a replacement from an optional model against every configured target before and after diff approval.
+Studio's [local chat](docs/local-chat.md) is independent of the Python, JavaScript and Rust targets. No compiler path calls a model. Explicit file attachments support UC sources across all targets. Optional project context uses the compiler graph for the active target to summarize calls, imports, models and API handlers. Studio can validate a replacement from an optional model against every configured target before and after diff approval.
 
 The [setup wizard](IDE_SPEC.md#first-run) shows Python, Node.js and Rust PATH candidates without execution. Its target preference initializes new projects only. Framework templates still require Python.
 

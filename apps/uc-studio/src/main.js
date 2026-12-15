@@ -305,6 +305,17 @@ root.innerHTML = `
           <button id="chat-clear" class="button button-quiet">Clear chat</button>
         </div>
         <div id="chat-log" role="log" aria-live="polite"></div>
+        <details id="chat-project">
+          <summary><span>Project context</span><output></output></summary>
+          <div class="chat-actions">
+            <label><input type="checkbox" value="settings">Targets, framework and split</label>
+            <label><input type="checkbox" value="functions">UC paths, imports and calls</label>
+            <label><input type="checkbox" value="models">Models and fields</label>
+            <label><input type="checkbox" value="routes">API routes and handlers</label>
+          </div>
+          <label><input type="checkbox" value="buffers">Include unsaved UC changes in analysis</label>
+          <small>Analysis uses the active target. Only selected metadata is included. Check the JSON before sending.</small>
+        </details>
         <div id="chat-attachments" aria-live="polite"></div>
         <div class="chat-composer">
           <textarea id="chat-input" rows="2" maxlength="32768" aria-label="Your question" placeholder="Ask about UC or paste a snippet…"></textarea>
@@ -6686,7 +6697,8 @@ const chat = localChat(invoke, () => {
       compare($("#compare-dialog"),{path,before,after,diskReview:{left,right,label,resolve}})),
   });
 }, () => project && ({
-  root:project.root, sources:project.sources,
+  root:project.root, sources:project.sources, project, target:editorTarget || project.target,
+  dirty:() => otherSources(documents, null, true),
   open:path => documents.get("source:"+path)?.kind === "source",
   buffer:path => documents.get("source:"+path)?.text,
 }));

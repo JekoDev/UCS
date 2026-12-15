@@ -171,7 +171,11 @@ async function runPreview() {
       .map(line => JSON.parse(line).message);
     assert.equal(messages.at(-1), basename(root) + " READY " + stage);
     if (stage === "flask-catalog" && process.env.UC_PREVIEW_CATALOG === "1") {
-      assert.equal(requests.length,3);
+      assert.equal(requests.length,4);
+      const context = JSON.parse(requests[3].body).messages;
+      assert.equal(context.length,1);
+      assert.match(context[0].content,/draftOnly/);
+      assert.doesNotMatch(context[0].content,/Hello from UC|hidden body|hello-uc/);
       const attached = JSON.parse(requests[2].body).messages;
       assert.equal(attached.length,1);
       assert.match(attached[0].content,/Hello from UC/);
@@ -182,7 +186,7 @@ async function runPreview() {
       assert.ok(edit.messages[0].content.endsWith("UC:\nHello"));
       assert.equal(requests[0].path,"/api/chat");
       assert.deepEqual(JSON.parse(requests[0].body),{model:"fixture",stream:false,messages:[{role:"user",content:"Question\n\nUC:\nHello"}]});
-      console.log("Verified three approved requests, disk and unsaved editor isolation, plain text reply, edit comparison, cancellation, apply and undo over loopback");
+      console.log("Verified four approved requests, project scope, disk and unsaved editor isolation, plain text reply, edit comparison, cancellation, apply and undo over loopback");
       const sample = join(root,"hello-uc");
       assert.match(readFileSync(join(sample,"uc.project"),"utf8"), /^target=javascript\r?$/m);
       assert.equal(existsSync(join(sample,".git")),false);

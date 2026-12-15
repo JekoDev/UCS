@@ -695,6 +695,8 @@ export async function checkSetup(begin, reopen, folder, view) {
   find("chat-input").value = "Change greeting";
   click("chat-selection");
   click("chat-review");
+  // A later cursor move must not change the reviewed range.
+  view().dispatch({selection:{anchor:0}});
   await until("edit request", () => find("chat-confirm").open);
   click("chat-send");
   const editButton = () => find("chat-log").querySelector(".chat-edit-review");
@@ -739,6 +741,32 @@ export async function checkSetup(begin, reopen, folder, view) {
   await until("attachment reply", () => find("chat-log").children.length === 3);
   if (find("chat-attachments").childElementCount || !undo(view()) || !view().state.doc.eq(beforeEdit))
     throw Error("Attachment reset or source changed");
+  view().dispatch({changes:{from:0,insert:'fn draftOnly() { print("hidden body"); }\n'}});
+  const projectPanel = find("chat-project");
+  projectPanel.open = true;
+  const choose = name => projectPanel.querySelector('input[value="' + name + '"]');
+  if (!choose("buffers").disabled || projectPanel.querySelector(":checked")) throw Error("Context should be off");
+  choose("settings").click();
+  choose("functions").click();
+  find("chat-input").value = "Inspect calls";
+  for (const dirty of [false,true]) {
+    if (dirty) choose("buffers").click();
+    click("chat-review");
+    await until("metadata review", () => {
+      if (!find("chat-review").disabled) throw Error(find("chat-status").textContent);
+      return find("chat-confirm").open;
+    });
+    const text = JSON.parse(find("chat-body").textContent).messages[0].content;
+    const metadata = JSON.parse(text.split("UC project (JSON):\n")[1]);
+    if (metadata.target !== "javascript" || !metadata.settings.targets.includes("javascript") ||
+        metadata.functions.some(fn => fn.name === "draftOnly") !== dirty ||
+        !metadata.functions.some(fn => fn.name === "main") || metadata.models || metadata.routes ||
+        /Hello from UC|hidden body|hash|hello-uc/.test(text)) throw Error("Project metadata isolation");
+    click(dirty ? "chat-send" : "chat-cancel");
+  }
+  await until("context reply", () => find("chat-log").children.length === 4);
+  if (projectPanel.open || projectPanel.querySelector(":checked") || !undo(view()) ||
+      !view().state.doc.eq(beforeEdit)) throw Error("Unexpected context state after send");
   click("chat-settings");
   find("local-provider").value = "off";
   find("local-provider").dispatchEvent(new Event("change"));

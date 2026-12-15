@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Choose project settings, calls and imports, model fields or API routes for a single local chat request.
 - Attach saved UC files or snapshots of open editor buffers to a reviewed local chat request.
 - Compare and validate local model suggestions for one UC selection before applying them in one undo step.
 - Review and send questions to a [local model](docs/local-chat.md) from Studio with optional selected UC text and conversation history.
