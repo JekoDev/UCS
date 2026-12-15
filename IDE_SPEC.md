@@ -1,10 +1,14 @@
 # UC Studio specification baseline
 
+## Local chat
+
+Studio provides an optional [local chat dock](docs/local-chat.md). The first-run dialog and command palette expose model settings. Explicit review precedes every send. History is session-only and limited to eight turns. Active UC selections and earlier exchanges require separate opt-ins. The dock has no permission to edit files or invoke tools.
+
 ## First run
 
 With no last workspace and no completed setup, Studio opens a three-step dialog. A saved workspace takes precedence, including recovery of unsaved buffers. Open **Set up Studio…** from the welcome screen or command palette to revisit these options.
 
-1. Choose English or German and open Appearance to preview a theme, font and zoom. Language and applied appearance settings persist independently. No account or network is required. AI provider configuration is not available.
+1. Choose English or German and open Appearance to preview a theme, font and zoom. Language and applied appearance settings persist independently. No account or network is required. Optional local model settings are available without making a request.
 2. Review Python, Node.js and Rust candidates from the existing PATH inventory. A path is not a version check. No candidate is executed or installed. Missing tools and failed scans do not prevent project creation.
 3. Choose the default target and an optional parent folder. **Clear** restores the prompt for a folder. **Finish** saves these defaults in the local profile. **Review example…** also opens the normal creation dialog with the proposed name `hello-uc`. Inspect the destination before selecting **Create project**. The project starts with a UC greeting, manual generation and no Git initialization. All standard project creation checks apply.
 
@@ -218,4 +222,4 @@ For UC-PROJECT 1/2 single-source manifests, the active UC file can be renamed or
 
 An included source can be deleted after Studio saves dirty buffers and presents a confirmation naming its project-relative and absolute disk paths. The backend stages the file until the project plan refresh succeeds, refuses symlinks, excluded sources, traversal, syntax errors in other included files, and deletion of a source that another included file imports. On success, the open tab is removed and remaining tabs are restored.
 
-The external agent API currently runs as a separate `uc mcp` CLI process; UC Studio has no embedded agent or AI panel. Remote Git actions, merge conflict resolution, debugging beyond the Python pilot, UML editing, and workspace synchronization remain planned. Controls must not be presented as working before their behavior exists. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+The external agent API currently runs as a separate `uc mcp` CLI process; Studio chat has no access to the agent API. Remote Git actions, merge conflict resolution, debugging beyond the Python pilot, UML editing, and workspace synchronization remain planned. Controls must not be presented as working before their behavior exists. See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).

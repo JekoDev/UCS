@@ -1,3 +1,4 @@
+import { localChat } from "./local-chat.js";
 import { firstRun, projectDefaults } from "./first-run.js";
 import { bindTemplate, matchesCommand, setLabel, setupLanguage, translate as uiText } from "./i18n.js";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -279,7 +280,7 @@ root.innerHTML = `
       </aside>
     </div>
     <section class="bottom-dock panel" aria-label="Problems and logs">
-      <div class="dock-tabs"><button class="dock-tab active" data-panel="problems">Problems <span id="problem-count" class="count-badge">0</span></button><button class="dock-tab" data-panel="references">References</button><button class="dock-tab" data-panel="agent">Agent review</button><button class="dock-tab" data-panel="git">Git <span id="git-count" class="count-badge">0</span></button><button class="dock-tab" data-panel="logs">Console</button><button class="dock-tab" data-panel="tests">Tests</button><button class="dock-tab" data-panel="architecture">Architecture</button></div>
+      <div class="dock-tabs"><button class="dock-tab active" data-panel="problems">Problems <span id="problem-count" class="count-badge">0</span></button><button class="dock-tab" data-panel="references">References</button><button class="dock-tab" data-panel="chat">Local chat</button><button class="dock-tab" data-panel="agent">Agent review</button><button class="dock-tab" data-panel="git">Git <span id="git-count" class="count-badge">0</span></button><button class="dock-tab" data-panel="logs">Console</button><button class="dock-tab" data-panel="tests">Tests</button><button class="dock-tab" data-panel="architecture">Architecture</button></div>
       <div id="architecture-panel" class="dock-content hidden"></div>
       <div id="tests-panel" class="dock-content hidden">
         <div class="graph-tools"><input id="test-filter" type="search" aria-label="Filter tests" placeholder="Filter by name or file">
@@ -296,6 +297,25 @@ root.innerHTML = `
       </div>
       <div id="problems-panel" class="dock-content"><div class="empty-state compact">Diagnostics from the UC project compiler will appear here.</div></div>
       <div id="references-panel" class="dock-content hidden"><div class="empty-state compact">Find references to a symbol with Shift+F12.</div></div>
+      <div id="chat-panel" class="dock-content hidden" aria-label="Local chat">
+        <div class="chat-actions">
+          <button id="chat-settings" class="button button-secondary">Local model…</button>
+          <span id="chat-model"></span>
+          <button id="chat-clear" class="button button-quiet">Clear chat</button>
+        </div>
+        <div id="chat-log" role="log" aria-live="polite"></div>
+        <div class="chat-composer">
+          <textarea id="chat-input" rows="2" maxlength="32768" aria-label="Your question" placeholder="Ask about UC or paste a snippet…"></textarea>
+          <button id="chat-review" class="button button-primary">Review request…</button>
+          <button id="chat-stop" class="button button-danger" disabled>Stop</button>
+        </div>
+        <div class="chat-actions">
+          <select id="chat-mode" aria-label="Chat mode"><option value="ask">Ask</option><option value="explain">Explain</option><option value="plan">Plan</option><option value="review">Review</option><option value="debug">Debug</option><option value="test">Test</option><option value="refactor">Refactor</option><option value="architecture">Architecture</option></select>
+          <label><input id="chat-selection" type="checkbox">Include selected UC text</label>
+          <label><input id="chat-history" type="checkbox">Include previous turns</label>
+          <span id="chat-status" role="status"></span>
+        </div>
+      </div>
       <div id="agent-panel" class="dock-content agent-review hidden" aria-label="Agent proposal review">
         <div class="agent-toolbar">
           <div><strong>Review an external proposal</strong><p>UC Studio checks each edit against the current source and validates every configured target. Nothing is sent to a model.</p></div>
@@ -329,14 +349,37 @@ root.innerHTML = `
     </section>
     <footer class="statusbar"><span id="footer-target">No target selected</span><span id="footer-message">Local-first · Compiler-backed</span><span>UTF-8</span></footer>
   </div>
+  <dialog id="local-model" class="modal" aria-labelledby="model-title-local">
+    <form>
+      <div class="modal-heading"><h2 id="model-title-local">Local model</h2></div>
+      <p>Optional. Choose a trusted server on this computer. It may log or forward requests. Studio does not start a server or verify where it runs inference.</p>
+      <label>Provider<select id="local-provider">
+        <option value="off">Off</option><option value="lmstudio">LM Studio</option><option value="ollama">Ollama</option>
+        <option value="llamacpp">llama.cpp</option><option value="compatible">OpenAI-compatible</option>
+      </select></label>
+      <label>Port on 127.0.0.1<input id="local-port" type="number" min="1024" max="65535" required></label>
+      <label>Model ID<input id="local-name" maxlength="256" autocomplete="off" spellcheck="false" required></label>
+      <p>Only the provider, port and model ID are stored locally. Changing them clears this conversation. Saving makes no request.</p>
+      <p id="local-error" role="alert"></p>
+      <div class="modal-actions"><button type="button" class="button button-quiet" id="local-cancel">Cancel</button><button class="button button-primary" id="local-save">Save</button></div>
+    </form>
+  </dialog>
+  <dialog id="chat-confirm" class="modal" aria-labelledby="chat-confirm-title">
+    <div class="modal-heading"><h2 id="chat-confirm-title">Review request</h2></div>
+    <p>Check for secrets before sending. The server receives this JSON. Replies are plain text with no tool or file access.</p>
+    <code id="chat-endpoint"></code>
+    <pre id="chat-body" tabindex="0"></pre>
+    <div class="modal-actions"><button id="chat-cancel" class="button button-secondary" autofocus>Cancel</button><button id="chat-send" class="button button-primary">Send once</button></div>
+  </dialog>
   <dialog id="setup" class="modal" aria-labelledby="setup-title">
     <div class="modal-heading"><div><span class="eyebrow">UC STUDIO</span><h2 id="setup-title">Set up Studio</h2></div>
       <span id="setup-progress" aria-live="polite"></span></div>
     <section>
       <h3 tabindex="-1">Make Studio yours</h3>
-      <p>Work offline without an account. UC Studio generates code locally. No AI provider is connected.</p>
+      <p>Work offline without an account. UC Studio generates code locally. Model requests require your approval.</p>
       <label>Language<select id="setup-language"><option value="en" lang="en">English</option><option value="de" lang="de">Deutsch</option></select></label>
       <button id="setup-appearance" class="button button-secondary">Theme, font and zoom…</button>
+      <button id="setup-model" class="button button-secondary">Local model…</button>
       <p>Language and appearance changes take effect independently of this setup.</p>
     </section>
     <section hidden>
@@ -4119,6 +4162,7 @@ function renderProject(snapshot, initialGeneration) {
     }
   }
   if (project?.root !== snapshot.root) {
+    chat.clear();
     splitWait = splitDelay(0, 0);
     gitStatusSnapshot = null;
     gitStatusError = null;
@@ -6160,6 +6204,8 @@ function availableCommands() {
     { label: "Show Test History", category: "Panels", enabled: Boolean(project), run: openTestHistory },
     { label: "Show Problems", category: "Panels", enabled: true, run: () => document.querySelector('.dock-tab[data-panel="problems"]')?.click() },
     { label: "Show Git status", category: "Panels", enabled: true, run: () => document.querySelector('.dock-tab[data-panel="git"]')?.click() },
+    { label: "Show local chat", category: "Panels", enabled: true, run: () => document.querySelector('.dock-tab[data-panel="chat"]').click() },
+    { label: "Local model…", category: "Settings", enabled: !$("#chat-settings").disabled, run: chat.openSettings },
     { label: "Show Agent review", category: "Panels", enabled: true, run: () => document.querySelector('.dock-tab[data-panel="agent"]')?.click() },
     { label: "Review agent proposal", category: "Agent", enabled: Boolean(project) && !actionBusy, run: loadAgentProposal },
     { label: "Undo latest agent apply", category: "Agent", enabled: Boolean(latestUndoAuditRecord()) && !actionBusy, run: undoAgentProposal },
@@ -6540,6 +6586,7 @@ async function submitFileDelete(event) {
 }
 
 function resetOpenDocuments() {
+  chat.clear();
   sidePreview.reset();
   $("#preview-warning").hidden = true;
   previewError = null;
@@ -6601,6 +6648,12 @@ const openToolchains = toolchainDialog($("#tool-dialog"), invoke, () => ({
   targets: project?.targets?.length ? project.targets : project ? [project.target] : [],
   active: editorTarget,
 }), openNativeOrigin);
+const chat = localChat(invoke, () => {
+  if (documents.get(activeKey)?.kind !== "source" || !editorView) return "";
+  const { from, to } = editorView.state.selection.main;
+  if (to - from > 65536) throw Error(uiText("Request exceeds 64 KiB. Reduce the selection or omit history."));
+  return editorView.state.sliceDoc(from, to);
+});
 const setupDefaults = projectDefaults(() => localStorage, message => showToast(message, "warning"));
 const openSetup = firstRun({
   dialog: $("#setup"), language: $("#ui-language"), defaults: setupDefaults,
@@ -6949,6 +7002,7 @@ for (const tab of document.querySelectorAll(".dock-tab")) {
     $("#git-panel").classList.toggle("hidden", activePanel !== "git");
     $("#problems-panel").classList.toggle("hidden", activePanel !== "problems");
     $("#references-panel").classList.toggle("hidden", activePanel !== "references");
+    $("#chat-panel").classList.toggle("hidden", activePanel !== "chat");
     $("#agent-panel").classList.toggle("hidden", activePanel !== "agent");
     if (activePanel === "logs") renderLogs();
     if (activePanel === "git") renderGitStatus();

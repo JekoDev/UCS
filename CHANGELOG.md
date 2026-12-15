@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Review and send questions to a [local model](docs/local-chat.md) from Studio with optional selected UC text and conversation history.
+
 - Add optional [first-run setup](IDE_SPEC.md#first-run) with local tool discovery, reusable project defaults and a reviewed example.
 
 - Switch the Studio workspace between English and German without restarting. German command search also accepts English labels. See [coverage and limitations](IDE_SPEC.md#interface-language).

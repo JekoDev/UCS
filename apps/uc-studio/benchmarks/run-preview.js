@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
@@ -15,11 +16,27 @@ writeFileSync(join(root, "uc.project"), "UC-PROJECT 3\ntarget=python\nsourceRoot
 writeFileSync(join(root, "src/main.uc"), 'fn main() {\n    print("Hello from UC");\n}\n');
 process.env.UC_PREVIEW_FIXTURE = root;
 const tools = mkdtempSync(resolve("target", "preview-tools-"));
+const requests = [];
+const modelServer = createServer((request,response) => {
+  let body = "";
+  request.setEncoding("utf8");
+  request.on("data", chunk => { body += chunk; });
+  request.on("end", () => {
+    requests.push({ path:request.url, body });
+    response.writeHead(200,{"Content-Type":"application/json"});
+    response.end(JSON.stringify({message:{content:"<b>test reply</b>"},prompt_eval_count:8,eval_count:3}));
+  });
+});
 const checker = join(tools, "python.exe");
 try {
   execFileSync("rustc", ["--edition=2021", "benchmarks/slow-checker.rs", "-o", checker], {windowsHide:true});
+  if (process.env.UC_PREVIEW_CATALOG === "1") {
+    await new Promise((resolve,reject) => modelServer.once("error",reject).listen(0,"127.0.0.1",resolve));
+    process.env.UC_PREVIEW_MODEL_PORT = String(modelServer.address().port);
+  }
   await runPreview();
 } finally {
+  if (modelServer.listening) modelServer.close();
   if (existsSync(checker)) unlinkSync(checker);
   if (existsSync(join(tools, "python.pdb"))) unlinkSync(join(tools, "python.pdb"));
   rmdirSync(tools);
@@ -143,6 +160,8 @@ async function runPreview() {
         try { await promisify(execFile)(exe, [], options); }
         finally { clearInterval(timer); }
         assert.equal(step, 2, "Expected both equal-size edits with preserved timestamps");
+      } else if (stage === "flask-catalog" && modelServer.listening) {
+        await promisify(execFile)(exe, [], options);
       } else execFileSync(exe, [], {...options, stdio:"ignore"});
     } finally {
       if (stage === "blockedCleanup") rmdirSync(fixtureSnapshot);
@@ -152,6 +171,10 @@ async function runPreview() {
       .map(line => JSON.parse(line).message);
     assert.equal(messages.at(-1), basename(root) + " READY " + stage);
     if (stage === "flask-catalog" && process.env.UC_PREVIEW_CATALOG === "1") {
+      assert.equal(requests.length,1);
+      assert.equal(requests[0].path,"/api/chat");
+      assert.deepEqual(JSON.parse(requests[0].body),{model:"fixture",stream:false,messages:[{role:"user",content:"Question\n\nUC:\nHello"}]});
+      console.log("Verified single approved request, selection, usage and inert text over loopback");
       const sample = join(root,"hello-uc");
       assert.match(readFileSync(join(sample,"uc.project"),"utf8"), /^target=javascript\r?$/m);
       assert.equal(existsSync(join(sample,".git")),false);

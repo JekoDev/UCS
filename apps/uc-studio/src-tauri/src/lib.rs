@@ -1,3 +1,4 @@
+mod local_chat;
 mod toolchains;
 mod debug;
 mod native;
@@ -6121,14 +6122,19 @@ fn walk_sources(root: &Path, current: &Path, found: &mut Vec<String>, depth: usi
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(local_chat::Chat::default())
         .manage(StudioState::default())
         .on_window_event(|window, event| {
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                window.state::<local_chat::Chat>().cancel(None);
                 window.state::<StudioState>().debugger.cancel(None);
             }
         })
         // Sync commands can perform disk, compiler, or Git work; keep them off the WebView main thread.
         .invoke_handler(tauri::generate_handler![
+            local_chat::review_chat,
+            local_chat::stop_chat,
+            local_chat::send_chat,
             toolchains::find_toolchains,
             toolchains::check_tool_version,
             native::validate_generated,

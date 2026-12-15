@@ -1,5 +1,7 @@
 # External agent interface
 
+The [local chat dock](docs/local-chat.md) is a separate text-only client. It cannot call the MCP server or execute agent proposals. The read-only MCP and reviewed proposal contracts below are unchanged.
+
 Status: **partial prototype**. UC exposes ten read-only tools through a local MCP server and a separate CLI command for applying saved proposals. It is not the complete agent API described by the project PRD.
 
 ## Launch and transport
@@ -72,4 +74,4 @@ Limits: MCP input lines are capped at 4 MiB and responses at 8 MiB. Project insp
 
 ## Not implemented
 
-There is no REST/HTTP or IPC transport, provider interface, conversation state, general semantic modify operations, arbitrary file editing, generation, tests, UML, debug, or build tool. <code>function.create</code> only proposes one appended function in an existing included source; <code>function.update</code> replaces one typed function while preserving its name/export contract; <code>function.delete</code> only proposes removal of typed function declarations. MCP tools do not write files; the separate preview/apply/undo flow is limited to accepted included UC source paths, an audit log, and a bounded 20-entry checkpoint history. The current API is model-provider independent, but the complete external agent interface and configurable permission levels are not implemented.
+The agent API has no REST/HTTP or IPC transport, provider interface, conversation state, general semantic modify operations, arbitrary file editing, generation, tests, UML, debug, or build tool. <code>function.create</code> only proposes one appended function in an existing included source; <code>function.update</code> replaces one typed function while preserving its name/export contract; <code>function.delete</code> only proposes removal of typed function declarations. MCP tools do not write files; the separate preview/apply/undo flow is limited to accepted included UC source paths, an audit log, and a bounded 20-entry checkpoint history. The current API is model-provider independent, but the complete external agent interface and configurable permission levels are not implemented.

@@ -1,0 +1,32 @@
+# Local chat in UC Studio
+
+Chat is off by default. You can edit, generate and test without a model. Setting up a provider does not contact it. Studio does not install models, start servers, discover models or supply credentials.
+
+## Choose a server
+
+Start a trusted model server separately and use a model ID it already serves. Open **Local chat → Local model…** or **Set up Studio… → Local model…**. Choose a provider, confirm the port and enter its model ID. Save to store these three settings in the local Studio profile. Select **Off** and save to remove them.
+
+| Preset | Suggested port | Request path |
+| --- | ---: | --- |
+| [LM Studio](https://lmstudio.ai/docs/developer/openai-compat/chat-completions) | 1234 | /v1/chat/completions |
+| [Ollama](https://docs.ollama.com/api/chat) | 11434 | /api/chat |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) | 8080 | /v1/chat/completions |
+| Compatible local server | 8080 | /v1/chat/completions |
+
+These are editable presets for two JSON protocols. The native client connects only to IPv4 loopback on a port from 1024 through 65535. It does not use proxies, redirects, TLS, cookies or API keys. Only use a server you control. A local endpoint can log data or forward it to a cloud model. Studio cannot verify where inference happens.
+
+## Review and send
+
+1. Open **Local chat** in the bottom dock, or **Tools → Local chat** in the compact layout. Type a question. Additional modes add a short instruction visible in the review.
+2. Optionally select UC text in the active source editor and enable **Include selected UC text**. Only the primary selection is included. This may contain unsaved changes. No project tree, file name, diagnostics or other files are included automatically.
+3. For a follow-up, explicitly enable **Include previous turns** to include the last eight completed exchanges in this conversation. Previous questions can contain previously shared code. Both context choices reset after sending.
+4. Choose **Review request…**. Check the destination and JSON for secrets. **Cancel** sends nothing. **Send once** consumes this exact review. Each new request needs a new review.
+5. The reply appears as plain text with input and output token counts when supplied by the server. **Stop** ends the local connection and discards late results. The server may continue processing data it already received.
+
+The conversation stays in memory. Clear it with **Clear chat**. Changing the provider settings, replacing the workspace or quitting clears the conversation. Replies cannot run commands, request tools, access MCP or apply changes. The separate [Agent review](../AGENT_INTEGRATION_GUIDE.md) workflow retains its own review and undo rules.
+
+## Limits
+
+Requests have a 64 KiB JSON body limit. Responses must be uncompressed, non-streaming JSON, at most 1 MiB, with HTTP 200 and a text answer. The connection timeout is three seconds and the read deadline is three minutes. A missing model, authentication requirement or incompatible server can produce an unsupported reply. Check the model ID, port and server log locally. Do not paste credentials into prompts.
+
+Loopback fixtures test both response formats, exact request bytes, cancellation, limits and a Windows UI workflow. Compatibility with individual installed model versions and model quality still require live evaluation.

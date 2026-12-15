@@ -1,6 +1,8 @@
 # UC progress
 
-[First-run setup](IDE_SPEC.md#first-run) now offers local preferences, PATH discovery and example creation. Existing sessions resume their workspace directly. AI provider setup remains open.
+The optional [local chat](docs/local-chat.md) offers four presets across two protocols, one-use request reviews, optional UC selection and in-memory history, cancellation and token counts. Real-model conformance, authenticated providers and model tool use remain open.
+
+[First-run setup](IDE_SPEC.md#first-run) now offers local preferences, PATH discovery and example creation. Existing sessions resume their workspace directly. Local provider configuration is optional.
 
 The first [German interface](IDE_SPEC.md#interface-language) covers the Studio shell, project wizard, command palette, appearance and common save decisions. Dynamic messages and specialist tools still need translation.
 

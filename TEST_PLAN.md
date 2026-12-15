@@ -1,5 +1,7 @@
 # Test plan
 
+[Local chat](docs/local-chat.md) tests use isolated loopback fixtures, never a user's configured provider. Verify exact reviewed bytes for both protocols, one-use approval, cancellation during a blocked read, rejected redirects and oversized responses, context opt-ins and inert answer rendering. The Windows catalog harness checks one confirmed POST after a cancelled preview. Real provider builds need separate opt-in testing.
+
 For [first-run setup](IDE_SPEC.md#first-run), cover missing and malformed preferences, skip, storage failures, target selection and folder reset. The Windows catalog harness uses a fixture-specific profile key to check setup, German labels, tool discovery and reviewed JavaScript sample creation. Check session restoration separately.
 
 Check [language switching](IDE_SPEC.md#interface-language) with a German project wizard, unchanged option values, accessible labels, bilingual command lookup and a cancelled close on an unsaved file. Verify text, selection and undo history after switching back. Catalog coverage checks include the main static template and command labels, not every dynamic message.

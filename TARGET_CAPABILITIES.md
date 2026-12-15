@@ -1,5 +1,7 @@
 # Target capabilities
 
+Studio's [local chat](docs/local-chat.md) is independent of the Python, JavaScript and Rust targets. No compiler path calls a model. Model access is optional and text-only.
+
 The [setup wizard](IDE_SPEC.md#first-run) shows Python, Node.js and Rust PATH candidates without execution. Its target preference initializes new projects only. Framework templates still require Python.
 
 The [interface language](IDE_SPEC.md#interface-language) applies to Studio controls across Python, JavaScript and Rust workspaces. It does not translate project data, target source or compiler diagnostics.

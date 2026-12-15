@@ -646,6 +646,14 @@ export async function checkSetup(begin, reopen, folder, view) {
   find("setup-language").value = "de";
   find("setup-language").dispatchEvent(new Event("change"));
   if (find("setup-title").textContent !== "Studio einrichten") throw Error("Setup localization");
+  click("setup-model");
+  if (!find("local-model").open || find("local-provider").value !== "off") throw Error("Chat not off at startup");
+  find("local-provider").value = "ollama";
+  find("local-provider").dispatchEvent(new Event("change"));
+  find("local-port").value = import.meta.env.UC_PREVIEW_MODEL_PORT;
+  find("local-name").value = "fixture";
+  click("local-save");
+  await until("provider settings closed", () => !find("local-model").open);
   click("setup-appearance");
   if (!find("appearance").open) throw Error("No nested appearance settings");
   document.querySelector("#appearance [data-cancel]").click();
@@ -665,6 +673,29 @@ export async function checkSetup(begin, reopen, folder, view) {
   click("create-submit");
   await until("first-run example created", () => find("project-name").textContent === "hello-uc" &&
     view()?.state.doc.toString().includes("Hello from UC") && !find("build-project").disabled);
+  document.querySelector('[data-panel="chat"]').click();
+  const start = view().state.doc.toString().indexOf("Hello from UC");
+  view().dispatch({selection:{anchor:start,head:start+5}});
+  find("chat-input").value = "Question";
+  click("chat-review");
+  await until("question review", () => find("chat-confirm").open);
+  if (find("chat-body").textContent.includes("Hello")) throw Error("Selection disclosed by default");
+  click("chat-cancel");
+  click("chat-selection");
+  click("chat-review");
+  await until("selection review", () => find("chat-confirm").open);
+  if (JSON.parse(find("chat-body").textContent).messages[0].content !== "Question\n\nUC:\nHello")
+    throw Error("Unexpected chat payload");
+  click("chat-send");
+  await until("model reply", () => find("chat-log").textContent.includes("<b>test reply</b>"));
+  if (find("chat-log").querySelector("b") || !find("chat-log").textContent.includes("8 / 3") ||
+      find("chat-selection").checked || find("chat-history").checked) throw Error("Reply rendering or context reset");
+  click("chat-settings");
+  find("local-provider").value = "off";
+  find("local-provider").dispatchEvent(new Event("change"));
+  click("local-save");
+  if (find("chat-log").textContent || !find("chat-review").disabled) throw Error("Chat not cleared");
+  document.querySelector('[data-panel="problems"]').click();
   click("new-project");
   if (find("create-location").textContent !== folder || find("new-target").value !== "javascript" ||
       find("new-name").value !== "my-uc-project") throw Error("Project defaults not reused");
