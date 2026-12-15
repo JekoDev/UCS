@@ -80,6 +80,8 @@ Manual preview with unsaved edits immediately queues validation through the same
 
 ## Manual generation
 
+New Project defaults to manual generation and no Git initialization. Changing templates retains these choices until the dialog closes. Store the selected delay locally per project after successful creation. Imported projects start in manual mode. Git initialization runs separately after creation, so a Git error leaves the project open and reports a warning.
+
 With dirty sources, Generate cancels the typing timer and queues an immediate validation of the current buffers for all configured targets. It shares the live validator and waits for any running request. A replaced, stale or failed check cannot authorize a save. Compiler errors open Problems and preserve the dirty buffers, saved sources and generated files. Explicit Save and Save and quit still allow drafts.
 
 After a successful check, Studio sends all dirty sources and their saved baselines together. The backend verifies every path and existing file before the first history entry or source write. An external edit opens a three-way merge for that file. Applying the merge updates only the editor. Retry explicitly to recheck the complete set. Saving an unchanged file skips history and writing.

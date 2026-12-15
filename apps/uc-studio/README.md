@@ -231,6 +231,8 @@ GitHub Actions runs the compiler tests and release build, the Studio frontend pr
 
 ## Project behavior
 
+New Project lets you keep generation manual or save valid edits and regenerate after 0.5, 1, 2 or 3 seconds of inactivity. Live preview works in both modes. The toolbar can change this preference later on this device. Select **Initialize a local Git repository** to start with untracked files. Studio creates no commit or remote.
+
 - Open or create a local UC project and edit its `.uc` source with CodeMirror.
 - Choose the default target and optional additional Python, JavaScript, or Rust targets when creating a project. UC-PROJECT 5 keeps each backend's generated files in its own output directory.
 - The explorer and generation plan come from the real project manifest and compiler output.

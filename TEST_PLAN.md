@@ -1,5 +1,7 @@
 # Test plan
 
+Run the Windows catalog preview with `UC_PREVIEW_CATALOG=1`. The Flask fixture selects two seconds and local Git. Verify the stored delay, toolbar state, empty Git index and absence of remotes. The FastAPI fixture must start in manual mode with no repository.
+
 Open a test project, create a catalog, search by folder and pin the original. Attempt to switch with edits, cancel, check the draft and undo it. Switch back through Recent and check that open tabs and the selected caller are restored. Reopen the catalog and remove the original from Recent. Test pin and list limits, malformed storage and exclusion of source text and generated contents.
 
 Close the caller and declaration after undoing a rename. Check that redo stays blocked until both tabs are open. Restore one with Ctrl/Cmd+Shift+T and the other through Commands. Verify the cursor and multi-file redo. Test exact text, changed line endings, conflicting tabs, discarded drafts, workspace resets, cache limits and current generated paths.

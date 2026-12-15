@@ -1,5 +1,7 @@
 # UC progress
 
+Studio's New Project dialog can initialize a local Git repository and set an Auto Generate delay. Each new dialog starts with manual generation and Git unchecked.
+
 Studio offers a searchable local list of recent projects. Each entry can restore the project's open tab paths and active file. Switching projects still requires resolving unsaved changes.
 
 Studio restores recent clean tabs after checking the saved source text. The command palette and Ctrl/Cmd+Shift+T reopen the latest available tab in the current workspace.

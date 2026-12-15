@@ -153,6 +153,8 @@ Do not advertise general bidirectionality based on import parsing, source maps, 
 
 ### M9 — Desktop UC Studio foundation (P2 / Research; partial prototype implemented)
 
+New Project now accepts an initial Auto Generate delay and optional local Git initialization. Templates preserve both selections. Imports use manual generation and skip Git setup.
+
 The Recent dialog supports switching among local projects and restoring per-project tabs. Only one project is active at a time. Simultaneous multi-project workspaces remain open.
 
 **Deliver:** project open/create, file explorer, editor, UC/target tabs, diagnostics, generate preview, logs, workspace persistence. The first implementation slice exists under `apps/uc-studio`; it is not a release-ready IDE.

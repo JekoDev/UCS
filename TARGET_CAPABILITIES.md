@@ -1,5 +1,7 @@
 # Target capabilities
 
+Studio applies the project wizard's local generation preferences across Python, JavaScript and Rust. Git setup requires a local Git executable and a project outside any existing repository.
+
 Studio recent projects supports every project target. Source and generated tab references are filtered against the freshly loaded project before restoration.
 
 Studio can reopen recent UC source tabs and generated previews across targets. Generated tabs reopen by path from the current plan. Only unchanged sources with retained snapshots can reconnect coordinated history.

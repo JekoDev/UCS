@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
@@ -7,7 +8,7 @@ import { run } from "@tauri-apps/cli";
 
 if (process.platform !== "win32") throw new Error("Requires Windows and WebView2");
 mkdirSync("target", { recursive: true });
-const root = mkdtempSync(resolve("target", "preview-test-"));
+const root = mkdtempSync(resolve(process.env.UC_PREVIEW_CATALOG === "1" ? tmpdir() : "target", "preview-test-"));
 console.log("Preview fixture", root);
 mkdirSync(join(root, "src"));
 writeFileSync(join(root, "uc.project"), "UC-PROJECT 3\ntarget=python\nsourceRoot=src\noutput=build/main.py\nsplit=single\n");
@@ -214,6 +215,13 @@ async function runPreview() {
     }
     if (catalogs.includes(stage)) {
       const project = join(root, stage);
+      const initialized = stage === "flask-catalog" && process.env.UC_PREVIEW_CATALOG === "1";
+      assert.equal(existsSync(join(project, ".git", "HEAD")), initialized);
+      if (initialized) {
+        for (const command of ["ls-files", "remote"]) {
+          assert.equal(execFileSync("git", [command], { cwd: project, encoding: "utf8" }), "");
+        }
+      }
       assert.equal(basename(state.last_workspace), stage);
       assert.deepEqual(state.dirty_sources, []);
       assert.ok(readFileSync(join(project, "uc.project"), "utf8").includes("framework=" + stage.split("-")[0] + "\n"));

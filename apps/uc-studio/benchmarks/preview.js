@@ -816,6 +816,12 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
   if (stage === "flask-catalog" || stage === "fastapi-catalog") {
     const find = selector => document.querySelector(selector);
     find("#new-project").click();
+    const optIn = stage === "flask-catalog" && import.meta.env.UC_PREVIEW_CATALOG;
+    if (find("#new-generation").value !== "manual" || find("#new-git").checked) throw Error("Unsafe project defaults");
+    if (optIn) {
+      find("#new-generation").value = "2000";
+      find("#new-git").click();
+    }
     find("#new-name").value = stage;
     find("#new-framework").value = stage;
     find("#new-framework").dispatchEvent(new Event("change"));
@@ -825,6 +831,11 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
     find("#create-submit").click();
     await until("catalog source", () => view()?.state.doc.toString().includes("model Product") &&
       !view().state.readOnly && !find("#build-project").disabled);
+    const wizardPrefs = JSON.parse(localStorage.getItem("uc-studio:auto-generate:" + find("#project-root").textContent));
+    if (wizardPrefs?.enabled !== optIn || wizardPrefs.debounceMs !== (optIn ? 2000 : 1000) ||
+        find("#auto-generate").checked !== optIn || Number(find("#auto-generate-debounce").value) !== wizardPrefs.debounceMs ||
+        find("#git-init").disabled !== optIn) throw Error("Wizard settings mismatch " + JSON.stringify(wizardPrefs));
+    if (optIn) find("#auto-generate").click();
     const previous = lastBuild();
     find("#build-project").click();
     await until("catalog generation", () => lastBuild() !== previous);

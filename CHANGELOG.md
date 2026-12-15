@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Choose an Auto Generate delay and optionally initialize Git in New Project. Both actions are opt-in.
+
 Studio now lets you search, pin and reopen recent projects with their own source and generated tabs.
 
 Studio reopens recent clean tabs with Ctrl/Cmd+Shift+T. Unchanged source files can resume their history, including coordinated rename and model edits.
