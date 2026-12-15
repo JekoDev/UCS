@@ -1,5 +1,7 @@
 # Test plan
 
+Round-trip nested appends and reassignments on Python, JavaScript and Rust. Verify quoted delimiters, disjoint edits, overlapping conflicts, rejection of noncanonical code, unchanged native bytes and undo to the concurrent UC version.
+
 Check `arrayAppend` for source preservation, model elements, empty literals, evaluation order and rejection before emission (UC2101 and UC2102). Compare migrated filters and Unicode builders with Python. Parameter writes, aliases, iteration over the receiver, argument escapes and mismatched items must stay native.
 
 Compile the Rust runtime fixture with -Dunused-parens. Cover grouped conditions, short-circuiting, assignments, assertions, comparisons, negation and returns. For reverse import, edit nested arithmetic and Boolean expressions, check proposal precedence, refuse ambiguous edits, regenerate identical Rust bytes and undo.

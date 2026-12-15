@@ -185,6 +185,7 @@ impl From<&'static str> for ProposalError {
 enum MappedValue {
     RustEmptyArray(String),
     Array(Vec<MappedValue>),
+    Append { values: Box<MappedValue>, item: Box<MappedValue> },
     Index { value: Box<MappedValue>, index: Box<MappedValue>, string_helper: bool },
     Length { value: Box<MappedValue>, string_helper: bool },
     Integer(i64),
@@ -313,6 +314,7 @@ impl MappedValue {
             Self::RustEmptyArray(_) => Some("[]".to_owned()),
             Self::Array(items) => Some(format!("[{}]", items.iter()
                 .map(Self::uc_expression).collect::<Option<Vec<_>>>()?.join(", "))),
+            Self::Append { values, item } => Some(format!("arrayAppend({}, {})", values.uc_expression()?, item.uc_expression()?)),
             Self::Index { value, index, .. } => Some(format!("{}[{}]", value.uc_operand(None, false)?, index.uc_expression()?)),
             Self::Length { value, .. } => Some(format!("length({})", value.uc_expression()?)),
             Self::Integer(value) => Some(value.to_string()),
@@ -393,6 +395,15 @@ impl MappedValue {
                     Target::Python => format!("({body})"),
                     Target::JavaScript => format!("Object.freeze([{body}])"),
                     Target::Rust => format!("vec![{body}]"),
+                }
+            }
+            Self::Append { values, item } => {
+                let values = values.native_expression(target);
+                let item = item.native_expression(target);
+                match target {
+                    Target::Python => format!("({values} + ({item},))"),
+                    Target::JavaScript => format!("Object.freeze([... {values}, {item}])"),
+                    Target::Rust => format!("{{ let mut _uc_values = {values}; _uc_values.push({item}); _uc_values }}"),
                 }
             }
             Self::Index { value, index, string_helper } => {
@@ -482,6 +493,14 @@ fn merge_mapped_value(
                 b.iter().zip(c).zip(p).map(|((old, local), native)| merge_mapped_value(old, local, native))
                     .collect::<Option<Vec<_>>>()?,
             )),
+        (
+            MappedValue::Append { values: b, item: bi },
+            MappedValue::Append { values: c, item: ci },
+            MappedValue::Append { values: p, item: pi },
+        ) => Some(MappedValue::Append {
+            values: Box::new(merge_mapped_value(b, c, p)?),
+            item: Box::new(merge_mapped_value(bi, ci, pi)?),
+        }),
         (
             MappedValue::Index { value: b, index: bi, string_helper: bs },
             MappedValue::Index { value: c, index: ci, string_helper: cs },
@@ -2072,6 +2091,12 @@ fn parse_generated_expression(value: &str, target: Target, depth: usize) -> Opti
             }
         }
     }
+    if let Some((values, item)) = split_generated_append(value, target) {
+        return Some(MappedValue::Append {
+            values: Box::new(parse_child(values)?),
+            item: Box::new(parse_child(item)?),
+        });
+    }
     let array_body = match target {
         Target::Python => outer_parentheses_content(value)
             .filter(|inner| inner.is_empty() || find_top_level_separator(inner, ",").is_some())
@@ -2243,6 +2268,21 @@ fn parse_generated_function_name(value: &str) -> Option<(u64, String)> {
     Some((symbol_id, name.to_owned()))
 }
 
+// Match only the compiler's value-producing append forms. Delimiters in
+// strings or nested appends must not split the outer operands.
+fn split_generated_append(value: &str, target: Target) -> Option<(&str, &str)> {
+    let (body, separator) = match target {
+        Target::Python => (outer_parentheses_content(value)?.strip_suffix(",)")?, " + ("),
+        Target::JavaScript => return split_generated_arguments(
+            value.strip_prefix("Object.freeze([... ")?.strip_suffix("])")?
+        ),
+        Target::Rust => (value.strip_prefix("{ let mut _uc_values = ")?
+            .strip_suffix("); _uc_values }")?, "; _uc_values.push("),
+    };
+    let split = find_top_level_separator(body, separator)?;
+    Some((&body[..split], &body[split + separator.len()..]))
+}
+
 fn split_generated_arguments(value: &str) -> Option<(&str, &str)> {
     let index = find_top_level_separator(value, ",")?;
     let left = value[..index].trim();
@@ -2326,8 +2366,8 @@ fn find_top_level_separator(value: &str, separator: &str) -> Option<usize> {
         }
         match byte {
             b'"' => in_string = true,
-            b'(' | b'[' => depth += 1,
-            b')' | b']' => depth = depth.checked_sub(1)?,
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth = depth.checked_sub(1)?,
             _ if depth == 0 && bytes[index..].starts_with(separator) => return Some(index),
             _ => {}
         }
@@ -2595,6 +2635,13 @@ fn typed_initializer_value(expression: &TypedExpression, typed: &TypedProgram, t
             index: Box::new(typed_initializer_value(index, typed, target)?),
             string_helper: target != Target::Python && array.ty == uc_core::ast::Type::String,
         }),
+        TypedExpressionKind::Call { name, arguments } if name == "arrayAppend" => {
+            let [values, item] = arguments.as_slice() else { return None };
+            Some(MappedValue::Append {
+                values: Box::new(typed_initializer_value(values, typed, target)?),
+                item: Box::new(typed_initializer_value(item, typed, target)?),
+            })
+        }
         TypedExpressionKind::Call { name, arguments } if name == "length" => {
             let [value] = arguments.as_slice() else { return None };
             Some(MappedValue::Length {
@@ -2659,7 +2706,8 @@ fn typed_initializer_value(expression: &TypedExpression, typed: &TypedProgram, t
 fn function_calls_resolve_to_typed_symbols(value: &MappedValue, typed: &TypedProgram) -> bool {
     match value {
         MappedValue::Array(items) => items.iter().all(|item| function_calls_resolve_to_typed_symbols(item, typed)),
-        MappedValue::Index { value, index, .. } => function_calls_resolve_to_typed_symbols(value, typed)
+        MappedValue::Index { value, index, .. }
+        | MappedValue::Append { values: value, item: index } => function_calls_resolve_to_typed_symbols(value, typed)
             && function_calls_resolve_to_typed_symbols(index, typed),
         MappedValue::Length { value, .. } => function_calls_resolve_to_typed_symbols(value, typed),
         MappedValue::Assertion { condition, message } => {

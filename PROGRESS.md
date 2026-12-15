@@ -1,5 +1,7 @@
 # UC progress
 
+Reverse preview, apply and undo now cover generated array appends with supported operands. Concurrent changes to the input array and the appended value can merge independently.
+
 Local Python lists can now accumulate scalar results in loops. The importer accepts a fresh list with one initializer and checks all uses before emitting a UC reassignment. Aliases, parameter mutation and iteration over the growing list stay native. Large builders still need a performance review.
 
 Rust generation omits redundant outer parentheses in conditions, bindings, returns and arguments. Nested infix operands retain their tree structure. Reverse preview reconstructs UC grouping for checked arithmetic calls and Boolean operators.

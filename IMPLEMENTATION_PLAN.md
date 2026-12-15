@@ -1,6 +1,6 @@
 # UC / UC Studio Implementation Plan
 
-Implemented immutable `arrayAppend` and restricted Python local list building. Mutable collections, comprehension conversion and reverse editing of lowered appends remain open.
+Implemented immutable `arrayAppend` and restricted Python local list building. Canonical append expressions support reverse editing across all three targets. Mutable collections and comprehension conversion remain open.
 
 The [native migration CLI](docs/migration-guide.md) covers read-only inventory and structural conversion of simple frozen Python dataclasses. Studio supports inventory review and creation of a separate UC project from checked schemas and typed functions, including guarded integer and floating-point calculations and static calls to checked Python helpers. Scalar assignments, conditional merges, read-only scalar lists, integer indexing and loops over ranges, lists and strings are supported alongside while loops. Remaining work includes dependency resolution, additional languages and broader conversion of executable logic.
 

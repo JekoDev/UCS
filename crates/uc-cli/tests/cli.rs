@@ -6314,3 +6314,57 @@ def escape() -> list[int]:
     assert_eq!(fs::read_to_string(dir.join("lists.py")).unwrap(), original);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn reverse_array_append_merges_operands_and_rejects_noncanonical_mutation() {
+    let source = r#"fn extra() -> Int { return 12; }
+fn main() {
+    var values = arrayAppend(arrayAppend([11], extra()), 13);
+    values = arrayAppend(values, 14);
+    print(length(arrayAppend([], "x + (, ; _uc_values.push(, }")));
+    print(values[1]);
+}"#;
+    let revised = source.replace("13)", "23)").replace("14)", "24)").replace("x + (", "y + (");
+    for (target, native, from, to) in [
+        ("python", "app.py", " + (23,)", " + (23, 24)"),
+        ("javascript", "app.js", "... ", "..."),
+        ("rust", "app.rs", "_uc_values.push(23i64)", "_uc_values.clear()"),
+    ] {
+        let dir = sandbox();
+        let uc = dir.join("app.uc");
+        let path = dir.join(native);
+        let other = format!("other-{native}");
+        for (text, output) in [(revised.as_str(), other.as_str()), (source, native)] {
+            fs::write(&uc, text).unwrap();
+            let build = invoke(&dir, &["build", "app.uc", "--target", target, "-o", output]);
+            assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+        }
+        let edited = fs::read_to_string(dir.join(other)).unwrap();
+        let invalid = edited.replace(from, to);
+        assert_ne!(invalid, edited);
+        fs::write(&path, &invalid).unwrap();
+        let apply = || invoke(&dir, &["reverse", "apply", "app.uc", native, "--accept"]);
+        assert!(!apply().status.success(), "{target}");
+        assert_eq!(fs::read_to_string(&uc).unwrap(), source);
+        fs::write(&path, &edited).unwrap();
+        let preview = || {
+            let result = invoke(&dir, &["reverse", "preview", "app.uc", native, "--json"]);
+            serde_json::from_slice::<serde_json::Value>(&result.stdout).unwrap()
+        };
+        let clean = preview();
+        assert_eq!(clean["proposal"], revised, "{target} {clean}");
+        fs::write(&uc, source.replace("13)", "33)")).unwrap();
+        assert_eq!(preview()["conflicts"].as_array().unwrap().len(), 1);
+        assert!(!apply().status.success());
+        let current = source.replace("[11]", "[21]");
+        fs::write(&uc, &current).unwrap();
+        let merged = preview();
+        assert_eq!(merged["proposal"], revised.replace("[11]", "[21]"), "{target} {merged}");
+        assert!(apply().status.success());
+        assert_eq!(fs::read_to_string(&uc).unwrap(), merged["proposal"]);
+        assert_eq!(fs::read_to_string(&path).unwrap(), edited);
+        assert!(invoke(&dir, &["reverse", "undo", "app.uc", native]).status.success());
+        assert_eq!(fs::read_to_string(&uc).unwrap(), current);
+        fs::remove_dir_all(dir).unwrap();
+    }
+}
