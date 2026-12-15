@@ -1,6 +1,6 @@
 # UC progress
 
-The [direct UC debugger](DEBUGGING.md#direct-uc-debugger) runs the checked project in Studio without a target runtime, including steps, conditional stops, pause, stack inspection and name watches. The external DAP adapter is still Python-only.
+The [direct UC debugger](DEBUGGING.md#direct-uc-debugger) runs the checked project in Studio without a target runtime, including steps, conditional stops, pause, stack inspection and typed watches over model fields, arrays, strings and scalar expressions. The external DAP adapter is still Python-only.
 
 Studio now offers [Run UC…](docs/direct-run.md#run-an-open-project-in-studio) for the open project. It checks the source snapshot, executes on a worker and links failures to source. This path does not start database or HTTP adapters.
 

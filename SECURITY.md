@@ -1,6 +1,6 @@
 # Security policy and current protections
 
-Direct UC debugging holds source and local values in memory. Watches resolve names and breakpoint conditions compare scalars without evaluating arbitrary expressions. The session runs trusted UC in process. Closing invalidates its source ticket.
+Direct UC debugging holds source and local values in memory. Watches parse one bounded UC expression against a paused frame and allow only `length()` calls. They use independent evaluator limits and no program output stream. Breakpoint conditions remain scalar comparisons. The session runs trusted UC in process. Closing invalidates its source ticket.
 
 Studio runs [direct UC](docs/direct-run.md) only after review and an explicit Run action. Source selection defaults to disk. Execution is in process with cooperative cancellation and limits on evaluation time, steps and output. Run trusted programs only.
 

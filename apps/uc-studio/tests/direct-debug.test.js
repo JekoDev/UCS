@@ -7,6 +7,10 @@ function fixture() {
   let feed, done;
   const session = directDebugTransport(async (command,args) => {
     sent.push({command,args});
+    if (command === "watch_direct") {
+      if (args.frame !== 0) throw Error("Unavailable");
+      return "5";
+    }
     if (command === "debug_direct") {
       feed = args.progress;
       return new Promise(resolve => { done = resolve; });
@@ -14,7 +18,8 @@ function fixture() {
   },fn => fn,event => events.push(event));
   const finished = session.start({id:9,workspace:"sample",target:"rust",selected:"case",overrides:{}});
   feed({type:"sources",sources:[{path:"a.uc",text:"first\nsecond",lines:[1]}]});
-  const pause = () => feed({type:"stopped",reason:"entry",output:"hello",frames:[
+  let stop = 0;
+  const pause = () => feed({type:"stopped",stop:++stop,reason:"entry",output:"hello",frames:[
     {path:"a.uc",line:1,id:0,locals:[{name:"x",value:"5"}]},
     {path:"a.uc",line:2,id:1,locals:[]},
   ]});
@@ -81,4 +86,14 @@ test("Pause cannot overtake Continue when IPC replies are delayed", async () => 
   await Promise.all([running,pausing]);
   assert.deepEqual(calls,["continue","pause"]);
   await session.stop();
+});
+
+test("watches reject stale answers across consecutive pauses", async () => {
+  const {client,sent,pause,done,finished} = fixture();
+  const result = client.watch(0,"items[i].id");
+  assert.deepEqual(sent.at(-1),{command:"watch_direct",args:{id:9,stop:1,frame:0,expression:"items[i].id"}});
+  pause();
+  await assert.rejects(result,/expired/);
+  done({});
+  await finished;
 });

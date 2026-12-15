@@ -816,6 +816,8 @@ export async function checkSetup(begin, reopen, folder, view) {
     "fn main() {", "    print(twice(1));", "    print(twice(2));",
     '    assert(false, "debug fixture");', "}",
     "@test fn loopTest() { while (true) {} }",
+    '@test fn watchTest() { let items = [Entry("first"), Entry("last")]; print(items[0].label); }',
+    "model Entry { label: String }",
   ].join("\n");
   view().dispatch({changes:{from:0,to:beforeRun.length,insert:debugDraft}});
   const command = name => document.querySelector('#debug-dialog [data-debug="' + name + '"]').click();
@@ -858,6 +860,18 @@ export async function checkSetup(begin, reopen, folder, view) {
   if (find("debug-output").textContent !== "2\n4\n") throw Error("UC debug output mismatch");
   click("debug-close");
   await until("UC debug closed", () => !find("debug-dialog"));
+  await debugEntry("watchTest",11);
+  command("next");
+  await until("UC watch frame", () => find("debug-locals").textContent.includes("items ="));
+  const watch = find("debug-watch");
+  watch.querySelector("input").value = "items[length(items)-1].label";
+  watch.requestSubmit();
+  await until("UC field", () => find("debug-value").textContent === 'items[length(items)-1].label = "last"');
+  watch.querySelector("input").value = "twice(1)";
+  watch.requestSubmit();
+  await until("UC rejected call", () => find("debug-value").textContent.includes("Only length"));
+  click("debug-close");
+  await until("UC watch closed", () => !find("debug-dialog"));
   await debugEntry("loopTest",10);
   command("continue");
   click("debug-pause");

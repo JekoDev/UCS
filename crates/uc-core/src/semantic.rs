@@ -365,6 +365,38 @@ fn check_model_type(ty: &Type, span: Span, models: &HashMap<String, &ast::Model>
     }
 }
 
+/// Use the ordinary type rules, with only live bindings and no user functions.
+pub(crate) fn check_watch(
+    expression: &ast::Expression, models: &[ast::Model],
+    locals: impl Iterator<Item = (String, SymbolId, Type)>,
+) -> Result<TypedExpression, String> {
+    fn allowed(expr: &ast::Expression) -> bool {
+        use ExpressionKind::*;
+        match &expr.kind {
+            Integer(_) | Float(_) | String(_) | Bool(_) | Name(_) => true,
+            Group(inner) | Unary { operand: inner, .. } | Field { object: inner, .. } => allowed(inner),
+            Binary { left, right, .. } | Index { array: left, index: right } => allowed(left) && allowed(right),
+            Call { name, arguments } => name == "length" && arguments.iter().all(allowed),
+            Array(items) => items.iter().all(allowed),
+        }
+    }
+    if !allowed(expression) { return Err("Only length() may be called in a watch".into()); }
+    let scope = locals.map(|(name, id, ty)| (name, Binding { id, ty, mutable: false })).collect();
+    let mut diagnostics = Vec::new();
+    let result = FunctionChecker {
+        models: &models.iter().map(|m| (m.name.clone(), m)).collect(),
+        signatures: &HashMap::new(), visible_functions: HashSet::new(),
+        constructors: Vec::new(), database_calls: Vec::new(), writes_database: false,
+        diagnostics: &mut diagnostics, return_type: Type::Unit,
+        scopes: vec![scope], scope_path: vec![0], next_scope: 1, loop_depth: 0,
+        function_name: String::new(),
+    }.check_expression(expression);
+    match diagnostics.into_iter().next() {
+        Some(issue) => Err(issue.message),
+        None => Ok(result),
+    }
+}
+
 struct FunctionChecker<'a, 'd> {
     models: &'a HashMap<String, &'a ast::Model>,
     signatures: &'a HashMap<String, Signature>,

@@ -82,15 +82,24 @@ impl Rule {
 }
 
 type Points = HashMap<String, HashMap<usize, Option<Rule>>>;
+pub(super) enum Message {
+    Control(Command),
+    Watch {
+        stop: u64,
+        frame: usize,
+        expression: String,
+        reply: mpsc::Sender<Result<String, String>>,
+    },
+}
 pub(super) struct Command {
     mode: String,
     points: Points,
 }
 #[derive(Default)]
-pub(super) struct Controls(Mutex<Option<(u64, SyncSender<Command>)>>);
+pub(super) struct Controls(Mutex<Option<(u64, SyncSender<Message>)>>);
 
 impl Controls {
-    pub(super) fn connect(&self, id: u64) -> Result<Receiver<Command>, String> {
+    pub(super) fn connect(&self, id: u64) -> Result<Receiver<Message>, String> {
         let (tx, rx) = mpsc::sync_channel(4);
         *self.0.lock().map_err(|_| "Debugger unavailable")? = Some((id, tx));
         Ok(rx)
@@ -139,11 +148,47 @@ pub(crate) fn control_direct(
     if mode == "verify" {
         return Ok(());
     }
-    tx.try_send(Command {
+    tx.try_send(Message::Control(Command {
         mode,
         points: parsed,
-    })
+    }))
     .map_err(|_| "Debugger unavailable".into())
+}
+
+#[tauri::command(async)]
+pub(crate) fn watch_direct(
+    state: tauri::State<'_, StudioState>,
+    id: u64,
+    stop: u64,
+    frame: usize,
+    expression: String,
+) -> Result<String, String> {
+    if expression.len() > 512 {
+        return Err("Watch exceeds 512 bytes".into());
+    }
+    let (reply, result) = mpsc::channel();
+    {
+        let slot = state
+            .direct
+            .controls
+            .0
+            .lock()
+            .map_err(|_| "Debugger unavailable")?;
+        let (_, tx) = slot
+            .as_ref()
+            .filter(|(key, _)| *key == id)
+            .ok_or("Debug session expired")?;
+        tx.try_send(Message::Watch {
+            stop,
+            frame,
+            expression,
+            reply,
+        })
+        .map_err(|_| "Debugger unavailable")?;
+    }
+    result
+        .recv_timeout(Duration::from_secs(2))
+        .map_err(|_| "Debug stop expired")?
 }
 
 fn lines(suite: &TestSuite, body: &[TypedStatement], map: &mut HashMap<String, HashSet<usize>>) {
@@ -213,7 +258,7 @@ pub(super) fn debug(
     test: Option<&str>,
     id: u64,
     session: &Session,
-    rx: Receiver<Command>,
+    rx: Receiver<Message>,
     send: impl Fn(Value) -> bool,
 ) -> Value {
     if sources.iter().map(|s| s.source.len()).sum::<usize>() > 16 * 1024 * 1024 {
@@ -248,13 +293,14 @@ pub(super) fn debug(
     };
     let out = Output::default();
     let mut cursor = 0;
+    let mut stop_id = 0u64;
     let mut observer = |stack: &[DebugFrame], error: Option<&str>| {
         if !active() {
             return false;
         }
         let top = stack.last().unwrap();
         let (path, loc) = suite.location(top.span);
-        let pause = rx.try_recv().is_ok_and(|c| c.mode == "pause");
+        let pause = matches!(rx.try_recv(),Ok(Message::Control(c)) if c.mode=="pause");
         let hit = command
             .points
             .get(path)
@@ -276,8 +322,9 @@ pub(super) fn debug(
             }
         };
         let since = Instant::now();
+        stop_id += 1;
         if !send(
-            json!({"type":"stopped","reason":reason,"frames":frames(suite,sources,stack),
+            json!({"type":"stopped","stop":stop_id,"reason":reason,"frames":frames(suite,sources,stack),
             "error":error.map(|e|e.chars().take(1024).collect::<String>()),"output":out.delta(&mut cursor)}),
         ) {
             return false;
@@ -287,8 +334,23 @@ pub(super) fn debug(
                 return false;
             }
             match rx.recv_timeout(Duration::from_millis(100)) {
-                Ok(next) if next.mode == "pause" => continue,
-                Ok(next) => {
+                Ok(Message::Watch {
+                    stop,
+                    frame,
+                    expression,
+                    reply,
+                }) => {
+                    let result = stack
+                        .iter()
+                        .rev()
+                        .nth(frame)
+                        .filter(|_| stop == stop_id)
+                        .ok_or_else(|| "Debug stop expired".to_string())
+                        .and_then(|frame| frame.watch(&expression));
+                    let _ = reply.send(result);
+                }
+                Ok(Message::Control(next)) if next.mode == "pause" => continue,
+                Ok(Message::Control(next)) => {
                     command = next;
                     level = stack.len();
                     deadline.set(deadline.get() + since.elapsed());
@@ -345,11 +407,31 @@ fn main() {
         state.active.store(1, Atomic::SeqCst);
         let rx = state.controls.connect(1).unwrap();
         let events = RefCell::new(Vec::new());
+        let (reply, answers) = mpsc::channel();
         let result = debug(&suite, &sources, None, 1, &state, rx, |event| {
             if event["type"] == "sources" {
                 return true;
             }
             let mut events = events.borrow_mut();
+            if events.len() == 4 {
+                for stop in [event["stop"].as_u64().unwrap(), 1] {
+                    state
+                        .controls
+                        .0
+                        .lock()
+                        .unwrap()
+                        .as_ref()
+                        .unwrap()
+                        .1
+                        .send(Message::Watch {
+                            stop,
+                            frame: 0,
+                            expression: "n * 3".into(),
+                            reply: reply.clone(),
+                        })
+                        .unwrap();
+                }
+            }
             let mode = [
                 "stepIn", "next", "stepOut", "continue", "continue", "continue",
             ][events.len()];
@@ -366,14 +448,16 @@ fn main() {
                 .as_ref()
                 .unwrap()
                 .1
-                .send(Command {
+                .send(Message::Control(Command {
                     mode: mode.into(),
                     points,
-                })
+                }))
                 .unwrap();
             events.push(event);
             true
         });
+        assert_eq!(answers.try_recv().unwrap().unwrap(), "6");
+        assert!(answers.try_recv().unwrap().is_err());
         let events = events.borrow();
         assert_eq!(
             events

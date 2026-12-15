@@ -30,7 +30,8 @@ fn main() {
 
 - Line breakpoints stop before executable statements. Multiple statements on a line can stop separately. **Pause** takes effect at a statement boundary. **Stop**, closing the debugger or changing workspace ends the session.
 - Conditions compare a local identifier to a JSON number, boolean or double-quoted string. Use `==` or `!=` for all scalar types. Numbers also accept `<`, `<=`, `>` and `>=`. Use integer literals for Int. An unavailable or incompatible value does not match. Up to 128 breakpoints are supported.
-- Watches read a local name in the selected frame. Expressions and function calls are unavailable. Arrays and model records show abbreviated positional values. Strings, locals and total frame previews are bounded.
+- **Watch** evaluates one read-only UC expression in the selected frame. In step 3 try `v + n` (6) or `v == n * 2` (true). For an array of models try `items[length(items) - 1].label`. The evaluator reads full values even when the preview is abbreviated. An invalid index or unavailable binding reports an error and leaves execution paused.
+- Watches accept up to 512 UTF-8 bytes and 96 tokens. Only `length()` is callable. Statements, constructors and all other calls are rejected, including inside short-circuited branches. Each evaluation gets a separate 10,000-step budget and 256 KiB allocation allowance. Displayed values are abbreviated.
 - The [direct execution limits](docs/direct-run.md) apply. The 10-second evaluation budget excludes time paused. Snapshot source text is capped at 16 MiB. Output is delivered at stops and on exit. A runtime trap preserves the active stack for inspection. Execution cannot continue past a trap.
 - Direct debugging uses local Studio messages. For a generated Python view or an external DAP client, use the Python adapter below.
 

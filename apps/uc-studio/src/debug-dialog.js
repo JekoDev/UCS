@@ -121,7 +121,7 @@ export function openDebugger(input) {
     const show = value => {
       if (selection === token && name === watch) el("value").textContent = name + " = " + value;
     };
-    void client.watch(frame.id, watch).then(show, () => show("unavailable"));
+    void client.watch(frame.id, watch).then(show, reason => show(input.direct ? String(reason) : "unavailable"));
   }
 
   async function showSource(source, location) {
@@ -202,6 +202,12 @@ export function openDebugger(input) {
     const source = sources.find(s => s.sourceReference === Number(file.value));
     if (source) void showSource(source, frame?.source.sourceReference === source.sourceReference ? frame : null).catch(error);
   };
+  if (input.direct) {
+    const field = el("watch").querySelector("input");
+    field.setAttribute("aria-label","Watch UC expression");
+    field.placeholder = "order.items[i].name";
+    field.maxLength = 512;
+  }
   el("watch").onsubmit = event => {
     event.preventDefault();
     watch = event.currentTarget.querySelector("input").value.trim();

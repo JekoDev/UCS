@@ -2,7 +2,7 @@
 
 ## Debugging in the direct interpreter
 
-[Debug UC](DEBUGGING.md#direct-uc-debugger) takes ownership of the reviewed run snapshot. The shared debug dialog shows only its UC files. Entry, steps, conditional breakpoints, pause and runtime traps expose source positions and lexical bindings. Stop and close invalidate the ticket. Native Python debugging remains available separately.
+[Debug UC](DEBUGGING.md#direct-uc-debugger) takes ownership of the reviewed run snapshot. The shared debug dialog shows only its UC files. Entry, steps, conditional breakpoints, pause and runtime traps expose source positions and lexical bindings. Read-only watches use the selected frame’s bindings, model definitions and UC type rules. Requests identify the session, stop and frame. Discard replies after stepping or changing frames. Stop and close invalidate the ticket. Native Python debugging remains available separately.
 
 ## Direct UC execution
 

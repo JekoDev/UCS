@@ -1,6 +1,6 @@
 # Target capabilities
 
-Studio supports [direct UC debugging](DEBUGGING.md#direct-uc-debugger) for Python, JavaScript and Rust profiles. Target selection filters UC declarations. Debugging the generated JavaScript or Rust runtime remains unsupported.
+Studio supports [direct UC debugging](DEBUGGING.md#direct-uc-debugger) for Python, JavaScript and Rust profiles. All three support typed read-only UC watches with indexing, model fields and `length()`. Target selection filters UC declarations. Debugging the generated JavaScript or Rust runtime remains unsupported.
 
 Studio and the CLI share the [UC interpreter](docs/direct-run.md). Studio uses the active target for filtering, accepts opted-in unsaved sources and can run a single test without a target runtime.
 

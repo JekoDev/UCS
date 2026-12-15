@@ -6193,6 +6193,7 @@ pub fn run() {
             direct::run_direct,
             direct::debug_direct,
             direct::debugger::control_direct,
+            direct::debugger::watch_direct,
             direct::cancel_direct,
             native::begin_test,
             native::cancel_test,

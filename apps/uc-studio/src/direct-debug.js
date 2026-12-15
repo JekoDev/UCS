@@ -1,7 +1,7 @@
 // Adapter for the same read-only debugger dialog used by the Python DAP client.
 // Only the reviewed source snapshot and fixed control messages cross IPC.
 export function directDebugTransport(invoke, channel, notify) {
-  let phase = "new", ticket, closing, frames = [], sources = [], revision = 0;
+  let phase = "new", ticket, stopId, closing, frames = [], sources = [], revision = 0;
   const points = new Map();
   let queue = Promise.resolve();
   function transition(next, detail = {}) {
@@ -29,6 +29,7 @@ export function directDebugTransport(invoke, channel, notify) {
       }));
       notify({type:"sources",sources});
     } else if (event.type === "stopped") {
+      stopId = event.stop;
       output(event.output);
       frames = event.frames.map(frame => ({...frame,source:sources.find(s => s.path === frame.path)}));
       transition("stopped",{reason:event.reason,text:event.error});
@@ -43,10 +44,12 @@ export function directDebugTransport(invoke, channel, notify) {
     async stack() { return frames; },
     async source(ref) { return sources[ref-1].text; },
     async locals(id) { return paused(id).locals; },
-    async watch(id,name) {
-      const row = paused(id).locals.find(row => row.name === name);
-      if (!row) throw Error("Unavailable");
-      return row.value;
+    async watch(id,expression) {
+      paused(id);
+      const token = revision;
+      const value = await invoke("watch_direct",{id:ticket,stop:stopId,frame:id,expression});
+      if (token !== revision) throw Error("Debug stop expired");
+      return value;
     },
     async setBreakpoints(source,list) {
       const token = revision;

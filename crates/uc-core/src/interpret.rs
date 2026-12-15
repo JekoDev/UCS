@@ -34,7 +34,8 @@ type Result<T> = std::result::Result<T, (Span, String)>;
 pub struct DebugFrame {
     pub name: String,
     pub span: Span,
-    locals: Vec<(SymbolId, String, Value)>,
+    models: Rc<[crate::ast::Model]>,
+    locals: Vec<(SymbolId, String, Value, crate::ast::Type)>,
 }
 
 pub enum DebugScalar<'a> {
@@ -45,15 +46,54 @@ pub enum DebugScalar<'a> {
 }
 
 impl DebugFrame {
+    /// Evaluate one expression against immutable, full values, independently of program fuel.
+    pub fn watch(&self, source: &str) -> std::result::Result<String, String> {
+        if source.len() > 512 {
+            return Err("Watch exceeds 512 bytes".into());
+        }
+        let (tokens, errors) = crate::lexer::lex(source);
+        if !errors.is_empty() || tokens.len() > 97 {
+            return Err("Invalid or overly complex watch".into());
+        }
+        let expr = crate::parser::watch_expression(&tokens).ok_or("Expected one UC expression")?;
+        let typed = crate::semantic::check_watch(
+            &expr,
+            &self.models,
+            self.locals
+                .iter()
+                .map(|(id, name, _, ty)| (name.clone(), *id, ty.clone())),
+        )?;
+        let frame = self
+            .locals
+            .iter()
+            .map(|(id, _, v, _)| (*id, v.clone()))
+            .collect();
+        Machine {
+            trace: None,
+            functions: HashMap::new(),
+            out: &mut std::io::sink(),
+            steps: 10000,
+            allocation: 256 * 1024,
+            interrupt: &|| None,
+        }
+        .eval(&typed, &frame, 0)
+        .map(|v| v.preview(0))
+        .map_err(|(_, reason)| reason)
+    }
+
     /// Innermost binding first. Strings and collection previews are bounded.
     pub fn bindings(&self) -> impl Iterator<Item = (&str, String)> {
         self.locals
             .iter()
             .rev()
-            .map(|(_, name, v)| (name.as_str(), v.preview(0)))
+            .map(|(_, name, v, _)| (name.as_str(), v.preview(0)))
     }
     pub fn scalar(&self, name: &str) -> Option<DebugScalar<'_>> {
-        let (_, _, value) = self.locals.iter().rev().find(|(_, key, _)| key == name)?;
+        let (_, _, value, _) = self
+            .locals
+            .iter()
+            .rev()
+            .find(|(_, key, _, _)| key == name)?;
         match value {
             Text(s) => Some(DebugScalar::Text(s)),
             Int(n) => Some(DebugScalar::Int(*n)),
@@ -97,6 +137,7 @@ impl Value {
 pub type DebugHook<'a> = dyn FnMut(&[DebugFrame], Option<&str>) -> bool + 'a;
 
 struct Trace<'a> {
+    models: Rc<[crate::ast::Model]>,
     stack: Vec<DebugFrame>,
     hook: &'a mut DebugHook<'a>,
 }
@@ -165,6 +206,7 @@ pub fn interpret_observed<'a>(
     let start = functions[entry].name_span;
     let mut machine = Machine {
         trace: hook.map(|hook| Trace {
+            models: suite.program().models.clone().into(),
             stack: Vec::new(),
             hook,
         }),
@@ -240,13 +282,14 @@ impl Machine<'_> {
                 let function = self.functions[name];
                 if let Some(trace) = &mut self.trace {
                     trace.stack.push(DebugFrame {
+                        models: trace.models.clone(),
                         name: name.to_owned(),
                         span: function.name_span,
                         locals: function
                             .parameters
                             .iter()
                             .zip(&values)
-                            .map(|(p, v)| (p.id, p.name.clone(), v.clone()))
+                            .map(|(p, v)| (p.id, p.name.clone(), v.clone(), p.ty.clone()))
                             .collect(),
                     });
                 }
@@ -299,10 +342,12 @@ impl Machine<'_> {
                     let v = self.eval(value, frame, depth + 1)?;
                     if let Some(trace) = &mut self.trace {
                         let locals = &mut trace.current().locals;
-                        if let S::Let { name, .. } = &stmt.kind {
-                            locals.push((*id, name.clone(), v.clone()));
-                        } else if let Some(local) =
-                            locals.iter_mut().rev().find(|(symbol, _, _)| symbol == id)
+                        if let S::Let { name, ty, .. } = &stmt.kind {
+                            locals.push((*id, name.clone(), v.clone(), ty.clone()));
+                        } else if let Some(local) = locals
+                            .iter_mut()
+                            .rev()
+                            .find(|(symbol, _, _, _)| symbol == id)
                         {
                             local.2 = v.clone();
                         }
@@ -349,6 +394,7 @@ impl Machine<'_> {
                     }
                 }
                 S::For {
+                    ty,
                     id,
                     name,
                     iterable,
@@ -364,10 +410,12 @@ impl Machine<'_> {
                     for item in iter {
                         self.tick(stmt.span, depth)?;
                         if let Some(trace) = &mut self.trace {
-                            trace
-                                .current()
-                                .locals
-                                .push((*id, name.clone(), item.clone()));
+                            trace.current().locals.push((
+                                *id,
+                                name.clone(),
+                                item.clone(),
+                                ty.clone(),
+                            ));
                         }
                         frame.insert(*id, item);
                         let flow = self.block(body, frame, depth + 1)?;
@@ -554,6 +602,66 @@ mod tests {
     use crate::{SourceUnit, Target};
 
     #[test]
+    fn watches_use_full_values_and_reject_effects() {
+        let units = [SourceUnit {
+            path: "main.uc".into(),
+            source: r#"model Entry { label: String }
+fn main() {
+ let a = Entry("first");
+ let entries = [a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,Entry("A🌱")];
+ print("ok");
+}"#
+            .into(),
+        }];
+        let (suite, issues) = TestSuite::discover(&units, false, Target::Rust);
+        let suite = suite.unwrap_or_else(|| panic!("{issues:?}"));
+        let mut checked = false;
+        let mut out = Vec::new();
+        interpret_observed(
+            &suite,
+            None,
+            1000,
+            &mut out,
+            &|| None,
+            Some(&mut |stack, _| {
+                let top = stack.last().unwrap();
+                if suite.location(top.span).1.start.line == 5 {
+                    checked = true;
+                    assert_eq!(
+                        top.watch("entries[length(entries)-1].label[1]").unwrap(),
+                        "\"🌱\""
+                    );
+                    assert_eq!(
+                        top.watch("length(entries) > 10 && entries[0] == a")
+                            .unwrap(),
+                        "true"
+                    );
+                    for invalid in [
+                        "entries[18]",
+                        "entries[true]",
+                        "a.id",
+                        "1 + true",
+                        "a; print(2)",
+                        "true || main()",
+                        "length(print(2))",
+                        "Entry(1)",
+                        "1 / 0",
+                        "arrayAppend(entries,a)",
+                        &"1+".repeat(50),
+                        &"a".repeat(513),
+                    ] {
+                        assert!(top.watch(invalid).is_err(), "{invalid}");
+                    }
+                }
+                true
+            }),
+        )
+        .unwrap();
+        assert!(checked);
+        assert_eq!(out, b"ok\n");
+    }
+
+    #[test]
     fn lexical_bindings_and_exception_stack_survive_nested_calls() {
         let units = [SourceUnit {
             path: "main.uc".into(),
@@ -583,10 +691,12 @@ fn main() {
                 let top = stack.last().unwrap();
                 let line = suite.location(top.span).1.start.line;
                 if line == 6 {
+                    assert_eq!(top.watch("item + temp").unwrap(), "14");
                     assert!(matches!(top.scalar("temp"), Some(DebugScalar::Int(7))));
                     assert!(matches!(top.scalar("item"), Some(DebugScalar::Int(7))));
                 }
                 if line == 9 {
+                    assert!(top.watch("item").is_err());
                     assert!(top.scalar("temp").is_none() && top.scalar("item").is_none());
                 }
                 if error.is_some() {

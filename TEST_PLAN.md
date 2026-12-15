@@ -1,6 +1,6 @@
 # Test plan
 
-Run the [direct debugging example](DEBUGGING.md#try-it) and check lexical scope cleanup, conditional stops, stepping, stack positions, output, watches and failure inspection. Exercise Pause and Stop in a named test. Verify late events cannot revive closed sessions and keep the separate Python DAP checks.
+Run the [direct debugging example](DEBUGGING.md#try-it) and check lexical scope cleanup, conditional stops, stepping, stack positions, output, watches and failure inspection. Inspect a field past the abbreviated array preview, index a Unicode string, reject calls and invalid indexes, and discard stale replies across stops. Verify unchanged program output. Exercise Pause and Stop in a named test. Verify late events cannot revive closed sessions and keep the separate Python DAP checks.
 
 Verify [Run UC…](docs/direct-run.md) with a saved example and a different unsaved program. Confirm no execution on opening, opt-in draft test discovery, main and test output, stop and refresh, Unicode error navigation, snapshot checks and output limits.
 

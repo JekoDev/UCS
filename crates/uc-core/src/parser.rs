@@ -4,6 +4,12 @@ use crate::{ast::*, diagnostic::{Diagnostic, Position, Span}, lexer::{Token, Tok
 
 pub fn parse(tokens: &[Token]) -> (Program, Vec<Diagnostic>) { Parser::new(tokens).run() }
 
+pub(crate) fn watch_expression(tokens: &[Token]) -> Option<Expression> {
+    let mut parser = Parser::new(tokens);
+    let expr = parser.expression(1)?;
+    (parser.at(&TokenKind::Eof) && parser.diagnostics.is_empty()).then_some(expr)
+}
+
 struct Parser {
     tokens: Vec<Token>,
     cursor: usize,
