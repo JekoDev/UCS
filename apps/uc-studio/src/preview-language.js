@@ -58,14 +58,14 @@ export function previewTarget(output, fallback) {
   }
 }
 
-const colors = syntaxHighlighting(HighlightStyle.define([
-  { tag: t.keyword, color: "#d5b6f3" },
-  { tag: [t.string, t.regexp], color: "#bddfa4" },
-  { tag: [t.number, t.bool, t.null], color: "#f2c487" },
-  { tag: t.comment, color: "#99aca3", fontStyle: "italic" },
-  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: "#94d5e8" },
-  { tag: [t.typeName, t.className], color: "#88dbc3" },
-  { tag: t.operator, color: "#e9bec4" },
+export const codeColors = syntaxHighlighting(HighlightStyle.define([
+  { tag: t.keyword, color: "var(--ui-purple, #d5b6f3)" },
+  { tag: [t.string, t.regexp], color: "var(--ui-accent, #bddfa4)" },
+  { tag: [t.number, t.bool, t.null], color: "var(--ui-warning, #f2c487)" },
+  { tag: t.comment, color: "var(--ui-muted, #99aca3)", fontStyle: "italic" },
+  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: "var(--ui-blue, #94d5e8)" },
+  { tag: [t.typeName, t.className], color: "var(--ui-teal, #88dbc3)" },
+  { tag: t.operator, color: "var(--ui-error, #e9bec4)" },
 ]));
 
 export async function highlightPreview(view, target, isCurrent) {
@@ -76,5 +76,5 @@ export async function highlightPreview(view, target, isCurrent) {
     case "rust": language = (await import("@codemirror/lang-rust")).rustLanguage; break;
     default: return;
   }
-  if (isCurrent()) view.dispatch({ effects: previewSyntax.reconfigure([language, colors]) });
+  if (isCurrent()) view.dispatch({ effects: previewSyntax.reconfigure([language, codeColors]) });
 }

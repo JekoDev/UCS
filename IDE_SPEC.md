@@ -1,5 +1,13 @@
 # UC Studio specification baseline
 
+## Appearance
+
+Open **Appearance** in the top bar or command palette, even with no project open. Preview LeafyPaw (default), Dark, Light, High contrast, or a Custom palette based on Light or Dark. Changing the custom base resets the accent and keyword colours to the corresponding preset. Custom colours require a contrast ratio of at least 4.5 against the working surfaces and primary button foreground. The preview keeps the last valid colours while a value is invalid. This check covers specified colour pairs only.
+
+The editor accepts one local font family and integer sizes of 10–32 px. Unavailable fonts fall back to Consolas or the platform monospace font. With an editor focused, Ctrl/Cmd and + or − changes editor size by one pixel. Ctrl/Cmd and 0 restores 13 px. This is editor zoom only. Application-wide zoom remains open.
+
+Apply persists settings in the local profile. Cancel or Escape discards the preview. Defaults previews LeafyPaw with the default font and size, then Apply saves it. Theme changes remeasure editors without reopening documents or clearing history. On-screen architecture diagrams follow the palette. SVG and PNG exports keep their standalone colours.
+
 Use **Linter extensions…** in the project plan or command palette to [manage local lint rules](docs/plugin-development.md). Explicit checks use saved files and navigate to target-specific warnings.
 
 The [native project wizard](apps/uc-studio/README.md#import-python-or-typescript-in-studio) runs the compiler inventory with a user-selected Python executable from the discovered toolchain list. Analysis requires an explicit action. The backend retains the reviewed drafts in memory and rejects expired IDs, destinations inside the inspected folder and replacement of existing models.uc or imported.uc files. Only a separate, plain UC project can receive a checked draft. The user selects a schema-only or combined draft. Function-only sources are supported. The inventory includes native references and skipped entries. Show the structural mapping warning for TypeScript model candidates and the ordered fields for each exported interface or object alias. Show input assumptions for converted TypeScript functions and per-function reasons for rejected expressions. For resolved TypeScript imports, display the local binding, export name, source file and declaration line. For each converted function, display the call line and resolved Python or TypeScript definition name, file and line when available. Show the local call alias and renamed private UC helper when they differ from the original function name.

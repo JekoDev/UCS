@@ -2,7 +2,7 @@ import { linterDialog } from "./linter-plugins.js";
 import { generationChoice, generationDelays } from "./generation-preferences.js";
 import { autocompletion, closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, isolateHistory, indentWithTab } from "@codemirror/commands";
-import { bracketMatching, defaultHighlightStyle, foldAll, foldGutter, foldKeymap, indentOnInput, indentUnit, syntaxHighlighting, syntaxTree, toggleFold, unfoldAll } from "@codemirror/language";
+import { bracketMatching, foldAll, foldGutter, foldKeymap, indentOnInput, indentUnit, syntaxTree, toggleFold, unfoldAll } from "@codemirror/language";
 import { Compartment, EditorSelection, EditorState, StateEffect, StateField } from "@codemirror/state";
 import { gotoLine, openSearchPanel } from "@codemirror/search";
 import { editorSearch, openReplace } from "./editor-search.js";
@@ -12,7 +12,7 @@ import { describeBuild } from "./build-report.js";
 import { outputPoller } from "./output-watch.js";
 import { projectProblems, splitFrame } from "./live-preview.js";
 import { sourcePoller, unavailableOnClose } from "./source-watch.js";
-import { highlightPreview, previewLanguage, previewTarget, previewNavigation } from "./preview-language.js";
+import { codeColors, highlightPreview, previewLanguage, previewTarget, previewNavigation } from "./preview-language.js";
 import { dismissSignature, signatureHelp, plainDocs } from "./signature-help.js";
 import { breadcrumbRenderer, sourceNavigation, sourceSnippets } from "./source-navigation.js";
 import { minimap } from "./minimap.js";
@@ -48,6 +48,7 @@ import { editorAccess, insideStringOrComment, multipleCursors, ucLanguage } from
 import { createWindowCloseHandler } from "./window-close.js";
 import { SourceDocument, otherSources, recoveryContentHash } from "./source-document.js";
 import "./style.css";
+import { setupAppearance } from "./appearance.js";
 
 const root = document.querySelector("#app");
 const MAX_RECOVERY_BUFFER_FILES = 128;
@@ -187,12 +188,17 @@ let commandPaletteMatches = [];
 let commandPaletteIndex = 0;
 const collapsedTreeFolders = new Set();
 
+const openAppearance = setupAppearance();
+window.addEventListener("ucs-appearance", () => {
+  for (const host of document.querySelectorAll(".cm-content")) EditorView.findFromDOM(host)?.requestMeasure();
+});
 root.innerHTML = `
   <div class="app-shell">
     <header class="topbar">
       <div class="brand-lockup"><span class="brand-mark">U</span><div><strong>UC Studio</strong><small>LeafyPaw Unified Code</small></div></div>
       <div class="project-identity"><span class="status-dot"></span><span id="project-name">No project open</span><span id="project-root" class="muted"></span></div>
       <div class="top-actions">
+        <button id="appearance-button" class="button button-quiet" type="button" aria-haspopup="dialog">Appearance</button>
         <button id="toolchains" class="button button-quiet" type="button">Toolchains</button>
         <button type="button" id="recent-projects" class="button button-quiet" title="Recent projects" aria-haspopup="dialog">Recent</button>
         <button id="open-project" class="button button-quiet">Open project</button>
@@ -5206,9 +5212,9 @@ function activateDocument(key) {
         highlightActiveLine(),
         drawSelection(),
         bracketMatching(),
-        syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+
         isSource ? [
-          ucLanguage, typeHints, semanticHighlighting, ucHoverTooltip, history(), relatedHistory, indentOnInput(), indentUnit.of("    "), closeBrackets(),
+          ucLanguage, codeColors, typeHints, semanticHighlighting, ucHoverTooltip, history(), relatedHistory, indentOnInput(), indentUnit.of("    "), closeBrackets(),
           signatureHelp(async (view, pos) => {
             const response = await requestEditorFeature("signatureHelp", view, pos);
             return editorView === view && response?.target === editorTarget ? response?.result : null;
@@ -5238,13 +5244,13 @@ function activateDocument(key) {
         editorEditability.of(editorAccess(docEntry.kind === "source" && !actionBusy)),
         diagnosticsField,
         EditorView.theme({
-          "&": { height: "100%", backgroundColor: "#151a1c", color: "#dce4e2" },
-          ".cm-content": { caretColor: "#a9d892", fontFamily: "'Cascadia Code', 'JetBrains Mono', Consolas, monospace", fontSize: "13px", lineHeight: "1.7" },
-          ".cm-cursor, .cm-dropCursor": { borderLeftColor: "#a9d892" },
-          ".cm-gutters": { backgroundColor: "#151a1c", color: "#687672", border: "none" },
-          ".cm-activeLineGutter": { backgroundColor: "#20282a", color: "#dce4e2" },
-          ".cm-activeLine": { backgroundColor: "#1a2123" },
-          "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "#334239" },
+          "&": { height: "100%", backgroundColor: "var(--ui-panel, #151a1c)", color: "var(--ui-text, #dce4e2)" },
+          ".cm-content": { caretColor: "var(--ui-accent, #a9d892)", fontFamily: "'Cascadia Code', 'JetBrains Mono', Consolas, monospace", fontSize: "13px", lineHeight: "1.7" },
+          ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--ui-accent, #a9d892)" },
+          ".cm-gutters": { backgroundColor: "var(--ui-panel, #151a1c)", color: "var(--ui-muted, #687672)", border: "none" },
+          ".cm-activeLineGutter": { backgroundColor: "var(--ui-raised, #20282a)", color: "var(--ui-text, #dce4e2)" },
+          ".cm-activeLine": { backgroundColor: "var(--ui-panel, #1a2123)" },
+          "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { backgroundColor: "var(--ui-selected, #334239)" },
         }, { dark: true }),
         EditorView.updateListener.of((update) => {
           const cursorContextChanged = update.selectionSet || update.docChanged ||
@@ -6039,6 +6045,7 @@ function availableCommands() {
   const hasOutputs = Boolean(displayedOutputs().length);
   const hasConflicts = hasOutputConflicts(project);
   return [
+    { label: "Appearance…", category: "Settings", enabled: true, run: openAppearance },
     { label: "Toolchains and versions…", category: "Build", enabled: !actionBusy, run: openToolchains },
     { label: "Recent projects…", category: "Workspace", enabled: !actionBusy, run: showRecent },
     { label: "Open project…", category: "Workspace", enabled: !actionBusy, run: chooseProject },
@@ -6523,6 +6530,7 @@ const openToolchains = toolchainDialog($("#tool-dialog"), invoke, () => ({
   targets: project?.targets?.length ? project.targets : project ? [project.target] : [],
   active: editorTarget,
 }), openNativeOrigin);
+$("#appearance-button").onclick = openAppearance;
 $("#toolchains").onclick = openToolchains;
 $("#command-palette").addEventListener("click", openCommandPalette);
 $("#quick-open").addEventListener("click", openQuickOpen);

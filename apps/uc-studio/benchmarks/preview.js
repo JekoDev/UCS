@@ -848,13 +848,45 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
     chooseFixtureFolder();
     find("#create-submit").click();
     await until("catalog source", () => view()?.state.doc.toString().includes("model Product") &&
-      !view().state.readOnly && !find("#build-project").disabled);
+      !view().state.readOnly && !find("#build-project").disabled && !find("#git-refresh").disabled);
     const wizardPrefs = JSON.parse(localStorage.getItem("uc-studio:auto-generate:" + find("#project-root").textContent));
     if (wizardPrefs?.enabled !== optIn || wizardPrefs.debounceMs !== (optIn ? 2000 : 1000) ||
         find("#auto-generate").checked !== optIn || Number(find("#auto-generate-debounce").value) !== wizardPrefs.debounceMs ||
-        find("#git-init").disabled !== optIn) throw Error("Wizard settings mismatch " + JSON.stringify(wizardPrefs));
+        find("#git-init").disabled !== optIn) throw Error("Wizard settings mismatch " + JSON.stringify({ wizardPrefs, optIn, enabled:find("#auto-generate").checked, delay:find("#auto-generate-debounce").value, git:find("#git-init").disabled, summary:find("#git-summary").textContent }));
     if (optIn) find("#auto-generate").click();
     if (optIn) {
+      const editor = view();
+      const before = editor.state.doc;
+      editor.dispatch({changes:{from:0,insert:"// preview\n"}, selection:{anchor:3}});
+      const dirty = editor.state.doc;
+      const history = undoDepth(editor.state);
+      const changeTheme = (name, size) => {
+        find("#appearance-button").click();
+        const form = find("#appearance form");
+        form.elements.namedItem("theme").value = name;
+        form.elements.namedItem("size").value = String(size);
+        form.dispatchEvent(new Event("input"));
+        if (document.documentElement.dataset.theme !== name ||
+            getComputedStyle(editor.contentDOM).fontSize !== size + "px") throw Error("Theme preview failed: " + name);
+      };
+      changeTheme("light",18);
+      if (getComputedStyle(editor.dom).backgroundColor !== "rgb(255, 255, 255)") throw Error("Light editor surface");
+      find("#appearance [type=submit]").click();
+      await until("save appearance", () => !find("#appearance"));
+      changeTheme("contrast",20);
+      find("#appearance [data-cancel]").click();
+      await until("cancel appearance", () => !find("#appearance"));
+      if (document.documentElement.dataset.theme !== "light" || getComputedStyle(editor.contentDOM).fontSize !== "18px" ||
+          editor !== view() || !editor.state.doc.eq(dirty) || editor.state.selection.main.head !== 3 ||
+          undoDepth(editor.state) !== history) throw Error("Appearance changed editing state");
+      editor.contentDOM.dispatchEvent(new KeyboardEvent("keydown",{key:"+",ctrlKey:true,bubbles:true,cancelable:true}));
+      if (getComputedStyle(editor.contentDOM).fontSize !== "19px") throw Error("Editor zoom");
+      changeTheme("dark",15);
+      find("#appearance [data-reset]").click();
+      find("#appearance [type=submit]").click();
+      await until("restore defaults", () => !find("#appearance"));
+      if (!undo(editor) || !editor.state.doc.eq(before)) throw Error("Undo after appearance");
+      await until("clean after theme test", () => !find('[data-reverse="lint"]').disabled);
       find('[data-reverse="lint"]').click();
       const manifest = find("#linters textarea");
       manifest.value = JSON.stringify({

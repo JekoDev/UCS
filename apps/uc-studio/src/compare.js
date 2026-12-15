@@ -1,9 +1,8 @@
 import { MergeView } from "@codemirror/merge";
 import { EditorView, lineNumbers } from "@codemirror/view";
 import { isolateHistory } from "@codemirror/commands";
-import { syntaxHighlighting, defaultHighlightStyle } from "@codemirror/language";
 import { editorAccess, ucLanguage } from "./uc-language.js";
-import { previewLanguage, highlightPreview } from "./preview-language.js";
+import { codeColors, previewLanguage, highlightPreview } from "./preview-language.js";
 
 export function restoreChunk(view, original, saved, chunk) {
   if (!chunk || view.state.readOnly || view.state.doc !== original) return false;
@@ -39,9 +38,9 @@ export function compare(dialog, { path, before, after, target, restore, reverse 
     extensions: [
       editorAccess(false), lineNumbers(), EditorView.lineWrapping,
       EditorView.contentAttributes.of({ tabindex: "0", "aria-label": find(side).textContent }),
-      EditorView.theme({ "&": { color: "#dce4e2", backgroundColor: "#151a1c" },
-        ".cm-gutters": { backgroundColor: "#151a1c", color: "#819087" } }, { dark: true }),
-      source ? [ucLanguage, syntaxHighlighting(defaultHighlightStyle)] : previewLanguage,
+      EditorView.theme({ "&": { color: "var(--ui-text, #dce4e2)", backgroundColor: "var(--ui-panel, #151a1c)" },
+        ".cm-gutters": { backgroundColor: "var(--ui-panel, #151a1c)", color: "var(--ui-muted, #819087)" } }, { dark: true }),
+      source ? [ucLanguage, codeColors] : previewLanguage,
     ],
   });
   const host = find("host");

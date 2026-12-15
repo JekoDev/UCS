@@ -1,5 +1,7 @@
 # Target capabilities
 
+Studio applies the same local appearance profile to UC sources, comparisons and Python, JavaScript and Rust previews. Display preferences do not change emitted source or project configuration.
+
 [Declarative lint rules](PLUGIN_SDK_SPEC.md) inspect names, field counts and distinct direct callees on the Python, JavaScript and Rust project graphs. They cannot change generated code.
 
 Studio can retain the generation graph for the latest accepted unsaved outputs across source navigation on all three targets. Paused validation, renamed source paths and changed buffers invalidate reuse.

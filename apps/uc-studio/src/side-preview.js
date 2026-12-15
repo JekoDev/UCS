@@ -1,7 +1,7 @@
 import { EditorState } from "@codemirror/state";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { EditorView, lineNumbers, highlightActiveLine } from "@codemirror/view";
-import { highlightPreview, previewLanguage, previewTarget, previewNavigation } from "./preview-language.js";
+import { codeColors, highlightPreview, previewLanguage, previewTarget, previewNavigation } from "./preview-language.js";
 import { editorAccess } from "./uc-language.js";
 import { previewEdit } from "./live-preview.js";
 import { recoveryContentHash } from "./source-document.js";
@@ -95,10 +95,10 @@ export function createSidePreview(panel, picker, status, host, jump) {
             EditorView.lineWrapping,
             EditorView.contentAttributes.of({ "aria-label": "Read-only generated code", tabindex: "0" }),
             EditorView.theme({
-              "&": { height: "100%", color: "#dce4e2", backgroundColor: "#151a1c" },
+              "&": { height: "100%", color: "var(--ui-text, #dce4e2)", backgroundColor: "var(--ui-panel, #151a1c)" },
               ".cm-content": { fontFamily: "var(--mono)", fontSize: "12px", lineHeight: "1.7" },
-              ".cm-gutters": { backgroundColor: "#151a1c", color: "#687672", border: "none" },
-              ".cm-activeLine": { backgroundColor: "#263c31" },
+              ".cm-gutters": { backgroundColor: "var(--ui-panel, #151a1c)", color: "var(--ui-muted, #687672)", border: "none" },
+              ".cm-activeLine": { backgroundColor: "var(--ui-selected, #263c31)" },
             }, { dark: true }),
           ],
         }),

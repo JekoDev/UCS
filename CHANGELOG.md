@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preview and save Studio themes, editor fonts and text sizes through [Appearance](IDE_SPEC.md#appearance).
+
 - Add manual [linter extensions](docs/plugin-development.md) to the CLI and Studio, with built-in fixture checks and navigation to warnings.
 
 - Keep the unsaved generation graph visible when switching between an unchanged UC source and its live output.

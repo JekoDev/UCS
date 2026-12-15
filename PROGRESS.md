@@ -1,5 +1,7 @@
 # UC progress
 
+Studio now supports live appearance previews, four built-in themes, custom accent and keyword colours, local fonts and editor zoom. Full UI zoom, general theme packages, localisation and an accessibility audit remain open.
+
 The first [plugin API](PLUGIN_SDK_SPEC.md) supports four declarative linter rules, a CLI generator and fixture runner, explicit checks across saved project targets and local Studio management. Executable extensions and other SDK categories remain open.
 
 The [Windows upgrade check](https://github.com/JekoDev/UCS/actions/runs/49471082285) passed for two packages built from the same commit with distinct MSI versions. It covered a project created before upgrade, downgrade rejection and removal. Compatibility with historical application data remains untested.

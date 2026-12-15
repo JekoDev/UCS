@@ -1,5 +1,7 @@
 # Test plan
 
+Check appearance palette readability, input validation, font fallback and zoom bounds. The native Windows catalog scenario exercises theme preview, apply, cancel, zoom and undo with an unsaved source. Check exported diagrams separately because they retain their own palette.
+
 For [linter extensions](PLUGIN_SDK_SPEC.md), cover invalid manifests, self-test coverage, target-specific findings, exit codes, no generated writes and local storage. The Windows catalog preview exercises install, explicit lint, source navigation, disable and removal.
 
 ## Windows x64 upgrade and downgrade checks

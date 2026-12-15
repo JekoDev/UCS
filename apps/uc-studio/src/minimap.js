@@ -35,9 +35,12 @@ function paint(canvas, doc, height) {
   canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
+  const theme = getComputedStyle(canvas);
+  const accent = theme.getPropertyValue("--ui-accent").trim() || "#ade295";
+  const muted = theme.getPropertyValue("--ui-muted").trim() || "#72867f";
   const step = height / rows.length;
   rows.forEach((text, i) => {
-    ctx.fillStyle = /^\s*(?:export\s+)?(?:fn|def|function|class)\b/.test(text) ? "#ade295" : "#72867f";
+    ctx.fillStyle = /^\s*(?:export\s+)?(?:fn|def|function|class)\b/.test(text) ? accent : muted;
     for (const token of text.matchAll(/\S+/g)) {
       ctx.fillRect(token.index, Math.floor(i * step), token[0].length, step >= 3 ? 2 : 1);
     }
@@ -116,6 +119,8 @@ export function minimap(host) {
       jump(Math.min(doc.lines, Math.max(1, line)));
     };
     const observer = new ResizeObserver(() => redraw(0));
+    const refresh = () => redraw(0);
+    window.addEventListener("ucs-appearance", refresh);
     observer.observe(rail);
     view.scrollDOM.addEventListener("scroll", schedule);
     return {
@@ -125,6 +130,7 @@ export function minimap(host) {
       },
       destroy() {
         disposed = true;
+        window.removeEventListener("ucs-appearance", refresh);
         observer.disconnect();
         view.scrollDOM.removeEventListener("scroll", schedule);
         clearTimeout(timer);
