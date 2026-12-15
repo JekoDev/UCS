@@ -477,9 +477,37 @@ async function checkDiagnosticJump(view, openOrigin) {
   }
 }
 
+async function checkRenameRestoration(view) {
+  const select = selector => document.querySelector(selector);
+  select('.source-item[title="src/scroll.uc"]').click();
+  await until("rename declaration", () => view().state.doc.lines > 1200 && !view().state.readOnly);
+  const initial = view().state.doc.toString();
+  const rename = async (from, to) => {
+    view().dispatch({selection:{anchor:view().state.doc.toString().indexOf(from) + 1}});
+    select("#rename-symbol").click();
+    await until("rename dialog", () => select("#rename-dialog").open);
+    if (select("#rename-name").value !== from) throw Error("Unexpected rename target");
+    select("#rename-name").value = to;
+    select("#rename-submit").click();
+    await until("renamed declaration", () => !select("#rename-dialog").open &&
+      view().state.doc.toString().includes("fn " + to + "("));
+  };
+  await rename("section", "renamedSection");
+  if (document.querySelectorAll(".dirty-tab-marker").length !== 2)
+    throw Error("Expected the declaration and caller to be unsaved");
+  await rename("renamedSection", "section");
+  if (view().state.doc.toString() !== initial || select(".dirty-tab-marker") ||
+      !select("#save-file").disabled || !select("#live-plan-status").hidden)
+    throw Error("Restoring a project rename left a draft");
+  select('.source-item[title="src/usage.uc"]').click();
+  await until("restored caller", () => view().state.doc.toString().includes("caller() { section(); }"));
+}
+
 async function checkProjectSearch(view, initial, saved) {
   const find = id => document.querySelector("#project-search-" + id);
-  const draft = initial + "\n// 🌿 Leaf2 Leaf20s _Leaf7 leaf3 Leaf42\n";
+  if (document.querySelector("#auto-generate").checked) document.querySelector("#auto-generate").click();
+  if (document.querySelector("#side-preview").hidden) document.querySelector("#split-live").click();
+  const draft = initial.replace("print(", 'print("draft_marker"); print(') + "\n// 🌿 Leaf2 Leaf20s _Leaf7 leaf3 Leaf42\n";
   const editor = view();
   editor.dispatch({changes:{from:0, to:editor.state.doc.length, insert:draft}});
   window.dispatchEvent(new KeyboardEvent("keydown", {key:"f", ctrlKey:true, shiftKey:true, cancelable:true}));
@@ -509,13 +537,23 @@ async function checkProjectSearch(view, initial, saved) {
     view().state.selection.main.from === draft.indexOf("Leaf2") &&
     view().state.sliceDoc(view().state.selection.main.from, view().state.selection.main.to) === "Leaf2");
   if (await saved() !== initial) throw Error("Search wrote the draft to disk");
-  view().dispatch({changes:{from:0, to:view().state.doc.length, insert:initial}});
-  // Replacing the draft still marks the fixture dirty. Finish cleanup before opening the wizard.
   const save = document.querySelector("#save-file");
-  await until("restored draft ready", () => !save.disabled);
-  save.click();
-  await until("clean search fixture", () => save.disabled && !document.querySelector("#new-project").disabled);
-  if (await saved() !== initial) throw Error("Unexpected search fixture contents");
+  const auto = document.querySelector("#auto-generate");
+  const dirty = () => document.querySelector("#dirty-indicator").textContent === "Unsaved";
+  const preview = () => document.querySelector("#side-code .cm-content")?.textContent ?? "";
+  const plan = document.querySelector("#live-plan-status");
+  await until("draft split preview", () => preview().includes("draft_marker") && dirty() && !save.disabled);
+  if (!auto.checked) auto.click();
+  if (!undo(view()) || view().state.doc.toString() !== initial || dirty() || !save.disabled || !plan.hidden)
+    throw Error("Undo left a clean draft marked unsaved");
+  await until("restored split preview", () => preview().includes("print") && !preview().includes("draft_marker"));
+  if (!redo(view()) || !dirty() || save.disabled || plan.hidden) throw Error("Redo lost the draft");
+  view().dispatch({changes:{from:0, to:view().state.doc.length, insert:initial}});
+  if (!save.disabled || dirty() || !plan.hidden) throw Error("Manual restoration did not clear the draft");
+  await new Promise(resolve => setTimeout(resolve, Number(document.querySelector("#auto-generate-debounce").value) + 350));
+  if (await saved() !== initial || !save.disabled || dirty() || !plan.hidden || preview().includes("draft_marker"))
+    throw Error("Late draft work survived restoration");
+  if (auto.checked) auto.click();
 }
 
 export async function checkDesktop(id, view, lastBuild, report, openOrigin, chooseFixtureFolder) {
@@ -689,7 +727,10 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
     await close();
     return;
   }
-  if (stage === "flask-catalog") await checkProjectSearch(view, initial, saved);
+  if (stage === "flask-catalog") {
+    await checkProjectSearch(view, initial, saved);
+    if (import.meta.env.UC_PREVIEW_CATALOG) await checkRenameRestoration(view);
+  }
   if (stage === "flask-catalog" || stage === "fastapi-catalog") {
     const find = selector => document.querySelector(selector);
     find("#new-project").click();
@@ -820,7 +861,7 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
     await until("new field draft", () => !find("#model-dialog") && find('g[aria-label="Open Order.quantity in src/main.uc"]'));
     if (await saved() !== original || !undo(view()) || view().state.doc.toString() !== added ||
         !undo(view()) || view().state.doc.toString() !== original) throw Error("Model history is not atomic");
-    if (!find("#save-file").disabled) find("#save-file").click();
+    if (!find("#save-file").disabled) throw Error("Model undo retained a phantom draft");
     await until("clean model source", () => find("#save-file").disabled && !view().state.readOnly);
     if (stage === "flask-catalog") localStorage.setItem(id, "fastapi-catalog");
     else if (import.meta.env.UC_PREVIEW_PYTHON) localStorage.setItem(id, "migration");

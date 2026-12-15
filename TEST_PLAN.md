@@ -1,5 +1,7 @@
 # Test plan
 
+Check exact restoration after manual edits, undo, redo and coordinated model edits. Verify Unicode and CRLF, changed save baselines, other unsaved tabs and immutable document comparison without flattening. Exercise split preview, queued Auto Generate cancellation and project switching without an intervening save in the Windows harness.
+
 In Find in files, search an unsaved line with an emoji, mixed case and identifier suffixes. Switch modes, check invalid regex feedback and navigate to the exact UTF-16 range. Confirm the file on disk did not change. Check overlapping literals, Unicode word boundaries and empty matches.
 
 Compare TypeScript block scopes, typed record aliases, shadowed constants, early exits and nested branches across all three targets. Cover missing returns, unreachable code, non-Boolean tests, invalid annotations and reads before initialization or outside the declaring block.

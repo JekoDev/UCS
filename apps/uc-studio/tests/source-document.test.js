@@ -54,3 +54,77 @@ test("overrides exclude the active buffer and outputs without reading either", (
   assert.deepEqual(otherSources(docs, active), { "a.uc": "new", "b.uc": "saved" });
   assert.deepEqual(otherSources(docs, active, true), { "a.uc": "new" });
 });
+
+function edit(entry, state, changes, review = false) {
+  const next = state.update({changes}).state;
+  entry.applyEditorChange(state.doc, next.doc, review);
+  return next;
+}
+
+test("undo, redo and same-length replacements compare content including Unicode", () => {
+  const source = new SourceDocument("main.uc", "🌿\r\nABC\r\n");
+  let state = EditorState.create({doc:source.text});
+  state = edit(source, state, {from:4, to:5, insert:"x"});
+  assert.equal(source.dirty, true);
+  assert.equal(source.text, "🌿\nAxC\n");
+  state = edit(source, state, {from:4, to:5, insert:"B"});
+  assert.equal(source.dirty, false);
+  assert.equal(source.text, "🌿\r\nABC\r\n");
+  state = edit(source, state, {from:0, to:state.doc.length, insert:""});
+  assert.equal(source.dirty, true);
+  state = edit(source, state, {from:0, insert:source.savedText});
+  assert.equal(source.dirty, false);
+  assert.equal(source.text, source.savedText);
+});
+
+test("a newer saved baseline supersedes a cached tree even during further edits", () => {
+  const entry = new SourceDocument("main.uc", "old");
+  let state = EditorState.create({doc:entry.text});
+  state = edit(entry, state, {from:0, to:3, insert:"new"});
+  const saving = entry.text;
+  state = edit(entry, state, {from:3, insert:"!"});
+  entry.savedText = saving;
+  state = edit(entry, state, {from:0, to:4, insert:"old"});
+  assert.equal(entry.dirty, true);
+  state = edit(entry, state, {from:0, to:3, insert:"new"});
+  assert.equal(entry.dirty, false);
+  assert.equal(entry.text, "new");
+});
+
+test("reopened drafts use their own saved text and preserve other pending sources", () => {
+  const active = new SourceDocument("main.uc", "main");
+  const a = new SourceDocument("a.uc", "");
+  const b = new SourceDocument("b.uc", "before");
+  for (const doc of [a,b]) {
+    doc.text = "draft";
+    doc.dirty = true;
+  }
+  edit(a, EditorState.create({doc:a.text}), {from:0,to:5,insert:""});
+  assert.equal(a.dirty, false);
+  assert.deepEqual(otherSources([active,a,b], active, true), {"b.uc":"draft"});
+  assert.equal(b.dirty, true);
+});
+
+test("explicit recovery or merge review stays pending until an ordinary edit", () => {
+  const source = new SourceDocument("main.uc", "same");
+  let state = EditorState.create({doc:source.text});
+  state = edit(source, state, {from:0,to:4,insert:"same"}, true);
+  assert.equal(source.dirty, true);
+  source.savedText = "disk";
+  state = edit(source, state, {from:0,to:4,insert:"disk"});
+  assert.equal(source.dirty, false);
+});
+
+test("comparing equal-length edits never flattens the saved or current tree", () => {
+  const source = new SourceDocument("main.uc", "a\n".repeat(50000));
+  let state = EditorState.create({doc:source.text});
+  const noFlatten = () => { throw Error("flattened during edit"); };
+  for (let i=0; i<40; i++) {
+    state.doc.toString = noFlatten;
+    const after = state.update({changes:{from:80000, to:80001, insert:i%2 ? "a" : "b"}}).state;
+    after.doc.toString = noFlatten;
+    source.applyEditorChange(state.doc, after.doc);
+    assert.equal(source.dirty, i%2 === 0);
+    state = after;
+  }
+});

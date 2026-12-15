@@ -124,6 +124,8 @@ The UC syntax tree defines folds inside multiline blocks, array literals and blo
 
 ## Closing and editor updates
 
+Compare the immutable editor document with saved content on edits, undo and redo. Use editor line endings for comparison and retain original disk text when equal. Invalidate the baseline after saves and external updates. Applying a merge or recovery still requires review. Clearing the last draft cancels pending Auto Generate work and restores the project preview and plan. Preserve other modified tabs and disk conflict indicators.
+
 The editor keeps the latest immutable CodeMirror document until a consumer requests source text. Validation reads that version when the queued job starts. Commands send the active buffer once, alongside the other open sources for language features or other dirty sources for validation. Automatic completion waits 180 ms and filters the current result while the user continues an identifier. Results from older document versions are ignored.
 
 Ctrl/Cmd+Q and **Quit UC Studio** use the same guarded close request as the native window control. The shortcut ignores repeated keys, composition and open dialogs. A delayed close event from a previous prompt must not cancel a newly opened decision.

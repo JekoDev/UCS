@@ -31,6 +31,9 @@ async function runPreview() {
   const longSource = "export fn section() {\n" + "    // folded\n".repeat(80) + "}\n" +
     Array.from({length:1200}, (_, i) => "// row " + i + "\n").join("");
   writeFileSync(join(root, "src/scroll.uc"), longSource);
+  if (process.env.UC_PREVIEW_CATALOG === "1") {
+    writeFileSync(join(root, "src/usage.uc"), 'import "src/scroll.uc";\nfn caller() { section(); }\n');
+  }
   process.env.CARGO_TARGET_DIR = resolve("target", "preview-native");
   await run(["build", "--no-bundle", "--config", "benchmarks/preview.conf.json"]);
   const config = join(process.env.APPDATA, "com.leafypaw.ucstudio.previewtest");

@@ -1423,16 +1423,14 @@ async function submitRename(event) {
       throw new Error("The source changed. Start the rename again.");
     }
     $("#rename-dialog").close();
-    for (const { docEntry, edits } of prepared) {
-      if (docEntry.key === activeKey) {
-        editorView.dispatch({ changes: edits });
-      } else {
-        let updated = docEntry.text;
-        for (const edit of [...edits].reverse()) updated = updated.slice(0, edit.from) + edit.insert + updated.slice(edit.to);
-        docEntry.text = updated;
-        docEntry.dirty = true;
-      }
+    // Dispatch the active file last so its listener sees the final set of drafts.
+    const active = prepared.find(({docEntry}) => docEntry.key === activeKey);
+    for (const { docEntry } of prepared) {
+      if (docEntry.key === activeKey) continue;
+      docEntry.text = renamedOverrides[docEntry.path];
+      docEntry.dirty = docEntry.text !== docEntry.savedText;
     }
+    if (active) editorView.dispatch({ changes: active.edits });
     renderFileTabs();
     showToast(`Renamed to ${newName}. Save the changed source files to keep it.`, "success");
   } catch (error) {
@@ -1812,7 +1810,7 @@ async function restoreRecoverySnapshot() {
     }
     const active = prepared.find(({ docEntry }) => docEntry.key === activeKey);
     if (active && editorView) {
-      editorView.dispatch({ changes: { from: 0, to: editorView.state.doc.length, insert: active.recoveredText } });
+      editorView.dispatch({ changes: { from: 0, to: editorView.state.doc.length, insert: active.recoveredText }, userEvent: "input.recovery" });
       $("#dirty-indicator").textContent = "Unsaved";
       $("#dirty-indicator").className = "unsaved-label";
     } else if (prepared.length) {
@@ -5207,20 +5205,32 @@ function activateDocument(key) {
           }
           currentHints = {};
           currentSymbols = {};
-          docEntry.text = update.state.doc;
+          const wasDirty = docEntry.dirty;
+          const reviewRequired = update.transactions.some(tr =>
+            tr.isUserEvent("input.merge") || tr.isUserEvent("input.recovery"));
+          docEntry.applyEditorChange(update.startState.doc, update.state.doc, reviewRequired);
           bindSourceView(update.view, docEntry);
           if (currentReferenceResults) clearReferenceResults();
-          if (!docEntry.dirty || !diagnosticsInvalidated || !liveDiagnostics) clearLiveDiagnostics();
-          if (!docEntry.dirty) {
-            docEntry.dirty = true;
-            $("#dirty-indicator").textContent = "Unsaved";
-            $("#dirty-indicator").className = "unsaved-label";
+          if (!wasDirty || !diagnosticsInvalidated || !liveDiagnostics) clearLiveDiagnostics();
+          if (wasDirty !== docEntry.dirty) {
+            $("#dirty-indicator").textContent = docEntry.dirty ? "Unsaved" : "";
+            $("#dirty-indicator").className = docEntry.dirty ? "unsaved-label" : "";
             renderFileTabs();
             updateActions();
             scheduleWorkspaceSessionSave();
           }
           scheduleRecoverySnapshot();
-          if (autoGenerateEnabled) beginAutoGenerationDebounce();
+          if (!docEntry.dirty && !dirtySource()) {
+            cancelPendingAutoGeneration();
+            if (autoGenerateEnabled && !diskConflict()) setAutoGenerateStatus("Auto Generate is ready");
+            liveOutputs = null;
+            previewState = "";
+            previewError = null;
+            refreshOutputTabs();
+            renderTree();
+          } else if (autoGenerateEnabled) {
+            beginAutoGenerationDebounce();
+          }
           scheduleLiveValidation(docEntry);
         }),
       ],

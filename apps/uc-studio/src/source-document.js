@@ -1,3 +1,5 @@
+import { Text } from "@codemirror/state";
+
 // Same FNV-1a as Rust's recovery_content_hash. The prime is 2^40 + 435.
 // The low product fits in 41 bits, so its carry is exact in a JS number.
 export function recoveryContentHash(text) {
@@ -18,6 +20,33 @@ export function recoveryContentHash(text) {
 // and flatten it once when a consumer needs a string (save, validation, etc.).
 export class SourceDocument {
   #buffer;
+  #savedText;
+  #savedDoc;
+
+  get savedText() {
+    return this.#savedText;
+  }
+
+  set savedText(value) {
+    this.#savedText = value;
+    this.#savedDoc = undefined;
+  }
+
+  applyEditorChange(before, after, reviewRequired = false) {
+    // Reuse the editor's immutable tree. Text.eq compares length and shared
+    // subtrees first, without materializing the current buffer on every key.
+    if (!this.dirty && this.#buffer === this.savedText) this.#savedDoc = before;
+    if (!reviewRequired && !this.#savedDoc) {
+      // Reopened drafts and edits during save may have no clean editor state.
+      this.#savedDoc = Text.of(this.savedText.split(/\r\n?|\n/));
+    }
+    this.dirty = reviewRequired || !this.#savedDoc.eq(after);
+    // CodeMirror normalizes line endings. Keep the original bytes for disk
+    // checks when the visible content has returned to the saved version.
+    this.text = this.dirty ? after : this.savedText;
+  }
+
+
   // A new identity invalidates any editor still displaying the previous text.
   #editorSession = {};
 

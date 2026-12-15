@@ -164,6 +164,8 @@ UC Studio is the first local desktop shell for the Unified Code compiler. It cur
 
 ## Editor shortcuts
 
+Undoing all changes or typing the saved content again clears **Unsaved**. If no other source has edits, Studio shows the saved preview and cancels pending automatic generation. Redo marks the file as edited again. Applying a merge or recovering a draft still requires review.
+
 Press **Ctrl/Cmd+Q** in the editor or select **Quit UC Studio** from the command palette. Choose **Stay in UC Studio** to keep editing, **Save and quit** to save changed UC files, or **Discard and quit** to keep the versions on disk. Save and quit leaves generated code at the last build. Use **Generate** first if you need updated target files.
 
 Generated Python, JavaScript (including split CommonJS files) and Rust previews use their own syntax highlighting and folding. Search, navigation and selection remain available. Edit the UC source to change generated code.
