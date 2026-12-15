@@ -213,7 +213,7 @@ npm run tauri:build
 
 ### Windows x64 alpha packages
 
-On Windows, run `./tests/hosted-install.ps1 -PackageDir target/packages/0.1.0` from this directory for a read-only check. It verifies checksums, MSI properties and actions, ZIP entries and the notice draft. Run `./tests/msi-layout.ps1 -Msi "target/packages/0.1.0/UC Studio_0.1.0_x64_en-US.msi"` to exercise the rejection cases. The manual Windows workflow uses a separate disposable runner for machine-wide installation, repair and removal. Its installation mode is reserved for that job.
+On Windows, run `./tests/hosted-install.ps1 -PackageDir target/packages/0.1.0` from this directory for a read-only check. It verifies checksums, MSI properties and actions, ZIP entries and the notice draft. Run `./tests/msi-layout.ps1 -Msi "target/packages/0.1.0/UC Studio_0.1.0_x64_en-US.msi"` to exercise the rejection cases. The manual Windows workflow builds, installs, repairs and removes the package on a disposable GitHub-hosted Windows runner separate from the editor tests. Installation mode is reserved for that job. Leave `retain_packages` unchecked for validation. Enabling it makes the unsigned package pair available as a workflow artifact for seven days in the public repository and requires distribution approval. The workflow never creates a GitHub Release.
 
 Both packages include the project's MIT license and a draft dependency inventory in `THIRD_PARTY_NOTICES.txt` next to Studio. Packaging runs the offline inventory check from `scripts/notices.mjs` against the installed Cargo and npm packages and compares the embedded copies with the repository file. Before refreshing the inventory, see [release readiness](../../RELEASE_READINESS.md) for supplemental records and outstanding review.
 
