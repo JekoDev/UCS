@@ -17,6 +17,8 @@ The [first hosted editor job](https://github.com/JekoDev/UCS/actions/runs/494665
 
 After the navigation fix, the local Windows WebView2 run completed all stages on 15 December. The eleven split-preview samples had a 99 ms median. Twelve generation rounds took 414 to 580 ms each. These fixture measurements are not general performance guarantees.
 
+The [hosted rerun at 6fc43f2](https://github.com/JekoDev/UCS/actions/runs/49468954116) passed both jobs without retaining artifacts. All 84 native tests passed. WebView2 rendered all eleven split samples with a 104 ms median, completed twelve generation cycles in 165 to 210 ms each and passed the unchanged immediate graph assertion. The version and validation checker exit measurements were 116 and 101 ms. Both catalog wizards passed. The optional migration stage used the explicitly configured Python interpreter locally and did not run in this hosted WebView2 job.
+
 Compare TypeScript dynamic index reads on all three targets for empty lists, fractional indices, negative zero, nested rows and both safe integer limits. Reject missing checks, unrelated arrays, zero offsets, insufficient lengths and shadowed names. In Studio, verify last and selected catalog keys preserve decimal text.
 
 Compare the TypeScript array fixture with optimized function-split Python, JavaScript and Rust programs. Cover empty and populated arrays, nested fields, aliases, calls and early returns. Reject stale or unrelated bounds, shadowed locals, partial disjunctions and an unguarded inner list. Verify the Windows catalog import offers only the guarded key reader.

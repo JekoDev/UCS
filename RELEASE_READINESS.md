@@ -4,7 +4,7 @@ The [SQLite schema export](docs/sqlite-schema.md) passed both CLI tests and Wind
 
 Assessment on 15 December 2026. Package version 0.1.0. Internal Windows alpha. No public release has been made from this checkout.
 
-## What works locally
+## Verified capabilities
 
 - [Immutable models](examples/models.uc) compile for all three targets, including acyclic nested fields, arrays of models and same-type value comparisons. Both Windows web template tests verified the transition from an unknown field to a corrected Python preview without saving the draft. Model responses are supported in Python web projects. General serialization and model reverse import remain unsupported.
 
@@ -20,7 +20,7 @@ Assessment on 15 December 2026. Package version 0.1.0. Internal Windows alpha. N
 
 - Python, JavaScript and Rust generation, project plans, file ownership checks and function splitting have automated coverage. See [target capabilities](TARGET_CAPABILITIES.md) for language limits.
 - Windows Studio builds as an executable with its compiler. The WebView2 test uses a disposable project to exercise live edits, generation, save conflicts, session restore, recovery and exit. It uses a separate test build.
-- The [CI matrix for 8427f24](https://github.com/JekoDev/UCS/actions/runs/49465409668) passed on Windows, Ubuntu and macOS. This covers source builds and tests. See [draft Windows alpha notes](docs/windows-alpha.md) for the candidate workflow and limits.
+- The [CI matrix for 8427f24](https://github.com/JekoDev/UCS/actions/runs/49465409668) passed on Windows, Ubuntu and macOS. The [matrix for 6fc43f2](https://github.com/JekoDev/UCS/actions/runs/49468937273) also passed. This covers source builds and tests. See [draft Windows alpha notes](docs/windows-alpha.md) for the candidate workflow and limits.
 - Local Git actions, read-only MCP tools and reviewed agent proposals exist. Reverse import covers a limited subset of generated Python, JavaScript and Rust. The project pilot requires a stable source-root file set and one output per target. Concurrent edits require an opt-in `--reverse-baseline` build.
 
 ## Before sharing a source alpha
@@ -59,7 +59,7 @@ The [Windows alpha workflow](.github/workflows/windows-alpha.yml) runs only on m
 - [x] Measure twelve consecutive Generate and Alt+F12 cycles per Windows preview run and capture UI state on timeout. See [measurements](TEST_PLAN.md).
 - [x] Verify repeated quit requests while Generate is active with valid and invalid edits. Verify exit and cancellation with blocked recovery cleanup in Windows WebView2.
 - [x] Verify Ctrl+Q during a Toolchains scan and test cancellation of running version and validation subprocesses separately.
-- [x] Verify end-to-end Windows exit with a running test checker, confirm process termination and check temporary validation directory cleanup. The manual workflow runs WebView2 checks separately from package validation. The [first hosted editor job](https://github.com/JekoDev/UCS/actions/runs/49466579966/job/152276393713) detected a stale pending state after source navigation.
+- [x] Verify end-to-end Windows exit with a running test checker, confirm process termination and check temporary validation directory cleanup. The manual workflow runs WebView2 checks separately from package validation. The [first hosted editor job](https://github.com/JekoDev/UCS/actions/runs/49466579966/job/152276393713) detected a stale pending state after source navigation. The [corrected run at 6fc43f2](https://github.com/JekoDev/UCS/actions/runs/49468954116) passed the immediate graph assertion, recovery, checker shutdown and exit tests. Its installer job also passed. No artifacts were retained.
 - [ ] Investigate historical Generate and Alt+F12 timeouts under load and one missing UC text assertion after the twelve cycles. Test long editing sessions and exit during other operations.
 - [x] Verify that the previous session, recovery snapshot and history survive simulated storage exhaustion while staging. Check session replacement against a real Windows file lock.
 - [ ] Verify accessibility, large workspaces, actual volume exhaustion and interrupted multi-file writes. Document platform limits.

@@ -23,6 +23,10 @@ Get-Content .\sample\build\main.py
 - Share [TypeScript model declarations](typescript-models.md) with a frontend. The [migration wizard](migration-guide.md) can recover versioned declarations and a subset of typed functions into a separate project.
 - Review generated edits before applying a supported [reverse import](../README.md#reverse-edits-in-a-source-root-project). Keep a backup of important work.
 
+## Verification
+
+The [Windows candidate run](https://github.com/JekoDev/UCS/actions/runs/49468954116) on commit `6fc43f2` passed silent installation, compiler generation, repair and removal on a disposable runner. A separate WebView2 test build exercised live previews, saving, recovery and exit. The [source CI matrix](https://github.com/JekoDev/UCS/actions/runs/49468937273) passed on Windows, Ubuntu and macOS. These runs do not certify a signed release or an offline upgrade.
+
 ## Limits to consider before testing
 
 - This candidate is unsigned. Use a disposable test environment. A matching SHA-256 digest checks file integrity but cannot establish publisher identity.
