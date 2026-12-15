@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Python migration converts typed list comprehensions in assignments and returns, including multiple loops, ordered filters and scoped iterator names.
+
 UC now reserves `arrayAppend` for immutable array extension. Rename existing functions with this name before upgrading. Reverse import supports edits to both operands in canonical generated expressions. Python migration recognizes direct appends to fresh local scalar lists with no aliases.
 
 Rust generation removes redundant expression parentheses while preserving nested operand order. Reverse import restores required UC grouping. Resolve outstanding native edits with the originating compiler before refreshing Rust outputs.

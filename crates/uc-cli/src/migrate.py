@@ -226,6 +226,7 @@ class CallTargets(dict):
     def __init__(self, names):
         super().__init__()
         self.names = names
+        self.aliases = {}
         self.helpers = {}
 
     def index(self, kind, element, receiver, offset):
@@ -251,7 +252,7 @@ def expression(node, scope, targets, depth=0, expected=None):
 
     if isinstance(node, ast.Name):
         require(node.id in scope, "external or unresolved binding")
-        return node.id, *scope[node.id]
+        return targets.aliases.get(node.id, node.id), *scope[node.id]
     if isinstance(node, ast.Subscript):
         receiver, kind, _ = child(node.value)
         require(kind == "String" or kind.startswith("Array<"), "expected a list or string")
@@ -365,8 +366,9 @@ class FunctionDraft:
         self.result = result
         self.ranges = []
         self.hoisted = {}
+        self.comp_targets = {part.target for part in ast.walk(node) if isinstance(part, ast.comprehension)}
         self.writes = Counter(n.id for n in ast.walk(node)
-                              if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store))
+                              if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store) and n not in self.comp_targets)
         self.writes.update(call.func.value.id for call, target in calls.items() if target == "append")
 
     def range_loop(self, call, scope, iterator, pad):
@@ -405,6 +407,19 @@ class FunctionDraft:
                             indent + "} else {", indent + "    " + update, indent + "}"])
         return setup, header, advance, limits, trips
 
+    def iteration(self, source, scope, iterator, pad):
+        setup, prefix = [], []
+        if isinstance(source, ast.Call) and self.calls[source] == "range":
+            setup, header, prefix, limits, trips = self.range_loop(source, scope, iterator, pad)
+            element = "Int"
+        else:
+            text, kind, _ = expression(source, scope, self.calls)
+            require(kind == "String" or kind.startswith("Array<"), "expected a list or string")
+            element = "String" if kind == "String" else kind[6:-1]
+            limits, trips = NUMERIC_BOUNDS.get(element), INT_MAX
+            header = f"for {iterator} in {text}"
+        return setup, header, prefix, element, limits, trips
+
     def loop(self, stmt, scope, depth):
         require(not stmt.orelse, "loop else requires manual review")
         pad = "    " * depth
@@ -412,7 +427,7 @@ class FunctionDraft:
         # The next iteration may see any prior write, including one just
         # before continue. Do not reuse stale bounds in or after a loop.
         writes = Counter(n.id for part in stmt.body for n in ast.walk(part)
-                         if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store))
+                         if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store) and n not in self.comp_targets)
         for name in writes.keys() & scope.keys():
             kind, _ = scope[name]
             body[name] = (kind, NUMERIC_BOUNDS.get(kind))
@@ -423,15 +438,7 @@ class FunctionDraft:
             name = identifier(stmt.target.id)
             copy_target = name in scope or name in writes
             iterator = self.fresh("item_" + name) if copy_target else name
-            if isinstance(stmt.iter, ast.Call) and self.calls[stmt.iter] == "range":
-                setup, header, prefix, limits, trips = self.range_loop(stmt.iter, scope, iterator, pad)
-                element = "Int"
-            else:
-                text, kind, _ = expression(stmt.iter, scope, self.calls)
-                require(kind == "String" or kind.startswith("Array<"), "expected a list or string")
-                element = "String" if kind == "String" else kind[6:-1]
-                limits, trips = NUMERIC_BOUNDS.get(element), INT_MAX
-                header = f"for {iterator} in {text}"
+            setup, header, prefix, element, limits, trips = self.iteration(stmt.iter, scope, iterator, pad)
             if name in scope:
                 require(scope[name][0] == element, "loop changes target type: " + name)
                 after[name] = (element, NUMERIC_BOUNDS.get(element))
@@ -476,6 +483,43 @@ class FunctionDraft:
         self.occupied.add(name)
         return name
 
+    def value(self, node, scope, depth, expected):
+        if not isinstance(node, ast.ListComp):
+            return [], *expression(node, scope, self.calls, expected=expected)
+
+        # A comprehension owns its bindings. Each iterable sees the previous
+        # binding, even when the new iterator shadows that same name.
+        require(depth + len(node.generators) <= 16, "comprehension nesting limit")
+        local = scope.copy()
+        result = self.fresh("collected")
+        pad = "    " * depth
+        lines = []
+        for generator in node.generators:
+            require(not generator.is_async and isinstance(generator.target, ast.Name),
+                    "comprehension needs a synchronous name target")
+            name = identifier(generator.target.id)
+            iterator = self.fresh("element_" + name)
+            setup, header, prefix, element, limits, _ = self.iteration(generator.iter, local, iterator, pad)
+            lines.extend([*setup, pad + header + " {", *prefix])
+            pad += "    "
+            local[name] = element, limits
+            self.calls.aliases[name] = iterator
+            for condition in generator.ifs:
+                test, kind, _ = expression(condition, local, self.calls)
+                require(kind == "Bool", "Python truthiness")
+                lines.append(f"{pad}if (!({test})) {{ continue; }}")
+                refine(local, condition, True)
+        item, kind, _ = expression(node.elt, local, self.calls)
+        require(kind in TYPES.values(), "comprehension needs scalar elements")
+        self.calls.aliases.clear()
+        lines.append(f"{pad}{result} = arrayAppend({result}, {item});")
+        for _ in node.generators:
+            pad = pad[:-4]
+            lines.append(pad + "}")
+        array = f"Array<{kind}>"
+        lines.insert(0, f"{pad}var {result}: {array} = [];")
+        return lines, result, array, None
+
     def assignment(self, stmt, scope, depth):
         targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
         require(len(targets) == 1 and isinstance(targets[0], ast.Name), "unsupported assignment")
@@ -485,7 +529,7 @@ class FunctionDraft:
             require(name in scope, "update before initialization: " + name)
             value = ast.BinOp(left=stmt.target, op=stmt.op, right=value)
         expected = value_type(stmt.annotation) if isinstance(stmt, ast.AnnAssign) else scope.get(name, (None,))[0]
-        text, kind, bounds = expression(value, scope, self.calls, expected=expected)
+        setup, text, kind, bounds = self.value(value, scope, depth, expected)
         if isinstance(stmt, ast.AnnAssign):
             require(expected == kind, "local type mismatch")
         prefix = ""
@@ -498,7 +542,7 @@ class FunctionDraft:
             prefix = "var " if self.writes[name] > 1 else "let "
         scope[name] = (kind, bounds)
         hint = ": " + kind if prefix and text == "[]" else ""
-        return f"{prefix}{name}{hint} = {text};"
+        return [*setup, "    " * depth + f"{prefix}{name}{hint} = {text};"]
 
     def block(self, body, scope, depth=1):
         require(depth <= 16, "branch nesting limit")
@@ -511,7 +555,8 @@ class FunctionDraft:
                 stmt = ast.If(test=expr.test, body=[ast.Return(value=expr.body)],
                               orelse=[ast.Return(value=expr.orelse)])
             if isinstance(stmt, ast.Return):
-                text, kind, bounds = expression(stmt.value, scope, self.calls, expected=self.result)
+                setup, text, kind, bounds = self.value(stmt.value, scope, depth, self.result)
+                lines.extend(setup)
                 require(kind == self.result, "return type mismatch")
                 if bounds is not None:
                     self.ranges.append(bounds)
@@ -549,7 +594,7 @@ class FunctionDraft:
                 lines.append(pad + ("break;" if isinstance(stmt, ast.Break) else "continue;"))
                 scope = None
             elif isinstance(stmt, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
-                lines.append(pad + self.assignment(stmt, scope, depth))
+                lines.extend(self.assignment(stmt, scope, depth))
             elif not isinstance(stmt, ast.Pass):
                 raise NativeOnly("unsupported statement: " + type(stmt).__name__)
         return lines, scope

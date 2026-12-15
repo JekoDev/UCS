@@ -6368,3 +6368,69 @@ fn main() {
         fs::remove_dir_all(dir).unwrap();
     }
 }
+
+#[test]
+fn migrate_list_comprehensions_preserve_scope_filter_order_and_nested_iteration() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
+    let exe = String::from_utf8(exe.stdout).unwrap();
+    let dir = sandbox();
+    let original = r#"def squares(values: list[int]) -> list[int]:
+    return [x * x for x in values if x >= 0 if x < 100]
+def pairs(text: str) -> list[str]:
+    return [a + b for a in text if a != "!" for b in text if a != b]
+def shadow(x: str) -> str:
+    collected: list[str] = [x for x in x if x != "!"]
+    return x + collected[0]
+def steps() -> list[int]:
+    return [j for i in range(4, 0, -1) if i > 1 for j in range(i) if j > 0]
+def heads(words: list[str]) -> list[str]:
+    return [word[0] for word in words if len(word) > 0]
+def repeated() -> list[int]:
+    return [i for i in range(3) for i in range(i)]
+def reassigned(values: list[int]) -> list[int]:
+    values = [v for v in values if v > 1]
+    return values
+def bad_truth(values: list[int]) -> list[int]:
+    return [x for x in values if x]
+def leaking(values: list[int]) -> int:
+    result = [x for x in values]
+    return x
+def unsafe(values: list[int]) -> list[int]:
+    return [x + 1 for x in values]
+def nested(values: list[int]) -> list[int]:
+    return [[x] for x in values]
+def invalid(values: list[int]) -> list[str]:
+    return [x for x in values]
+def unpack(values: list[str]) -> list[str]:
+    return [x for x, y in values]
+"#;
+    fs::write(dir.join("builders.py"), original).unwrap();
+    let out = invoke(&dir, &["migrate",".","--python",exe.trim()]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["functionCount"], 7, "{report}");
+    for (i, symbol) in report["files"][0]["symbols"].as_array().unwrap().iter().enumerate() {
+        assert_eq!(symbol["conversion"] == "function-candidate", i < 7, "{symbol}");
+    }
+    let source = report["source"].as_str().unwrap();
+    let calls = r#"print(squares([-1, 0, 7, 100])[1]);
+print(pairs("!ab")[2]);
+print(shadow("!az"));
+print(steps()[4]);
+print(heads(["", "abc", "def"])[1]);
+print(repeated()[2]);
+print(reassigned([0, 1, 2])[0]);"#;
+    fs::write(dir.join("reference.py"),format!("{original}\n{calls}")).unwrap();
+    fs::write(dir.join("builders.uc"),format!("{source}\nfn main() {{\n{calls}\nassert(squares([]) == []);\nassert(shadow(\"!🐾ä\") == \"!🐾ä🐾\");\n}}\n")).unwrap();
+    let build = invoke(&dir,&["build","builders.uc","-o","generated.py"]);
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let run = |file: &str| {
+        let result = Command::new(python).current_dir(&dir).args(["-I","-S",file]).output().unwrap();
+        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+        result.stdout
+    };
+    assert_eq!(run("reference.py"),run("generated.py"));
+    assert_eq!(fs::read_to_string(dir.join("builders.py")).unwrap(), original);
+    fs::remove_dir_all(dir).unwrap();
+}

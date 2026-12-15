@@ -1,5 +1,7 @@
 # Test plan
 
+Compare direct Python list comprehensions with migrated output for multiple generators, sequential filters, shadowing, reassignment, Unicode text and empty inputs. Reject unsafe arithmetic, non-Boolean filters, escaped bindings, nested list output, unpacking and annotation mismatches.
+
 Round-trip nested appends and reassignments on Python, JavaScript and Rust. Verify quoted delimiters, disjoint edits, overlapping conflicts, rejection of noncanonical code, unchanged native bytes and undo to the concurrent UC version.
 
 Check `arrayAppend` for source preservation, model elements, empty literals, evaluation order and rejection before emission (UC2101 and UC2102). Compare migrated filters and Unicode builders with Python. Parameter writes, aliases, iteration over the receiver, argument escapes and mismatched items must stay native.

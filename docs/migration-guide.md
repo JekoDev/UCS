@@ -128,7 +128,23 @@ def positive(values: list[int]) -> list[int]:
 
 The draft uses `out = arrayAppend(out, value);`. The receiver must start as a fresh scalar list literal. Direct returns, indexing and built-in `len` reads are allowed. Passing the list to another function, assigning an alias or iterating over it prevents conversion. Repeated copies can make large loops slower.
 
-Loop `else` clauses, comprehensions, nested lists, other list mutation and indirect calls remain native. A caller relying on Python list identity or aliasing needs manual review.
+Loop `else` clauses, nested lists, other list mutation and indirect calls remain native. A caller relying on Python list identity or aliasing needs manual review.
+
+### List comprehensions
+
+Use a list comprehension directly as the value of a local assignment or a return statement. Each loop can read a scalar list, a string or a checked `range`. The output must contain a single scalar type.
+
+```python
+def squares(values: list[int]) -> list[int]:
+    return [x * x for x in values if x >= 0 if x < 100]
+
+def pairs(text: str) -> list[str]:
+    return [a + b for a in text if a != "!" for b in text if a != b]
+```
+
+The draft builds a fresh array with `arrayAppend`. Loops run from left to right. Each filter must produce a Boolean and runs before the next filter, inner loop or result expression. The two guards in `squares` keep the multiplication within signed 64-bit bounds. In `pairs`, the first filter excludes `!` only from the first position.
+
+An iterator can reuse an outer name without changing its value after the comprehension. Its own iterable sees the previous binding. Asynchronous iteration, unpacking, nested list results, generator expressions and comprehensions embedded inside call arguments stay native. Building a large result by repeated appends can take quadratic time.
 
 ### Ranges and indexing
 
