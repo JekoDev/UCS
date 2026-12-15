@@ -1,6 +1,6 @@
 # Security policy and current protections
 
-[Local chat](docs/local-chat.md) is disabled by default. Only an explicit, one-use reviewed request can POST messages to the chosen local model endpoint. A local service can forward, log or retain the prompt. Inspect the complete request before sending. Chat output is untrusted plain text. The application cannot revoke data already sent. No model download, automatic context collection, chat logging, remote address, provider credentials or tool calls are supported in this client.
+[Local chat](docs/local-chat.md) is disabled by default. Only an explicit, one-use reviewed request can POST messages to the chosen local model endpoint. A local service can forward, log or retain the prompt. Inspect the complete request before sending. Chat output is untrusted plain text. Review proposed selection edits before applying them. Valid UC can still be dangerous. Auto Generate may save and generate after approval. The application cannot revoke data already sent. No model download, automatic context collection, chat logging, remote address, provider credentials or tool calls are supported in this client.
 
 The main Studio window uses the Tauri permission `core:webview:allow-set-webview-zoom` for native interface scaling. The UI accepts preset scale values from 80% to 200%. Project files and lint packages have no interface for changing the setting.
 

@@ -616,5 +616,19 @@ export default {
   "Show local chat": "Lokalen Chat anzeigen",
   "Work offline without an account. UC Studio generates code locally. Model requests require your approval.": "Du kannst offline ohne Konto arbeiten. UC Studio erzeugt Code lokal. Modellanfragen erfordern deine Freigabe.",
   "Request exceeds 64 KiB. Reduce the selection or omit history.": "Anfrage über 64 KiB. Verkleinere die Auswahl oder lasse den Verlauf weg.",
-  "Cannot connect to the local model server. Check the port.": "Keine Verbindung zum lokalen Modellserver. Prüfe den Port."
+  "Cannot connect to the local model server. Check the port.": "Keine Verbindung zum lokalen Modellserver. Prüfe den Port.",
+  "Edit selection": "Auswahl bearbeiten",
+  "Source or project changed. Request a new edit.": "Quelle oder Projekt geändert. Fordere eine neue Änderung an.",
+  "Expected a JSON object with only a replacement string.": "Erwartet wird ein JSON-Objekt mit genau einem Textfeld namens replacement.",
+  "Invalid replacement. Use nonempty UC text up to 64 KiB.": "Ungültiger Ersatz. Verwende nicht leeren UC-Code bis 64 KiB.",
+  "The suggestion is unchanged.": "Dieser Vorschlag ändert nichts.",
+  "Invalid UC edit.": "Ungültige UC-Änderung.",
+  "Current editor": "Aktueller Editorinhalt",
+  "Proposed UC": "UC-Vorschlag",
+  "Apply and auto-generate": "Übernehmen und automatisch erzeugen",
+  "Check and compare edit…": "Änderung prüfen und vergleichen…",
+  "Checking all project targets…": "Alle Projektziele werden geprüft…",
+  "Applied in the editor. Undo with Ctrl/Cmd+Z.": "Im Editor übernommen. Mit Strg/Cmd+Z rückgängig machen.",
+  "Edit cancelled.": "Änderung abgebrochen.",
+  "The file changed on disk or left the project. Review it again.": "Datei extern geändert oder nicht mehr im Projekt. Bitte erneut prüfen."
 };

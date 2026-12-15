@@ -3,6 +3,7 @@ import { setLabel, translate as t } from "./i18n.js";
 const ports = { lmstudio:1234, ollama:11434, llamacpp:8080, compatible:8080 };
 const key = import.meta.env?.UC_PREVIEW_FIXTURE ? "ucs.chat.test." + import.meta.env.UC_PREVIEW_FIXTURE : "ucs.chat.v1";
 const modes = {
+  edit: 'Return only a JSON object with one field "replacement" containing a nonempty string of Unified Code to replace the exact selection. Preserve indentation. No Markdown, paths or additional fields.',
   ask: "", explain:"Explain this code.", plan:"Propose an implementation plan.",
   review:"Review this code for correctness.", debug:"Help diagnose this problem.",
   test:"Suggest tests for this code.", refactor:"Suggest a refactoring.",
@@ -20,7 +21,7 @@ export function localProfile(value) {
 
 export function prepareMessages({ mode, question, selection, turns, history }) {
   if (!Object.hasOwn(modes,mode) || !question.trim()) throw Error(t("Enter a question."));
-  if (selection !== null && !selection.trim()) throw Error(t("Select UC text first."));
+  if ((mode === "edit" || selection !== null) && !selection?.trim()) throw Error(t("Select UC text first."));
   const content = [modes[mode],question.trim(),selection !== null ? "UC:\n" + selection : ""].filter(Boolean).join("\n\n");
   const messages = history ? turns.slice(-8).flatMap(turn => [
     {role:"user", content:turn.content}, {role:"assistant", content:turn.answer},
@@ -28,7 +29,7 @@ export function prepareMessages({ mode, question, selection, turns, history }) {
   return [...messages,{role:"user",content}];
 }
 
-export function localChat(invoke, selection) {
+export function localChat(invoke, selection, checkEdit) {
   const el = id => document.getElementById(id);
   const settings = el("local-model");
   const confirm = el("chat-confirm");
@@ -112,14 +113,17 @@ export function localChat(invoke, selection) {
     busy = true;
     controls();
     try {
-      const messages = prepareMessages({mode:el("chat-mode").value, question:input.value,
-        selection:context.checked ? selection() : null, turns, history:previous.checked});
+      const selected = context.checked ? selection() : null;
+      const mode = el("chat-mode").value;
+      const messages = prepareMessages({mode, question:input.value,
+        selection:selected?.text ?? null, turns, history:previous.checked});
+      const edit = mode === "edit" ? selected.snapshot() : null;
       const review = await invoke("review_chat",{...profile,messages});
       if (token !== version) {
         await invoke("stop_chat",{ticket:review.ticket});
         return;
       }
-      pending = {ticket:review.ticket, content:messages.at(-1).content};
+      pending = {ticket:review.ticket, edit, content:messages.at(-1).content};
       el("chat-endpoint").textContent = review.endpoint;
       el("chat-body").textContent = review.body;
       confirm.showModal();
@@ -133,7 +137,7 @@ export function localChat(invoke, selection) {
   el("chat-send").onclick = async () => {
     if (!pending || !confirm.open) return;
     const token = version;
-    const { ticket,content } = pending;
+    const { ticket,content,edit } = pending;
     confirm.close();
     el("chat-body").textContent = "";
     status("Waiting for the local server…");
@@ -154,6 +158,39 @@ export function localChat(invoke, selection) {
       if (reply.input != null || reply.output != null)
         counts.textContent = t("Tokens in / out") + " " + (reply.input ?? "–") + " / " + (reply.output ?? "–");
       item.append(title,sent,answer,counts);
+      if (edit) {
+        const review = document.createElement("button");
+        review.className = "button button-secondary chat-edit-review";
+        setLabel(review,"Check and compare edit…");
+        const result = document.createElement("p");
+        result.setAttribute("role","status");
+        review.onclick = async () => {
+          if (busy || !item.isConnected) return;
+          const revision = ++version;
+          busy = true;
+          controls();
+          review.disabled = true;
+          el("chat-stop").disabled = true;
+          setLabel(result,"Checking all project targets…");
+          try {
+            const applied = await checkEdit(edit,reply.text,() => version === revision && item.isConnected);
+            if (version !== revision) return;
+            if (applied) {
+              review.remove();
+              setLabel(result,"Applied in the editor. Undo with Ctrl/Cmd+Z.");
+            } else setLabel(result,"Edit cancelled.");
+          } catch (error) {
+            if (version === revision) result.textContent = t(String(error?.message || error));
+          } finally {
+            if (version === revision) {
+              busy = false;
+              review.disabled = false;
+              controls();
+            }
+          }
+        };
+        item.append(review,result);
+      }
       if (log.lastChild) log.lastChild.open = false;
       log.append(item);
       item.open = true;

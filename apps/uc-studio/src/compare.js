@@ -28,8 +28,8 @@ export function compare(dialog, { path, before, after, target, restore, reverse 
     find("right").textContent = path === "uc.project" ? "Proposed framework line" : "Proposed template";
   }
   if (diskReview) {
-    find("left").textContent = "Current editor";
-    find("right").textContent = "On disk";
+    find("left").textContent = diskReview.left ?? "Current editor";
+    find("right").textContent = diskReview.right ?? "On disk";
     find("restore").textContent = diskReview.label;
   }
   find("restore").hidden = !restore && !diskReview;

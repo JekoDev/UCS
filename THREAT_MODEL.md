@@ -14,7 +14,7 @@ Status: initial prototype assessment, not a complete product security review.
 | Studio test execution | Explicit confirmation, exact program or batch source comparison, selected local tool, temporary directory, time limits and bounded output | Local account permissions, tool and linker trust, memory exhaustion and descendant processes remain risks |
 | Command injection | CLI uses argument vectors and does not invoke a shell | No build/task runner exists yet |
 | Malicious project hooks/plugins | Project manifest cannot run hooks; only explicit data-only lint packages are supported | Imports/build automation must use explicit approvals in future |
-| AI prompt injection/data disclosure | [Local chat](docs/local-chat.md) requires a one-use preview, loopback only, context opt-in and inert text replies | The local server can log or forward requests. Users can inadvertently share secrets or act on unsafe advice |
+| AI prompt injection/data disclosure | [Local chat](docs/local-chat.md) requires a one-use preview, loopback only, context opt-in and plain text rendering. Selection edits require separate diff approval and compiler checks | The local server can log or forward requests. Users can inadvertently share secrets or act on unsafe advice |
 | Dependency compromise | CLI dependency is locked; active runtime crate/license snapshot is recorded in RESEARCH.md | Audit all locked optional/target-specific crates and platform/toolchain packages before release |
 
 Security assumptions must be revisited before a project importer, build runner, native blocks, plugins, external agent tools, updater, or cloud provider integration is added.

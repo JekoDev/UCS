@@ -24,7 +24,7 @@ const modelServer = createServer((request,response) => {
   request.on("end", () => {
     requests.push({ path:request.url, body });
     response.writeHead(200,{"Content-Type":"application/json"});
-    response.end(JSON.stringify({message:{content:"<b>test reply</b>"},prompt_eval_count:8,eval_count:3}));
+    response.end(JSON.stringify({message:{content:requests.length === 1 ? "<b>test reply</b>" : JSON.stringify({replacement:"Goodbye"})},prompt_eval_count:8,eval_count:3}));
   });
 });
 const checker = join(tools, "python.exe");
@@ -171,10 +171,14 @@ async function runPreview() {
       .map(line => JSON.parse(line).message);
     assert.equal(messages.at(-1), basename(root) + " READY " + stage);
     if (stage === "flask-catalog" && process.env.UC_PREVIEW_CATALOG === "1") {
-      assert.equal(requests.length,1);
+      assert.equal(requests.length,2);
+      const edit = JSON.parse(requests[1].body);
+      assert.equal(edit.messages.length,1);
+      assert.match(edit.messages[0].content,/replacement/);
+      assert.ok(edit.messages[0].content.endsWith("UC:\nHello"));
       assert.equal(requests[0].path,"/api/chat");
       assert.deepEqual(JSON.parse(requests[0].body),{model:"fixture",stream:false,messages:[{role:"user",content:"Question\n\nUC:\nHello"}]});
-      console.log("Verified single approved request, selection, usage and inert text over loopback");
+      console.log("Verified two approved requests, plain text reply, edit comparison, cancellation, apply and undo over loopback");
       const sample = join(root,"hello-uc");
       assert.match(readFileSync(join(sample,"uc.project"),"utf8"), /^target=javascript\r?$/m);
       assert.equal(existsSync(join(sample,".git")),false);

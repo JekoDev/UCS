@@ -1,3 +1,4 @@
+import { captureEdit, reviewEdit } from "./chat-edit.js";
 import { localChat } from "./local-chat.js";
 import { firstRun, projectDefaults } from "./first-run.js";
 import { bindTemplate, matchesCommand, setLabel, setupLanguage, translate as uiText } from "./i18n.js";
@@ -310,7 +311,7 @@ root.innerHTML = `
           <button id="chat-stop" class="button button-danger" disabled>Stop</button>
         </div>
         <div class="chat-actions">
-          <select id="chat-mode" aria-label="Chat mode"><option value="ask">Ask</option><option value="explain">Explain</option><option value="plan">Plan</option><option value="review">Review</option><option value="debug">Debug</option><option value="test">Test</option><option value="refactor">Refactor</option><option value="architecture">Architecture</option></select>
+          <select id="chat-mode" aria-label="Chat mode"><option value="ask">Ask</option><option value="edit">Edit selection</option><option value="explain">Explain</option><option value="plan">Plan</option><option value="review">Review</option><option value="debug">Debug</option><option value="test">Test</option><option value="refactor">Refactor</option><option value="architecture">Architecture</option></select>
           <label><input id="chat-selection" type="checkbox">Include selected UC text</label>
           <label><input id="chat-history" type="checkbox">Include previous turns</label>
           <span id="chat-status" role="status"></span>
@@ -6649,10 +6650,28 @@ const openToolchains = toolchainDialog($("#tool-dialog"), invoke, () => ({
   active: editorTarget,
 }), openNativeOrigin);
 const chat = localChat(invoke, () => {
-  if (documents.get(activeKey)?.kind !== "source" || !editorView) return "";
+  const entry = documents.get(activeKey);
+  if (entry?.kind !== "source" || !editorView) throw Error(uiText("Select UC text first."));
   const { from, to } = editorView.state.selection.main;
   if (to - from > 65536) throw Error(uiText("Request exceeds 64 KiB. Reduce the selection or omit history."));
-  return editorView.state.sliceDoc(from, to);
+  return { text:editorView.state.sliceDoc(from, to), snapshot:() => captureEdit({root:project?.root,entry,view:editorView}) };
+}, async (snapshot, answer, active) => {
+  const { compare } = await import("./compare.js");
+  return reviewEdit(snapshot, answer, {
+    active,
+    current: () => {
+      const entry = documents.get(activeKey);
+      return {
+        root:project?.root, entry, view:editorView, auto:autoGenerateEnabled,
+        blocked:actionBusy || windowClose.pending || diskConflict() || autoGenerationInFlight ||
+          Boolean(document.querySelector("dialog[open]")),
+        overrides:() => otherSources(documents, entry, true),
+      };
+    },
+    validate:args => invoke("validate_source",args),
+    compare:({path,before,after,left,right,label}) => new Promise(resolve =>
+      compare($("#compare-dialog"),{path,before,after,diskReview:{left,right,label,resolve}})),
+  });
 });
 const setupDefaults = projectDefaults(() => localStorage, message => showToast(message, "warning"));
 const openSetup = firstRun({

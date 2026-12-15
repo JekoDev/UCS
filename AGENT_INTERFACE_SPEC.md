@@ -1,6 +1,6 @@
 # External agent interface
 
-The [local chat dock](docs/local-chat.md) is a separate text-only client. It cannot call the MCP server or execute agent proposals. The read-only MCP and reviewed proposal contracts below are unchanged.
+The [local chat dock](docs/local-chat.md) is a separate client with a reviewed single-selection edit mode. It cannot call the MCP server or execute agent proposals. The read-only MCP and reviewed proposal contracts below are unchanged.
 
 Status: **partial prototype**. UC exposes ten read-only tools through a local MCP server and a separate CLI command for applying saved proposals. It is not the complete agent API described by the project PRD.
 

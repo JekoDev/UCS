@@ -1946,6 +1946,7 @@ fn validate_source(
     preview_base: Option<String>,
     model_hashes: Option<HashMap<String, String>>,
     model_changes: Option<HashMap<String, String>>,
+    reviewed_source: Option<String>,
 ) -> Result<LiveCompilation, String> {
     if contents.len() as u64 > MAX_SOURCE_BYTES {
         return Err("source file exceeds the 10 MiB editor limit".to_owned());
@@ -1954,6 +1955,12 @@ fn validate_source(
     let _edited_path = resolve_source(&root, &relative_path)?;
     let project = source_metadata(&root)?;
     let source_paths = project.source_paths();
+    if let Some(expected) = reviewed_source.as_ref() {
+        if !source_paths.contains(&relative_path) || read_source(state.clone(), relative_path.clone())? != *expected {
+            return Err("The file changed on disk or left the project. Review it again.".into());
+        }
+    }
+    let review_path = reviewed_source.map(|expected| (relative_path.clone(), expected));
     let sources = if let Some(hashes) = model_hashes {
         let mut sources = load_editor_sources(&root, source_paths, overrides)?;
         check_model_sources(&sources, &hashes)?;
@@ -1997,6 +2004,11 @@ fn validate_source(
                 state.preview_transfer.lock().map_err(|_| "preview cache is unavailable")?
                     .encode(&mut result, preview_base.as_deref());
             }
+        }
+    }
+    if let Some((path, expected)) = review_path {
+        if current_workspace(&state)? != root || read_source(state, path)? != expected {
+            return Err("The file changed on disk or left the project. Review it again.".into());
         }
     }
     if !preview.unwrap_or(false) { result.outputs.clear(); }

@@ -690,6 +690,29 @@ export async function checkSetup(begin, reopen, folder, view) {
   await until("model reply", () => find("chat-log").textContent.includes("<b>test reply</b>"));
   if (find("chat-log").querySelector("b") || !find("chat-log").textContent.includes("8 / 3") ||
       find("chat-selection").checked || find("chat-history").checked) throw Error("Reply rendering or context reset");
+  const beforeEdit = view().state.doc;
+  find("chat-mode").value = "edit";
+  find("chat-input").value = "Change greeting";
+  click("chat-selection");
+  click("chat-review");
+  await until("edit request", () => find("chat-confirm").open);
+  click("chat-send");
+  const editButton = () => find("chat-log").querySelector(".chat-edit-review");
+  await until("edit reply", () => editButton() && !editButton().disabled);
+  for (const action of ["compare-close","compare-restore"]) {
+    editButton().click();
+    await until("edit diff", () => {
+      if (!editButton().disabled) throw Error(find("chat-log").textContent);
+      return find("compare-dialog").open;
+    });
+    if (find("compare-right").textContent !== "Proposed UC" || view().state.doc !== beforeEdit)
+      throw Error("Unexpected preview or premature edit");
+    click(action);
+    await until("edit decision", () => !find("compare-dialog").open && !editButton()?.disabled);
+  }
+  if (editButton() || !view().state.doc.toString().includes("Goodbye from UC") ||
+      !undo(view()) || !view().state.doc.eq(beforeEdit)) throw Error("Apply or undo failed: " + find("chat-log").textContent);
+  find("chat-mode").value = "ask";
   click("chat-settings");
   find("local-provider").value = "off";
   find("local-provider").dispatchEvent(new Event("change"));

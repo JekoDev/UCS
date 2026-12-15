@@ -23,9 +23,17 @@ These are editable presets for two JSON protocols. The native client connects on
 4. Choose **Review request…**. Check the destination and JSON for secrets. **Cancel** sends nothing. **Send once** consumes this exact review. Each new request needs a new review.
 5. The reply appears as plain text with input and output token counts when supplied by the server. **Stop** ends the local connection and discards late results. The server may continue processing data it already received.
 
-The conversation stays in memory. Clear it with **Clear chat**. Changing the provider settings, replacing the workspace or quitting clears the conversation. Replies cannot run commands, request tools, access MCP or apply changes. The separate [Agent review](../AGENT_INTEGRATION_GUIDE.md) workflow retains its own review and undo rules.
+The conversation stays in memory. Clear it with **Clear chat**. Changing the provider settings, replacing the workspace or quitting clears the conversation. Replies cannot run commands, request tools, access MCP or apply changes automatically. The separate [Agent review](../AGENT_INTEGRATION_GUIDE.md) workflow retains its own review and undo rules.
 
 ## Limits
+
+## Edit a selection
+
+Select UC text, choose **Edit selection**, enable **Include selected UC text** and describe the change. Review the request as usual. Studio records the original range locally. The model supplies only a JSON object such as `{"replacement":"Goodbye"}` for the selection `Hello`. Markdown, extra fields, blank replacements and replacements over 64 KiB are rejected.
+
+Choose **Check and compare edit…** to validate the proposed source against all configured targets, including unsaved UC buffers. Inspect the complete diff. Closing the comparison leaves the editor unchanged. On approval Studio validates again and rejects stale source text or compiler errors. If the file changed, request a new edit.
+
+**Apply to editor** changes one range in one undo step. With Auto Generate enabled, **Apply and auto-generate** also schedules the usual save and generation. Undo restores the editor text. Review generated files separately. Successful compilation cannot establish the safety or intent of suggested code.
 
 Requests have a 64 KiB JSON body limit. Responses must be uncompressed, non-streaming JSON, at most 1 MiB, with HTTP 200 and a text answer. The connection timeout is three seconds and the read deadline is three minutes. A missing model, authentication requirement or incompatible server can produce an unsupported reply. Check the model ID, port and server log locally. Do not paste credentials into prompts.
 
