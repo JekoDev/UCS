@@ -1,6 +1,6 @@
 # UC Studio specification baseline
 
-The [native project wizard](apps/uc-studio/README.md#import-python-models-in-studio) runs the compiler inventory with a user-selected Python executable from the discovered toolchain list. Analysis requires an explicit action. The backend retains the reviewed schema in memory and rejects expired IDs, destinations inside the inspected folder and replacement of an existing models.uc. Only a separate, plain UC project can receive the checked schema. The inventory includes native references and skipped entries.
+The [native project wizard](apps/uc-studio/README.md#import-python-projects-in-studio) runs the compiler inventory with a user-selected Python executable from the discovered toolchain list. Analysis requires an explicit action. The backend retains the reviewed drafts in memory and rejects expired IDs, destinations inside the inspected folder and replacement of existing models.uc or imported.uc files. Only a separate, plain UC project can receive a checked draft. The user selects a schema-only or combined draft. Function-only sources are supported. The inventory includes native references and skipped entries.
 
 Architecture → API routes lists up to 24 explicit HTTP bindings per page. The endpoint and handler link to the checked function. Body and response models, including array element models, link to checked declarations. Primitive values link to the handler. Each jump checks the source content hash. The current filter and page apply to SVG and PNG exports. Long labels have full text in SVG titles.
 

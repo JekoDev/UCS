@@ -65,7 +65,7 @@ static SOURCE_HISTORY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Default)]
 struct StudioState {
-    schema_review: Mutex<Option<SchemaReview>>,
+    migration_review: Mutex<Option<MigrationReview>>,
     watches: Mutex<output_watch::Registry>,
     validations: native::Validations,
     test_runs: native::Validations,
@@ -1435,10 +1435,11 @@ fn open_project(app: AppHandle, state: State<'_, StudioState>, path: String) -> 
     Ok(snapshot)
 }
 
-struct SchemaReview {
+struct MigrationReview {
     id: u64,
     root: PathBuf,
-    models: String,
+    models: Option<String>,
+    source: Option<String>,
 }
 
 fn inside_migration_root(path: &Path, root: &Path) -> bool {
@@ -1477,33 +1478,36 @@ fn inspect_native_project(
     if report["version"] != 1 || !report["files"].is_array() {
         return Err("Unsupported migration report. Check your compiler version.".into());
     }
-    let review = report["models"].as_str().filter(|s| !s.is_empty()).map(|models| SchemaReview {
-        id, root, models: models.to_owned(),
-    });
+    let models = report["models"].as_str().filter(|s| !s.is_empty()).map(str::to_owned);
+    let source = report["source"].as_str().filter(|s| !s.is_empty() &&
+        report["functionCount"].as_u64().unwrap_or_default() > 0).map(str::to_owned);
+    let review = (models.is_some() || source.is_some()).then_some(MigrationReview {id, root, models, source});
     if review.is_some() {
         report["reviewId"] = json!(id);
     }
-    *state.schema_review.lock().map_err(|_| "Cannot store schema preview")? = review;
+    *state.migration_review.lock().map_err(|_| "Cannot store migration preview")? = review;
     Ok(report)
 }
 
-fn checked_schema(review: Option<&SchemaReview>, id: u64, parent: &Path) -> Result<String, String> {
+fn checked_import(review: Option<&MigrationReview>, id: u64, parent: &Path, functions: bool) -> Result<String, String> {
     let review = review.filter(|r| r.id == id).ok_or("Preview expired. Analyze the project again.")?;
     if inside_migration_root(parent, &review.root) {
         return Err("Choose a destination outside the inspected project.".into());
     }
-    Ok(review.models.clone())
+    (if functions { &review.source } else { &review.models }).clone()
+        .ok_or_else(|| "No validated draft for this selection.".into())
 }
 
-fn write_schema(root: &Path, models: &str) -> Result<(), String> {
+fn write_import(root: &Path, contents: &str, functions: bool) -> Result<(), String> {
     let src = root.join("src");
     if src.canonicalize().map_err(|e| e.to_string())? != src {
         return Err("Unexpected source folder. Import stopped.".into());
     }
+    let name = if functions { "imported.uc" } else { "models.uc" };
     let mut file = fs::OpenOptions::new().create_new(true).write(true)
-        .open(src.join("models.uc")).map_err(|e| format!("Cannot create models.uc: {e}"))?;
-    file.write_all(models.as_bytes()).and_then(|_| file.sync_all())
-        .map_err(|e| format!("Cannot finish models.uc: {e}"))
+        .open(src.join(name)).map_err(|e| format!("Cannot create {name}: {e}"))?;
+    file.write_all(contents.as_bytes()).and_then(|_| file.sync_all())
+        .map_err(|e| format!("Cannot finish {name}: {e}"))
 }
 
 #[tauri::command(async)]
@@ -1518,6 +1522,7 @@ fn create_project(
     source_root: Option<String>,
     framework: Option<String>,
     migration_id: Option<u64>,
+    include_functions: Option<bool>,
 ) -> Result<ProjectSnapshot, String> {
     let mut arguments = project_init_arguments(
         &name,
@@ -1531,12 +1536,13 @@ fn create_project(
     if !parent.is_dir() {
         return Err("project parent must be a directory".to_owned());
     }
-    let models = if let Some(id) = migration_id {
+    let functions = include_functions.unwrap_or_default();
+    let draft = if let Some(id) = migration_id {
         if framework.is_some() || source_root.as_deref() != Some("src") || split_mode != "single" {
             return Err("Import needs a plain project with a src folder.".into());
         }
-        let review = state.schema_review.lock().map_err(|_| "Cannot read the schema preview")?;
-        Some(checked_schema(review.as_ref(), id, &parent)?)
+        let review = state.migration_review.lock().map_err(|_| "Cannot read the migration preview")?;
+        Some(checked_import(review.as_ref(), id, &parent, functions)?)
     } else { None };
     let project_root = parent.join(&name);
     if fs::symlink_metadata(&project_root).is_ok() {
@@ -1553,9 +1559,9 @@ fn create_project(
     }
     let root = fs::canonicalize(&project_root)
         .map_err(|error| format!("cannot resolve new project {}: {error}", project_root.display()))?;
-    if let Some(models) = models {
+    if let Some(contents) = draft {
         if root != project_root { return Err("Project location changed. Import stopped.".into()); }
-        write_schema(&root, &models)?;
+        write_import(&root, &contents, functions)?;
     }
     let snapshot = project_snapshot(&app, &root)?;
     reset_language_server(&state)?;
@@ -6440,14 +6446,15 @@ mod tests {
         let base = std::env::temp_dir().join(format!("uc-import-{}-{unique}", std::process::id()));
         fs::create_dir_all(base.join("src")).unwrap();
         let base = base.canonicalize().unwrap();
-        let review = super::SchemaReview { id: 8, root: base.join("existing"), models: "model Item { id: Int }".into() };
-        assert!(super::checked_schema(None, 8, &base).is_err());
-        assert!(super::checked_schema(Some(&review), 7, &base).is_err());
-        assert!(super::checked_schema(Some(&review), 8, &review.root).is_err());
-        assert!(super::checked_schema(Some(&review), 8, &review.root.join("nested")).is_err());
-        let schema = super::checked_schema(Some(&review), 8, &base).unwrap();
-        super::write_schema(&base, &schema).unwrap();
-        assert!(super::write_schema(&base, "replacement").is_err());
+        let review = super::MigrationReview { id: 8, root: base.join("existing"), models: Some("model Item { id: Int }".into()), source: None };
+        assert!(super::checked_import(None, 8, &base, false).is_err());
+        assert!(super::checked_import(Some(&review), 7, &base, false).is_err());
+        assert!(super::checked_import(Some(&review), 8, &review.root, false).is_err());
+        assert!(super::checked_import(Some(&review), 8, &review.root.join("nested"), false).is_err());
+        assert!(super::checked_import(Some(&review), 8, &base, true).is_err());
+        let schema = super::checked_import(Some(&review), 8, &base, false).unwrap();
+        super::write_import(&base, &schema, false).unwrap();
+        assert!(super::write_import(&base, "replacement", false).is_err());
         assert_eq!(fs::read_to_string(base.join("src/models.uc")).unwrap(), schema);
         fs::remove_dir_all(base).unwrap();
     }

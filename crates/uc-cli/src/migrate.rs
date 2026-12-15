@@ -3,8 +3,8 @@ use std::{ffi::OsString, path::Path, process::{Command, Stdio}};
 use uc_core::{compile_for, Target};
 
 pub fn run(args: &[OsString]) -> Result<i32, String> {
-    let usage = "usage: uc migrate <directory> --python <absolute-interpreter-path> [--models]";
-    if !(args.len() == 3 || args.len() == 4 && args[3] == "--models") || args[1] != "--python" {
+    let usage = "usage: uc migrate <directory> --python <absolute-interpreter-path> [--models|--source]";
+    if !(args.len() == 3 || args.len() == 4 && (args[3] == "--models" || args[3] == "--source")) || args[1] != "--python" {
         return Err(usage.into());
     }
     let python = Path::new(&args[2]);
@@ -27,40 +27,51 @@ pub fn run(args: &[OsString]) -> Result<i32, String> {
     let mut report: Value = serde_json::from_slice(&output.stdout)
         .map_err(|_| "invalid scanner response")?;
     let models = report["models"].take();
-    let items = models.as_array().ok_or("missing scanner models")?;
+    let functions = report["functions"].take();
+    let models = models.as_array().ok_or("missing scanner models")?;
+    let functions = functions.as_array().ok_or("missing scanner functions")?;
     let mut errors = Vec::new();
-    let mut candidate = None;
-    if !items.is_empty() {
-        let source = items.iter().map(|m| m.as_str().ok_or("invalid schema"))
-            .collect::<Result<Vec<_>, _>>()?.join("\n\n") + "\n";
-        if items.len() > 128 || source.len() > 131072 {
-            errors.push(json!({"message":"schema exceeds review limits"}));
-        } else {
-            let program = format!("{source}\nfn main() {{}}\n");
-            for target in [Target::Python, Target::JavaScript, Target::Rust] {
-                let result = compile_for(&program, target);
-                if result.generated_source.is_none() {
-                    for diagnostic in result.diagnostics.iter().take(20) {
-                        errors.push(json!({"target":target.name(), "code":diagnostic.code,
-                            "line":diagnostic.span.start.line, "message":diagnostic.message}));
-                    }
-                    if errors.is_empty() {
-                        return Err("schema validation failed".into());
-                    }
-                }
+    let schema = checked_source(models, &mut errors)?;
+    let source = if functions.is_empty() {
+        schema.clone()
+    } else if errors.is_empty() {
+        let combined = models.iter().chain(functions).cloned().collect::<Vec<_>>();
+        checked_source(&combined, &mut errors)?
+    } else { None };
+    match args.get(3) {
+        Some(flag) if flag == "--models" => print!("{}", schema.ok_or("no validated model set; review the migration report")?),
+        Some(_) => print!("{}", source.ok_or("no validated source; review the migration report")?),
+        None => {
+            report["models"] = json!(schema);
+            report["functionCount"] = json!(functions.len());
+            report["source"] = json!(source);
+            report["diagnostics"] = json!(errors);
+            println!("{}", serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?);
+        }
+    }
+    Ok(0)
+}
+
+fn checked_source(items: &[Value], errors: &mut Vec<Value>) -> Result<Option<String>, String> {
+    if items.is_empty() { return Ok(None); }
+    let source = items.iter().map(|m| m.as_str().ok_or("invalid declaration"))
+        .collect::<Result<Vec<_>, _>>()?.join("\n\n") + "\n";
+    if items.len() > 128 || source.len() > 131072 {
+        errors.push(json!({"message":"source exceeds review limits"}));
+        return Ok(None);
+    }
+    let program = format!("{source}\nfn main() {{}}\n");
+    for target in [Target::Python, Target::JavaScript, Target::Rust] {
+        let result = compile_for(&program, target);
+        if result.generated_source.is_none() {
+            for diagnostic in result.diagnostics.iter().take(20) {
+                errors.push(json!({"target":target.name(), "code":diagnostic.code,
+                    "line":diagnostic.span.start.line, "message":diagnostic.message}));
             }
             if errors.is_empty() {
-                candidate = Some(source);
+                return Err("migration validation failed".into());
             }
         }
     }
-    if args.len() == 4 {
-        let source = candidate.ok_or("no validated model set; review the migration report")?;
-        print!("{source}");
-    } else {
-        report["models"] = json!(candidate);
-        report["diagnostics"] = json!(errors);
-        println!("{}", serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?);
-    }
-    Ok(0)
+    Ok(errors.is_empty().then_some(source))
 }

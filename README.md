@@ -129,7 +129,7 @@ cargo run -p uc -- lsp
 
 ## Inspect an existing native project
 
-Use [uc migrate](docs/migration-guide.md) to review a Python project without running its modules. The report lists native files, imports, possible routes and matching function definitions. Simple frozen dataclasses can produce a checked UC schema draft.
+Use [uc migrate](docs/migration-guide.md) to review a Python project without running its modules. The report lists native files, imports, possible routes and matching function definitions. Simple frozen dataclasses and typed functions can produce a checked UC draft.
 
 ## Reverse edits in a source-root project
 

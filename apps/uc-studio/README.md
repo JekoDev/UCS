@@ -1,13 +1,14 @@
 # UC Studio
 
-## Import Python models in Studio
+## Import Python projects in Studio
 
-1. Open **New project → Import Python models…** and select an existing folder. Use a stable copy of your project.
+1. Open **New project → Import Python project…** and select an existing folder. Use a stable copy of your project.
 2. Choose a trusted Python installation on PATH outside that folder. Select **Analyze project** to start the interpreter with the compiler's isolated scanner. Studio reads Python syntax without running your application.
 3. Review the inventory and the UC draft side by side. Select a file to see imports, classes, methods, route hints or the reason it was skipped. **Copy JSON report** copies the full report including project-relative paths and route names to the clipboard.
-4. If the combined schema passed validation, select a target, a new project name and a parent folder outside the original. **Create project with models** creates a plain UC project and opens `src/models.uc`. The starter main function remains in `src/main.uc`. Use Generate to build the selected target.
+4. Select the checked draft. Models alone go to `src/models.uc`. A draft with functions goes to `src/imported.uc`. When both are available, Studio starts with models only.
+5. Choose a target, a new project name and a parent folder outside the original. **Create project from draft** opens the selected source. To call an exported function, put `import "src/imported.uc";` above the starter main in `src/main.uc`. See the [function example](../../docs/migration-guide.md#import-typed-functions).
 
-The wizard uses the reviewed snapshot. If the original files change, analyze again to refresh it. The original code stays in place. Application logic, package configuration and HTTP handlers require separate migration. A failed write can leave a new project folder at the destination. Inspect it before retrying with a different name.
+The wizard uses the reviewed snapshot. If the original files change, analyze again to refresh it. The original code stays in place. Unsupported functions, package configuration and HTTP handlers require separate migration. A failed write can leave a new project folder at the destination. Inspect it before retrying with a different name.
 
 
 ## Create a local product catalog

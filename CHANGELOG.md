@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Inspect existing Python projects with uc migrate or the Studio import wizard. Review simple frozen dataclasses as UC schemas and create a separate project from the checked preview.
+Inspect existing Python projects with uc migrate or the Studio import wizard. Review frozen dataclasses and typed decision functions, then create a separate project from the selected draft. Use --source for the combined CLI preview.
 
 Add a model or append a field directly from Data models. Review affected constructor calls and optionally provide a JSON initial value. Studio validates all affected sources across targets before applying the edit.
 

@@ -306,7 +306,7 @@ root.innerHTML = `
   <dialog id="create-dialog" class="modal">
     <form method="dialog" id="create-form">
       <div class="modal-heading"><div><span class="eyebrow">NEW WORKSPACE</span><h2>Create a UC project</h2></div><button id="create-dismiss" type="button" class="close-button" aria-label="Close dialog">×</button></div>
-      <button id="native-import" type="button" class="button button-secondary">Import Python models…</button>
+      <button id="native-import" type="button" class="button button-secondary">Import Python project…</button>
       <label class="field-label" for="new-name">Project name</label>
       <input id="new-name" name="name" value="my-uc-project" autocomplete="off" required />
       <label class="field-label" for="new-framework">Project template</label>
@@ -6100,7 +6100,7 @@ async function createWorkspace(options) {
   resetOpenDocuments();
   collapsedTreeFolders.clear();
   renderProject(snapshot);
-  const first = options.migrationId ? "src/models.uc" : snapshot.files[0];
+  const first = options.migrationId ? (options.includeFunctions ? "src/imported.uc" : "src/models.uc") : snapshot.files[0];
   if (first) await openSource(first);
   return snapshot;
 }
@@ -6108,11 +6108,11 @@ async function createWorkspace(options) {
 $("#native-import").onclick = () => {
   $("#create-dialog").close();
   importWizard({invoke, open, create:async options => {
-    if (actionBusy || !(await prepareWorkspaceTransition("Importing Python models"))) return false;
+    if (actionBusy || !(await prepareWorkspaceTransition("Importing Python declarations"))) return false;
     setBusy(true, "Creating project…");
     try {
       const snapshot = await createWorkspace(options);
-      showToast("Imported models into "+snapshot.name, "success");
+      showToast("Imported UC draft into "+snapshot.name, "success");
       return true;
     } finally { setBusy(false); }
   }});

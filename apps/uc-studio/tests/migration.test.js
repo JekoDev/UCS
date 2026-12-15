@@ -24,5 +24,6 @@ test("source details retain route, class, method, fields and skip reasons", () =
   for (const text of ["fastapi","class Item · L1","validate","title","post /items → create · L10"]) {
     assert.ok(details.includes(text));
   }
+  assert.match(describeFile({path:"logic.py",symbols:[{kind:"function",name:"bad",line:2,conversion:"Python truthiness"}]}),/Native · Python truthiness/);
   assert.match(describeFile({path:"bad.py",status:"skipped",reason:"SyntaxError"}),/skipped · SyntaxError/);
 });

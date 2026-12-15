@@ -5448,3 +5448,67 @@ fn migrate_reports_native_code_and_checks_frozen_schemas_without_executing_modul
     assert!(!invoke(&dir,&["migrate",".","--python","python"]).status.success());
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn migrate_checked_logic_matches_python_and_keeps_unsupported_functions_native() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
+    let exe = String::from_utf8(exe.stdout).unwrap();
+    let dir = sandbox();
+    let native = r#"def label(name: str, score: int, muted: bool) -> str:
+    allowed: bool = score >= -1 and not muted
+    if allowed or name == "admin":
+        return "ok: " + name
+    else:
+        return "wait"
+def bigger(x: int, y: int) -> int:
+    if x > y:
+        return x
+    return y
+def update(x: int) -> int:
+    return x + 1
+def truth(s: str) -> bool:
+    return s and True
+def dynamic() -> str:
+    return str(1)
+def external() -> int:
+    return global_count
+def default(x: int = 0) -> int:
+    return x
+"#;
+    fs::write(dir.join("logic.py"),native).unwrap();
+    let report = invoke(&dir,&["migrate",".","--python",exe.trim()]);
+    assert!(report.status.success(), "{}", String::from_utf8_lossy(&report.stderr));
+    let data: serde_json::Value = serde_json::from_slice(&report.stdout).unwrap();
+    assert_eq!(data["functionCount"],2);
+    assert_eq!(data["files"][0]["status"],"function-candidate");
+    assert_eq!(data["files"][0]["symbols"][3]["conversion"],"Python truthiness");
+    assert!(data["models"].is_null());
+    let out = invoke(&dir,&["migrate",".","--python",exe.trim(),"--source"]);
+    assert!(out.status.success(), "{}", data);
+    let source = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(data["source"],source);
+    assert!(source.contains("export fn label") && source.contains("export fn bigger"));
+    let cases = r#"print(label("Ada", -1, false));
+print(label("Nina", 9, true));
+print(label("admin", -2, true));
+print(bigger(1, 5));
+print(bigger(6, 2));"#;
+    let reference = Command::new(python).args(["-I","-S","-c",&format!("{native}\n{}",
+        cases.replace("true","True").replace("false","False"))]).output().unwrap();
+    assert!(reference.status.success());
+    fs::write(dir.join("logic.uc"),format!("{source}\nfn main() {{\n{cases}\n}}\n")).unwrap();
+    let build = invoke(&dir,&["build","logic.uc","-o","generated.py"]);
+    assert!(build.status.success(), "{}",String::from_utf8_lossy(&build.stderr));
+    let generated = Command::new(python).current_dir(&dir).args(["-I","-S","generated.py"]).output().unwrap();
+    assert!(generated.status.success());
+    assert_eq!(reference.stdout,generated.stdout);
+    fs::write(dir.join("other.py"),native).unwrap();
+    fs::write(dir.join("types.py"),"from dataclasses import dataclass\n@dataclass(frozen=True)\nclass User:\n    name: str\n").unwrap();
+    let conflict = invoke(&dir,&["migrate",".","--python",exe.trim(),"--source"]);
+    assert!(!conflict.status.success() && conflict.stdout.is_empty());
+    let schema = invoke(&dir,&["migrate",".","--python",exe.trim(),"--models"]);
+    assert!(schema.status.success());
+    assert!(String::from_utf8_lossy(&schema.stdout).contains("model User"));
+    fs::remove_dir_all(dir).unwrap();
+}

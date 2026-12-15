@@ -3,6 +3,7 @@ export function describeFile(file) {
   if (file.imports?.length) lines.push("", "Imports", ...file.imports);
   for (const symbol of file.symbols ?? []) {
     lines.push("", symbol.kind+" "+symbol.name+" · L"+symbol.line);
+    if (symbol.conversion) lines.push(symbol.conversion === "function-candidate" ? "UC function candidate" : "Native · "+symbol.conversion);
     if (symbol.fields?.length) lines.push("Fields  "+symbol.fields.join(", "));
     if (symbol.methods?.length) lines.push("Methods  "+symbol.methods.join(", "));
   }
@@ -17,6 +18,7 @@ export function overview(report) {
   const count = status => files.filter(f => f.status === status).length;
   return [
     count("schema-candidate")+" schema files · "+count("native")+" native · "+count("skipped")+" skipped",
+    "Function candidates  "+(report.functionCount ?? 0),
     "Framework hints  "+(report.frameworkHints.join(", ") || "none"),
     "Matching function groups  "+report.matchingFunctions.length,
     ...report.matchingFunctions.map(group => group.map(f => f.path+":"+f.line+" "+f.name).join("  ≈  ")),
@@ -44,21 +46,22 @@ export async function importWizard({invoke, open, create}) {
       <div class="mig-columns">
         <div><label class="field-label" for="mig-file">Source inventory</label>
           <select id="mig-file"></select><pre id="mig-details" tabindex="0"></pre></div>
-        <div><label class="field-label" for="mig-code">Checked UC draft · src/models.uc</label>
+        <div><label class="field-label" for="mig-mode">Checked UC draft</label>
+          <select id="mig-mode"></select>
           <pre tabindex="0" id="mig-code"></pre></div>
       </div>
       <button type="button" class="button button-quiet" id="mig-copy">Copy JSON report</button>
       <div id="mig-destination" hidden>
-        <p class="modal-note">Only model declarations will be copied into a new UC project. Review numeric ranges and list semantics. Native logic and routes stay in the original folder.</p>
+        <p class="modal-note">Only the selected draft will be copied. Check 64-bit integer ranges and immutable list semantics. Native code and routes stay in the original folder.</p>
         <div class="mig-columns">
-          <div><label class="field-label" for="mig-name">New project name</label><input id="mig-name" value="imported-models"></div>
+          <div><label class="field-label" for="mig-name">New project name</label><input id="mig-name" value="imported-project"></div>
           <div><label class="field-label" for="mig-target">Target</label><select id="mig-target">
             <option value="python">Python</option><option value="javascript">JavaScript</option><option value="rust">Rust</option></select></div>
         </div>
         <label class="field-label" for="mig-parent">Destination parent outside the original project</label>
         <div class="mig-row"><input id="mig-parent" placeholder="Absolute folder path" autocomplete="off">
           <button type="button" id="mig-browse" class="button button-quiet">Browse…</button></div>
-        <div class="modal-actions"><button type="submit" class="button button-primary" id="mig-create">Create project with models</button></div>
+        <div class="modal-actions"><button type="submit" class="button button-primary" id="mig-create">Create project from draft</button></div>
       </div>
     </section>
     <p id="mig-error" role="alert"></p>
@@ -117,7 +120,17 @@ export async function importWizard({invoke, open, create}) {
         el("details").textContent = files.length ? describeFile(files[list.selectedIndex]) : "No files found.";
       };
       list.onchange();
-      el("code").textContent = report.models ?? "No validated models. Review skipped files and diagnostics.";
+      const mode = el("mode");
+      mode.replaceChildren();
+      if (report.models) mode.add(new Option("Models only · src/models.uc","models"));
+      if (report.source && report.functionCount) {
+        mode.add(new Option((report.models ? "Models + functions" : "Functions")+" · src/imported.uc","source"));
+      }
+      if (!mode.options.length) mode.add(new Option("No validated draft",""));
+      mode.onchange = () => {
+        el("code").textContent = report[mode.value] ?? "Review skipped files and diagnostics.";
+      };
+      mode.onchange();
       el("destination").hidden = !report.reviewId;
       el("results").hidden = false;
     } catch (error) { fail(error); }
@@ -131,7 +144,7 @@ export async function importWizard({invoke, open, create}) {
     lock(true);
     try {
       if (await create({parent:el("parent").value.trim(),name:el("name").value.trim(),
-        target:el("target").value,migrationId:report.reviewId,
+        target:el("target").value,migrationId:report.reviewId,includeFunctions:el("mode").value === "source",
         additionalTargets:[],splitMode:"single",sourceRoot:"src",framework:null})) dialog.close();
     } catch (error) { fail(error); }
     finally { lock(false); }

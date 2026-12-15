@@ -612,7 +612,7 @@ button:disabled { opacity: .43; cursor: not-allowed !important; }
 #migration pre { white-space: pre-wrap; overflow-wrap:anywhere; background:#101715; border:1px solid #35443e; border-radius:6px; padding:12px; color:#ccdad2; font:12px/1.5 var(--mono); overflow:auto; }
 #mig-overview { max-height:96px; }
 #mig-details { height:134px; }
-#migration #mig-code { color:var(--green); height:181px; }
+#migration #mig-code { color:var(--green); height:134px; }
 #mig-status, #mig-error { font-size:12px; color:var(--green); overflow-wrap:anywhere; }
 #mig-error { color:var(--red); }
 #mig-error:empty { display:none; }

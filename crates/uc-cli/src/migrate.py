@@ -66,9 +66,144 @@ def declarations(body):
     return models if all(models) else []
 
 
+class NativeOnly(Exception):
+    pass
+
+
+def require(condition, reason):
+    if not condition:
+        raise NativeOnly(reason)
+
+
+def scalar(node):
+    require(isinstance(node, ast.Name) and node.id in TYPES, "expected a scalar annotation")
+    return TYPES[node.id]
+
+
+def identifier(name):
+    require(name.isascii() and name not in {
+        "fn", "let", "var", "return", "break", "continue", "if", "else", "while", "for",
+        "in", "import", "export", "true", "false", "Int", "Float", "Bool", "String", "Array", "Unit"
+    }, "unsupported UC identifier")
+    return name
+
+
+def expression(node, scope, depth=0):
+    require(depth < 32, "expression nesting limit")
+
+    def child(expr):
+        return expression(expr, scope, depth + 1)
+
+    if isinstance(node, ast.Name):
+        require(node.id in scope, "external or unresolved binding")
+        return node.id, scope[node.id]
+    if isinstance(node, ast.Constant):
+        value = node.value
+        if type(value) is bool:
+            return ("true" if value else "false"), "Bool"
+        if type(value) is int:
+            require(0 <= value < 2**63, "outside UC Int range")
+            return str(value), "Int"
+        if type(value) is str:
+            require(all((ord(c) >= 32 or c in "\n\r\t") and not 0xd800 <= ord(c) <= 0xdfff
+                        for c in value), "unsupported string escape")
+            return json.dumps(value, ensure_ascii=False), "String"
+    if isinstance(node, ast.UnaryOp):
+        text, kind = child(node.operand)
+        if isinstance(node.op, ast.Not) and kind == "Bool":
+            return f"(!{text})", "Bool"
+        if isinstance(node.op, ast.USub) and isinstance(node.operand, ast.Constant) and kind == "Int":
+            return f"(-{text})", "Int"
+    if isinstance(node, ast.BoolOp):
+        require(len(node.values) <= 32, "boolean chain limit")
+        parts = [child(n) for n in node.values]
+        require(all(kind == "Bool" for _, kind in parts), "Python truthiness")
+        op = " && " if isinstance(node.op, ast.And) else " || "
+        return "(" + op.join(text for text, _ in parts) + ")", "Bool"
+    if isinstance(node, ast.BinOp):
+        lhs, left = child(node.left)
+        rhs, right = child(node.right)
+        require(isinstance(node.op, ast.Add) and left == right == "String",
+                "numeric or unsupported operator requires manual review")
+        return f"({lhs} + {rhs})", "String"
+    if isinstance(node, ast.Compare) and len(node.ops) == 1:
+        lhs, left = child(node.left)
+        rhs, right = child(node.comparators[0])
+        op = {ast.Eq: "==", ast.NotEq: "!=", ast.Lt: "<", ast.Gt: ">",
+              ast.LtE: "<=", ast.GtE: ">="}.get(type(node.ops[0]))
+        require(op and left == right and (op in ("==", "!=") or left in ("Int", "Float")),
+                "unsupported comparison")
+        return f"({lhs} {op} {rhs})", "Bool"
+    raise NativeOnly("unsupported expression: " + type(node).__name__)
+
+
+def block(body, scope, result, depth=1):
+    require(depth <= 16, "branch nesting limit")
+    pad = "    " * depth
+    lines = []
+    returned = False
+    for stmt in body:
+        require(not returned, "unreachable statements")
+        if isinstance(stmt, ast.Return):
+            text, kind = expression(stmt.value, scope)
+            require(kind == result, "return type mismatch")
+            lines.append(f"{pad}return {text};")
+            returned = True
+        elif isinstance(stmt, ast.If):
+            test, kind = expression(stmt.test, scope)
+            require(kind == "Bool", "Python truthiness")
+            then, done = block(stmt.body, scope.copy(), result, depth + 1)
+            require(done, "branch needs an explicit return")
+            lines.extend([f"{pad}if ({test}) {{", *then])
+            if stmt.orelse:
+                other, returned = block(stmt.orelse, scope.copy(), result, depth + 1)
+                require(returned, "branch needs an explicit return")
+                lines.extend([pad + "} else {", *other])
+            lines.append(pad + "}")
+        elif isinstance(stmt, (ast.Assign, ast.AnnAssign)):
+            targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
+            require(len(targets) == 1 and isinstance(targets[0], ast.Name), "unsupported assignment")
+            name = identifier(targets[0].id)
+            require(name not in scope, "reassignment")
+            text, kind = expression(stmt.value, scope)
+            if isinstance(stmt, ast.AnnAssign):
+                require(scalar(stmt.annotation) == kind, "local type mismatch")
+            scope[name] = kind
+            lines.append(f"{pad}let {name} = {text};")
+        else:
+            raise NativeOnly("unsupported statement: " + type(stmt).__name__)
+    return lines, returned
+
+
+def function_source(node):
+    args = node.args
+    require(isinstance(node, ast.FunctionDef) and not node.decorator_list
+            and not getattr(node, "type_params", []), "async, generic or decorated function")
+    require(not (args.kwonlyargs or args.defaults or args.vararg or args.kwarg),
+            "defaults, keywords or variadic parameters")
+    name = identifier(node.name)
+    require(name != "main", "reserved entry point")
+    scope = {}
+    params = []
+    for arg in args.posonlyargs + args.args:
+        key = identifier(arg.arg)
+        require(key not in scope, "duplicate parameter")
+        scope[key] = scalar(arg.annotation)
+        params.append(key + ": " + scope[key])
+    result = scalar(node.returns)
+    body = node.body
+    if isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) and isinstance(body[0].value.value, str):
+        body = body[1:]
+    lines, returned = block(body, scope, result)
+    require(returned, "missing return")
+    header = f"export fn {name}(" + ", ".join(params) + f") -> {result} {{"
+    return "\n".join([header, *lines, "}"])
+
+
 def inspect_module(source, item, duplicates, frameworks):
     tree = ast.parse(source)
     imports = set()
+    functions = []
     symbols = []
     routes = []
     for node in ast.walk(tree):
@@ -85,6 +220,11 @@ def inspect_module(source, item, duplicates, frameworks):
                                 fields=[n.target.id for n in node.body if isinstance(n, ast.AnnAssign) and n.simple]))
         elif isinstance(node, FUNCTION):
             symbols.append(dict(kind="function", name=node.name, line=node.lineno))
+            try:
+                functions.append(function_source(node))
+                symbols[-1]["conversion"] = "function-candidate"
+            except NativeOnly as exc:
+                symbols[-1]["conversion"] = str(exc)
             digest = hashlib.sha256(ast.dump(node).encode()).hexdigest()
             duplicates.setdefault(digest, []).append(dict(path=item["path"], name=node.name, line=node.lineno))
             for dec in node.decorator_list:
@@ -97,12 +237,13 @@ def inspect_module(source, item, duplicates, frameworks):
                                        handler=node.name, line=dec.lineno))
     models = declarations(tree.body)
     item.update(imports=sorted(imports), symbols=symbols, routeHints=routes,
-                status="schema-candidate" if models else "native")
-    return models
+                status="schema-candidate" if models else "function-candidate" if functions else "native")
+    return models, functions
 
 
 def scan(root):
     files, models, duplicates, frameworks = [], [], {}, set()
+    functions = []
     remaining = 16 * 1024 * 1024
     pending = [(root, 0)]
     while pending:
@@ -138,11 +279,13 @@ def scan(root):
                     remaining -= len(data)
                     if remaining < 0 or len(data) != meta.st_size:
                         raise ValueError("size limit or source changed")
-                    models.extend(inspect_module(data.decode("utf-8-sig"), item, duplicates, frameworks))
+                    schemas, logic = inspect_module(data.decode("utf-8-sig"), item, duplicates, frameworks)
+                    models.extend(schemas)
+                    functions.extend(logic)
             except (UnicodeError, SyntaxError, RecursionError, OSError) as exc:
                 item.update(status="skipped", reason=type(exc).__name__)
     return dict(version=1, files=sorted(files, key=lambda x: x["path"]),
-                frameworkHints=sorted(frameworks), models=sorted(models),
+                frameworkHints=sorted(frameworks), models=sorted(models), functions=sorted(functions),
                 matchingFunctions=[sorted(group, key=lambda x: (x["path"], x["line"]))
                                    for _, group in sorted(duplicates.items()) if len(group) > 1])
 

@@ -1,6 +1,6 @@
 # Inspect an existing project
 
-For the graphical workflow, use [New project → Import Python models…](../apps/uc-studio/README.md#import-python-models-in-studio) in Studio.
+For the graphical workflow, use [New project → Import Python project…](../apps/uc-studio/README.md#import-python-projects-in-studio) in Studio.
 
 ## Command line
 
@@ -43,8 +43,37 @@ model Product {
 }
 ```
 
-A module must contain a direct dataclass import followed by plain frozen dataclasses. A module docstring and future import may precede the import. Supported annotations are str, bool, int, float, same-module class names and a single list layer. Defaults, inheritance, custom methods, additional imports and mixed application logic keep that module native. The scanner preserves the original files. No runtime behavior is translated. Use [reverse preview](../REVERSE_COMPILATION_SPEC.md) separately for tracked UC-generated outputs.
+A module must contain a direct dataclass import followed by plain frozen dataclasses. A module docstring and future import may precede the import. Supported annotations are str, bool, int, float, same-module class names and a single list layer. Defaults, inheritance, custom methods, additional imports and mixed application logic exclude the module from model conversion. The scanner preserves the original files. Use [reverse preview](../REVERSE_COMPILATION_SPEC.md) separately for tracked UC-generated outputs.
+
+## Import typed functions
+
+Use `uc migrate ./existing-app --python $python --source` to print the combined UC draft. The JSON report lists the number of function candidates in `functionCount` and stores the checked draft in `source`. Each top-level function symbol has a `conversion` field that identifies a candidate or explains why it stays native. When names collide or UC validation fails, the combined draft is withheld. A separately validated `--models` draft remains available when only functions conflict.
+
+For example, put this function in `rules.py`.
+
+```python
+def decision(name: str, score: int, muted: bool) -> str:
+    allowed: bool = score >= -1 and not muted
+    if allowed or name == "admin":
+        return "ok: " + name
+    return "wait"
+```
+
+Choose the draft containing functions in Studio. In the new project's `src/main.uc`, call the exported function with a project-relative import.
+
+```uc
+import "src/imported.uc";
+fn main() {
+    print(decision("Ada", -1, false));
+}
+```
+
+The function prints `ok: Ada` when you run the generated program. The importer does not run the inspected Python code.
+
+The converter accepts plain synchronous functions with explicit scalar parameter and result annotations. Use positional UC arguments with the declared types, signed 64-bit integers, finite floats and Unicode scalar strings. Supported logic includes immutable locals, Boolean conditions and short-circuit operations, comparisons of matching types, string concatenation and explicit returns. Every branch entered by an if must return. A final return can cover the fallthrough path. Float parameters can be compared or returned, but float literals are currently unsupported.
+
+Decorators, calls, external bindings, defaults, mutations, numeric arithmetic, implicit truthiness, chained comparisons and other unsupported constructs leave the whole function native. Python type annotations are treated as a contract. Check original call sites for coercions, subclasses and values outside the UC domain. The scanner extracts definitions from syntax and does not resolve rebinding, module initialization or runtime dispatch. Function candidates can come from mixed modules. Dataclass conversion retains its separate module restrictions.
 
 ## Limits
 
-The scan skips dot-prefixed entries, links below the root, special files, common build and dependency directories, and directories beyond depth 32. Python files must be UTF-8 and at most 1 MiB. A scan exceeding 10,000 entries or 16 MiB of Python input fails. Combined model review is limited to 128 declarations and 128 KiB. Syntax errors and unreadable files appear as skipped entries. These bounds do not provide a sandbox for hostile input. Use a trusted interpreter and a stable local snapshot.
+The scan skips dot-prefixed entries, links below the root, special files, common build and dependency directories, and directories beyond depth 32. Python files must be UTF-8 and at most 1 MiB. A scan exceeding 10,000 entries or 16 MiB of Python input fails. Combined draft review is limited to 128 declarations and 128 KiB. Syntax errors and unreadable files appear as skipped entries. These bounds do not provide a sandbox for hostile input. Use a trusted interpreter and a stable local snapshot.
