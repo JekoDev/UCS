@@ -1,5 +1,7 @@
 # Test plan
 
+Check [language switching](IDE_SPEC.md#interface-language) with a German project wizard, unchanged option values, accessible labels, bilingual command lookup and a cancelled close on an unsaved file. Verify text, selection and undo history after switching back. Catalog coverage checks include the main static template and command labels, not every dynamic message.
+
 Check interface zoom boundaries, migration of old settings, request ordering and failure recovery. In the native Windows scenario, preview 200%, cancel and reapply, check the dialog bounds, switch all four compact panes and restore the original width with an unsaved source.
 
 Check appearance palette readability, input validation, font fallback and zoom bounds. The native Windows catalog scenario exercises theme preview, apply, cancel, zoom and undo with an unsaved source. Check exported diagrams separately because they retain their own palette.

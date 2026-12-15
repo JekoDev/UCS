@@ -1,6 +1,8 @@
 # UC progress
 
-Studio now supports live appearance previews, four built-in themes, custom accent and keyword colours, local fonts and editor zoom. The interface can be scaled separately from editor text and switches to one pane at a time in small viewports. General theme packages, localisation and an accessibility audit remain open.
+The first [German interface](IDE_SPEC.md#interface-language) covers the Studio shell, project wizard, command palette, appearance and common save decisions. Dynamic messages and specialist tools still need translation.
+
+Studio now supports live appearance previews, four built-in themes, custom accent and keyword colours, local fonts and editor zoom. The interface can be scaled separately from editor text and switches to one pane at a time in small viewports. General theme packages and an accessibility audit remain open.
 
 The first [plugin API](PLUGIN_SDK_SPEC.md) supports four declarative linter rules, a CLI generator and fixture runner, explicit checks across saved project targets and local Studio management. Executable extensions and other SDK categories remain open.
 

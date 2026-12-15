@@ -833,8 +833,20 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
   }
   if (stage === "flask-catalog" || stage === "fastapi-catalog") {
     const find = selector => document.querySelector(selector);
-    find("#new-project").click();
+    const setLanguage = code => {
+      const field = find("#ui-language");
+      field.value = code;
+      field.dispatchEvent(new Event("change"));
+      if (document.documentElement.lang !== code || localStorage.getItem("ucs.locale.v1") !== code)
+        throw Error("Language setting not retained");
+    };
     const optIn = stage === "flask-catalog" && import.meta.env.UC_PREVIEW_CATALOG;
+    if (optIn) setLanguage("de");
+    find("#new-project").click();
+    if (optIn && (find("#create-submit").textContent !== "Projekt erstellen" ||
+        find("#new-generation").selectedOptions[0].textContent !== "Manuell" ||
+        find("#save-file").getAttribute("aria-label") !== "Quelldatei speichern"))
+      throw Error("German project wizard and accessibility labels");
     if (find("#new-generation").value !== "manual" || find("#new-git").checked) throw Error("Unsafe project defaults");
     if (optIn) {
       find("#new-generation").value = "2000";
@@ -869,6 +881,31 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
         if (document.documentElement.dataset.theme !== name ||
             getComputedStyle(editor.contentDOM).fontSize !== size + "px") throw Error("Theme preview failed: " + name);
       };
+      if (find("#dirty-indicator").textContent !== "Ungespeichert" ||
+          find("#project-name").textContent !== stage) throw Error("German source state");
+      find("#command-palette").click();
+      const languageQuery = find("#command-palette-query");
+      for (const search of ["Darstellung", "Appearance"]) {
+        languageQuery.value = search;
+        languageQuery.dispatchEvent(new Event("input",{bubbles:true}));
+        if (!find("#command-palette-results").textContent.includes("Darstellung…"))
+          throw Error("Translated commands missing for " + search);
+      }
+      find("#command-palette-results .command-option").click();
+      await until("German settings", () => find("#appearance-title")?.textContent === "Darstellung");
+      find("#appearance [data-cancel]").click();
+      await until("close German settings", () => !find("#appearance"));
+      find(".file-tab.active .tab-close").click();
+      await until("German unsaved prompt", () => find("#close-tab-dialog").open);
+      if (!find("#close-tab-note").textContent.includes("ungespeicherte Änderungen") ||
+          find("#close-tab-save").textContent !== "Speichern und schließen" ||
+          find("#close-tab-discard").textContent !== "Änderungen verwerfen") throw Error("Wrong close prompt");
+      find("#close-tab-cancel").click();
+      await until("keep unsaved file", () => !find("#close-tab-dialog").open);
+      setLanguage("en");
+      if (find("#dirty-indicator").textContent !== "Unsaved" || find("#save-file").textContent !== "Save" ||
+          editor !== view() || !editor.state.doc.eq(dirty) || editor.state.selection.main.head !== 3 ||
+          undoDepth(editor.state) !== history) throw Error("Language switch disturbed editor");
       const normalWidth = window.innerWidth;
       const resizeUI = percent => {
         const control = find('#appearance [name="zoom"]');

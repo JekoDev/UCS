@@ -1,5 +1,7 @@
 # Target capabilities
 
+The [interface language](IDE_SPEC.md#interface-language) applies to Studio controls across Python, JavaScript and Rust workspaces. It does not translate project data, target source or compiler diagnostics.
+
 Studio applies the same local appearance profile to UC sources, comparisons and Python, JavaScript and Rust previews. Native interface zoom covers all targets and preserves the independent editor font size. Display preferences do not change emitted source or project configuration.
 
 [Declarative lint rules](PLUGIN_SDK_SPEC.md) inspect names, field counts and distinct direct callees on the Python, JavaScript and Rust project graphs. They cannot change generated code.

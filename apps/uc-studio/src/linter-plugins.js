@@ -1,3 +1,4 @@
+import { bindTemplate, translate as uiText } from "./i18n.js";
 const key = "ucs.linter-extensions.v1";
 
 export function registry(storage) {
@@ -44,6 +45,7 @@ export function linterDialog(check, navigate) {
     <div><button class="button button-secondary" data-test>Test extension</button>
     <button class="button button-primary" data-install disabled>Install</button></div>
     <p role="status"></p><div data-results></div>`;
+  bindTemplate(dialog);
   const get = selector => dialog.querySelector(selector);
   const local = registry(localStorage);
   const status = get("[role=status]");
@@ -60,7 +62,7 @@ export function linterDialog(check, navigate) {
     if (dialog.inert) return;
     dialog.inert = true;
     results.replaceChildren();
-    status.textContent = "Checking…";
+    status.textContent = uiText("Checking…");
     try { await fn(); }
     catch (error) { status.textContent = String(error); }
     finally { dialog.inert = false; }
@@ -81,9 +83,9 @@ export function linterDialog(check, navigate) {
       title.textContent = data.id + " · " + data.version;
       const info = document.createElement("p");
       info.textContent = data.documentation;
-      const run = button("Check saved project", async () => {
+      const run = button(uiText("Check saved project"), async () => {
         reset();
-        status.textContent = "Checking saved files…";
+        status.textContent = uiText("Checking saved files…");
         const report = await check(JSON.stringify(data), true);
         status.textContent = data.id + " · " + report.total + " warnings" + (report.truncated ? " (first 200 shown)" : "");
         for (const item of report.findings) {
@@ -94,11 +96,13 @@ export function linterDialog(check, navigate) {
       });
       run.disabled = !enabled;
       run.dataset.run = data.id;
-      const toggle = button(enabled ? "Disable" : "Enable", () => { local.toggle(data.id); reset(); render(); });
-      const remove = button("Remove", () => {
-        if (remove.textContent === "Remove") {
-          remove.textContent = "Confirm removal";
-          status.textContent = "Remove " + data.id + " from Studio? The original file stays on disk.";
+      const toggle = button(uiText(enabled ? "Disable" : "Enable"), () => { local.toggle(data.id); reset(); render(); });
+      let confirming = false;
+      const remove = button(uiText("Remove"), () => {
+        if (!confirming) {
+          confirming = true;
+          remove.textContent = uiText("Confirm removal");
+          status.textContent = document.documentElement.lang === "de" ? data.id + " aus Studio entfernen? Die Originaldatei bleibt erhalten." : "Remove " + data.id + " from Studio? The original file stays on disk.";
           return;
         }
         local.remove(data.id); reset(); render();
@@ -106,7 +110,7 @@ export function linterDialog(check, navigate) {
       row.append(title, info, run, toggle, remove);
       host.append(row);
     }
-    if (!host.children.length) host.textContent = "No extensions installed.";
+    if (!host.children.length) host.textContent = uiText("No extensions installed.");
   }
   get("[data-close]").onclick = () => dialog.close();
   dialog.onclose = () => dialog.remove();
@@ -122,7 +126,7 @@ export function linterDialog(check, navigate) {
   });
   get("[data-test]").onclick = () => action(async () => {
     reset();
-    status.textContent = "Testing…";
+    status.textContent = uiText("Testing…");
     reviewed = await check(input.value, false);
     status.textContent = reviewed.id + " · " + reviewed.version + " · " + reviewed.tests.length +
       " tests passed\n" + reviewed.description + "\n" + reviewed.documentation;
@@ -133,7 +137,7 @@ export function linterDialog(check, navigate) {
     local.install(reviewed);
     input.value = "";
     reset(); render();
-    status.textContent = "Installed. Select Check saved project to run.";
+    status.textContent = uiText("Installed. Select Check saved project to run.");
   });
   document.body.append(dialog);
   dialog.showModal();

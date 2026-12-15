@@ -1,3 +1,4 @@
+import { bindTemplate, matchesCommand, setLabel, setupLanguage, translate as uiText } from "./i18n.js";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { setupPanes } from "./interface-zoom.js";
 import { linterDialog } from "./linter-plugins.js";
@@ -129,7 +130,7 @@ function refreshOutputTabs({ rebuildingPlan = false } = {}) {
   const outputs = displayedOutputs();
   syncPreviewTabs(documents, outputs, activeKey, editorView);
   const active = documents.get(activeKey);
-  if (active?.kind === "output") $("#dirty-indicator").textContent = previewLabel(active);
+  if (active?.kind === "output") setLabel($("#dirty-indicator"), previewLabel(active));
   $(".target-tab").disabled = outputs.length === 0;
   $("#file-count").textContent = String(project.files.length + outputs.length);
   if (!rebuildingPlan) refreshLivePlan();
@@ -203,6 +204,7 @@ root.innerHTML = `
       <div class="brand-lockup"><span class="brand-mark">U</span><div><strong>UC Studio</strong><small>LeafyPaw Unified Code</small></div></div>
       <div class="project-identity"><span class="status-dot"></span><span id="project-name">No project open</span><span id="project-root" class="muted"></span></div>
       <div class="top-actions">
+        <select id="ui-language" aria-label="Language" title="Language"><option value="en" lang="en">English</option><option value="de" lang="de">Deutsch</option></select>
         <button id="appearance-button" class="button button-quiet" type="button" aria-haspopup="dialog">Appearance</button>
         <button id="toolchains" class="button button-quiet" type="button">Toolchains</button>
         <button type="button" id="recent-projects" class="button button-quiet" title="Recent projects" aria-haspopup="dialog">Recent</button>
@@ -677,6 +679,14 @@ root.innerHTML = `
 `;
 
 const $ = (selector) => document.querySelector(selector);
+setupLanguage(root, () => {
+  if (project) {
+    showEditorTarget();
+    const offset = $("#generation-plan").scrollTop;
+    renderPlan();
+    $("#generation-plan").scrollTop = offset;
+  }
+}, message => showToast(message, "warning"));
 const tree = $("#project-tree");
 const fileTabs = $("#file-tabs");
 const editorHost = $("#editor-host");
@@ -955,7 +965,7 @@ function renderTests() {
     jump.textContent = test.name + "  ·  " + test.path + ":" + test.line;
     jump.onclick = () => openCheckedFunction(test);
     const preview = document.createElement("button");
-    preview.textContent = "Preview";
+    setLabel(preview, "Preview");
     preview.setAttribute("aria-label", "Preview " + test.name);
     preview.onclick = () => refreshTests(test.name);
     row.append(jump, preview);
@@ -963,7 +973,7 @@ function renderTests() {
     displayBatchResult(test.name);
     rows.append(row);
   }
-  if (!rows.childElementCount && testCases.length) rows.textContent = "No matching tests.";
+  if (!rows.childElementCount && testCases.length) setLabel(rows, "No matching tests.");
 }
 
 function refreshTests(selected = null, delay = 0) {
@@ -988,7 +998,7 @@ function refreshTests(selected = null, delay = 0) {
   $("#test-rows").replaceChildren();
   if (hidden) return;
   const status = $("#test-status");
-  if (!project) { status.textContent = "Open a project to discover tests."; return; }
+  if (!project) { setLabel(status, "Open a project to discover tests."); return; }
   const target = editorTarget, workspace = project.root;
   status.textContent = "Checking " + target + "…";
   testTimer = setTimeout(async () => {
@@ -1056,7 +1066,7 @@ function renderPreviewWarning() {
   host.title = warning.detail;
   const jump = host.querySelector("button");
   const canJump = path && project.files.includes(path);
-  jump.textContent = canJump ? "Go to error" : "Show problems";
+  setLabel(jump, canJump ? "Go to error" : "Show problems");
   jump.onclick = () => {
     if (actionBusy || host.hidden) return;
     if (canJump) void navigateToDiagnostic(error);
@@ -1279,7 +1289,7 @@ function renderReferences() {
   if (!data || data.docEntry.text !== data.sourceText || !data.references.length) {
     const empty = document.createElement("div");
     empty.className = "empty-state compact";
-    empty.textContent = "Find references to a symbol with Shift+F12.";
+    setLabel(empty, "Find references to a symbol with Shift+F12.");
     host.append(empty);
     return;
   }
@@ -1320,7 +1330,7 @@ function renderReferences() {
   if (!host.childElementCount) {
     const empty = document.createElement("div");
     empty.className = "empty-state compact";
-    empty.textContent = "No references in this source file.";
+    setLabel(empty, "No references in this source file.");
     host.append(empty);
   }
 }
@@ -1492,7 +1502,7 @@ const ucHoverTooltip = hoverTooltip(async (view, position) => {
 }, { hoverTime: 500 });
 
 function showToast(message, kind = "info") {
-  toast.textContent = message;
+  toast.textContent = uiText(message);
   toast.dataset.kind = kind;
   toast.classList.add("visible");
   window.clearTimeout(showToast.timeout);
@@ -1505,7 +1515,7 @@ function setBusy(value, message = "") {
     const active = documents.get(activeKey);
     editorView.dispatch({ effects: editorEditability.reconfigure(editorAccess(!value && active?.kind === "source")) });
   }
-  $("#toolbar-status").textContent = message || (project ? "Workspace ready" : "Open a project to begin");
+  setLabel($("#toolbar-status"), message || (project ? "Workspace ready" : "Open a project to begin"));
   updateActions();
   if (!value) windowClose.whenIdle();
 }
@@ -1546,7 +1556,7 @@ function persistAutoGeneratePreferences() {
 }
 
 function setAutoGenerateStatus(message) {
-  if (!actionBusy && project) $("#toolbar-status").textContent = message;
+  if (!actionBusy && project) setLabel($("#toolbar-status"), message);
 }
 
 function recoveryNeedsReview() {
@@ -1761,7 +1771,7 @@ async function offerRecoveryForWorkspace(workspaceRoot) {
       const view = document.createElement("button");
       view.type = "button";
       view.className = "button";
-      view.textContent = "View draft";
+      setLabel(view, "View draft");
       view.setAttribute("aria-label", "View draft for " + file.path);
       view.onclick = () => {
         $("#draft-name").textContent = file.path;
@@ -1785,10 +1795,10 @@ async function offerRecoveryForWorkspace(workspaceRoot) {
         $("#draft-copy").onclick = async () => {
           try {
             await navigator.clipboard.writeText(file.contents);
-            $("#draft-feedback").textContent = "Copied";
+            setLabel($("#draft-feedback"), "Copied");
           } catch {
             $("#draft-text").select();
-            $("#draft-feedback").textContent = "Text selected. Press Ctrl/Cmd+C to copy.";
+            setLabel($("#draft-feedback"), "Text selected. Press Ctrl/Cmd+C to copy.");
           }
         };
         $("#draft-text").focus();
@@ -1837,7 +1847,7 @@ async function restoreRecoverySnapshot() {
     const active = prepared.find(({ docEntry }) => docEntry.key === activeKey);
     if (active && editorView) {
       editorView.dispatch({ changes: { from: 0, to: editorView.state.doc.length, insert: active.recoveredText }, userEvent: "input.recovery" });
-      $("#dirty-indicator").textContent = "Unsaved";
+      setLabel($("#dirty-indicator"), "Unsaved");
       $("#dirty-indicator").className = "unsaved-label";
     } else if (prepared.length) {
       activateDocument(prepared[0].docEntry.key);
@@ -1891,7 +1901,7 @@ function updateActions() {
   $("#save-copy").hidden = active?.diskStatus !== "unavailable";
   $("#save-copy").disabled = actionBusy;
   diskButton.disabled = actionBusy;
-  diskButton.textContent = active?.diskStatus === "unavailable" ? "File unavailable · Retry" : "Review disk change";
+  setLabel(diskButton, active?.diskStatus === "unavailable" ? "File unavailable · Retry" : "Review disk change");
   const canRenameProjectSource = Boolean(project?.source_root) || project?.sources?.length === 1;
   if ($("#recovery-restore")) $("#recovery-restore").disabled = actionBusy || !recoveryPendingSnapshot;
   if ($("#recovery-discard")) $("#recovery-discard").disabled = actionBusy || !recoveryPendingSnapshot;
@@ -2059,7 +2069,7 @@ function renderLogs() {
   if (!entries.length) {
     const empty = document.createElement("div");
     empty.className = "empty-state compact";
-    empty.textContent = logEntries.length ? "No console entries match these filters." : "Studio, compiler, build, and generation messages will appear here.";
+    setLabel(empty, logEntries.length ? "No console entries match these filters." : "Studio, compiler, build, and generation messages will appear here.");
     host.append(empty);
     return;
   }
@@ -2206,11 +2216,11 @@ function renderGitBranches() {
   errorHost.classList.toggle("hidden", !gitBranchesError);
 
   if (gitBranchesLoading) {
-    summary.textContent = "Loading local branches…";
+    setLabel(summary, "Loading local branches…");
     actionNote.textContent = "";
     const loading = document.createElement("div");
     loading.className = "empty-state compact";
-    loading.textContent = "Reading local branch references…";
+    setLabel(loading, "Reading local branch references…");
     host.append(loading);
   } else if (!gitBranchesSnapshot) {
     summary.textContent = gitBranchesError ? "Local branches unavailable." : "Refresh the local branch list.";
@@ -2228,7 +2238,7 @@ function renderGitBranches() {
     if (!gitBranchesSnapshot.branches.length) {
       const empty = document.createElement("div");
       empty.className = "empty-state compact";
-      empty.textContent = "No local branches yet. Create a branch from the current commit below.";
+      setLabel(empty, "No local branches yet. Create a branch from the current commit below.");
       host.append(empty);
     }
     for (const branch of gitBranchesSnapshot.branches) {
@@ -2241,7 +2251,7 @@ function renderGitBranches() {
       if (branch === status.branch) {
         const active = document.createElement("span");
         active.className = "git-branch-active";
-        active.textContent = "Current";
+        setLabel(active, "Current");
         row.append(active);
       } else {
         const actions = document.createElement("div");
@@ -2249,7 +2259,7 @@ function renderGitBranches() {
         const switchButton = document.createElement("button");
         switchButton.className = "button button-quiet";
         switchButton.type = "button";
-        switchButton.textContent = "Switch";
+        setLabel(switchButton, "Switch");
         switchButton.disabled = actionBusy || Boolean(blockReason);
         switchButton.title = blockReason || `Switch to ${branch}`;
         switchButton.addEventListener("click", () => { void runGitBranchOperation("git_switch_branch", branch); });
@@ -2257,7 +2267,7 @@ function renderGitBranches() {
         const mergeButton = document.createElement("button");
         mergeButton.className = "button button-quiet";
         mergeButton.type = "button";
-        mergeButton.textContent = "Merge FF";
+        setLabel(mergeButton, "Merge FF");
         const mergeBlockReason = gitBranchMergeBlockReason(branch);
         mergeButton.disabled = actionBusy || Boolean(mergeBlockReason);
         mergeButton.title = mergeBlockReason || `Fast-forward merge ${branch} into ${status.branch}`;
@@ -2266,7 +2276,7 @@ function renderGitBranches() {
         const deleteButton = document.createElement("button");
         deleteButton.className = "button button-danger";
         deleteButton.type = "button";
-        deleteButton.textContent = "Delete";
+        setLabel(deleteButton, "Delete");
         const deleteBlockReason = gitBranchDeleteBlockReason(branch);
         deleteButton.disabled = actionBusy || Boolean(deleteBlockReason);
         deleteButton.title = deleteBlockReason || `Safely delete merged branch ${branch}`;
@@ -2332,7 +2342,7 @@ function renderGitTags() {
   if (gitTagsLoading) {
     const loading = document.createElement("div");
     loading.className = "empty-state compact";
-    loading.textContent = "Reading local tag references…";
+    setLabel(loading, "Reading local tag references…");
     host.append(loading);
   } else if (!gitTagsSnapshot) {
     const empty = document.createElement("div");
@@ -2342,7 +2352,7 @@ function renderGitTags() {
   } else if (!gitTagsSnapshot.tags.length) {
     const empty = document.createElement("div");
     empty.className = "empty-state compact";
-    empty.textContent = "No local tags yet.";
+    setLabel(empty, "No local tags yet.");
     host.append(empty);
   } else {
     for (const tag of gitTagsSnapshot.tags) {
@@ -2514,7 +2524,7 @@ function renderGitStashes() {
     if (!changes.length) {
       const empty = document.createElement("div");
       empty.className = "empty-state compact";
-      empty.textContent = "No tracked or untracked changes to stash.";
+      setLabel(empty, "No tracked or untracked changes to stash.");
       changesHost.append(empty);
     } else {
       for (const change of changes) {
@@ -2544,7 +2554,7 @@ function renderGitStashes() {
     if (!gitStashesSnapshot.stashes.length) {
       const empty = document.createElement("div");
       empty.className = "empty-state compact";
-      empty.textContent = "No local stashes yet.";
+      setLabel(empty, "No local stashes yet.");
       entriesHost.append(empty);
     }
     for (const stash of gitStashesSnapshot.stashes) {
@@ -2566,14 +2576,14 @@ function renderGitStashes() {
       const apply = document.createElement("button");
       apply.className = "button button-quiet";
       apply.type = "button";
-      apply.textContent = "Apply";
+      setLabel(apply, "Apply");
       apply.disabled = actionBusy || Boolean(applyBlockReason);
       apply.title = applyBlockReason || `Apply ${stash.selector} and keep it in the stash list.`;
       apply.addEventListener("click", () => { void applyGitStash(stash); });
       const drop = document.createElement("button");
       drop.className = "button button-danger";
       drop.type = "button";
-      drop.textContent = "Drop";
+      setLabel(drop, "Drop");
       drop.disabled = actionBusy;
       drop.title = `Remove ${stash.selector} from the local stash list.`;
       drop.addEventListener("click", () => requestDropGitStash(stash));
@@ -3005,10 +3015,10 @@ async function reloadOpenDocumentsAfterGitChange(snapshot, changeDescription) {
     editorHost.replaceChildren();
     const empty = document.createElement("div");
     empty.className = "empty-state";
-    empty.textContent = "Choose a source or generated preview from the project tree.";
+    setLabel(empty, "Choose a source or generated preview from the project tree.");
     editorHost.append(empty);
     $("#active-path").textContent = "";
-    $("#dirty-indicator").textContent = "";
+    setLabel($("#dirty-indicator"), "");
     renderFileTabs();
     updateActions();
   }
@@ -3033,14 +3043,14 @@ function renderGitStatus() {
   $("#git-commit").title = commitBlockReason || "Review and commit only the staged paths.";
 
   if (gitStatusLoading) {
-    $("#git-summary").textContent = "Checking local Git status…";
+    setLabel($("#git-summary"), "Checking local Git status…");
   } else if (gitStatusError) {
-    $("#git-summary").textContent = "Git status unavailable";
+    setLabel($("#git-summary"), "Git status unavailable");
   } else if (gitStatusSnapshot) {
     const branch = gitStatusSnapshot.branch ? `Branch ${gitStatusSnapshot.branch}` : "Detached HEAD";
     $("#git-summary").textContent = `${branch} · ${changeCount} change${changeCount === 1 ? "" : "s"}`;
   } else {
-    $("#git-summary").textContent = project ? "Refresh to inspect local Git status." : "No project open";
+    setLabel($("#git-summary"), project ? "Refresh to inspect local Git status." : "No project open");
   }
 
   host.replaceChildren();
@@ -3061,7 +3071,7 @@ function renderGitStatus() {
   if (!gitStatusSnapshot.changes.length) {
     const empty = document.createElement("div");
     empty.className = "empty-state compact";
-    empty.textContent = "Working tree clean.";
+    setLabel(empty, "Working tree clean.");
     host.append(empty);
     return;
   }
@@ -3122,7 +3132,7 @@ function renderGitStatus() {
         const stageButton = document.createElement("button");
         stageButton.className = "git-stage-button";
         stageButton.type = "button";
-        stageButton.textContent = "Stage";
+        setLabel(stageButton, "Stage");
         stageButton.setAttribute("aria-label", "Stage " + change.path);
         stageButton.addEventListener("click", () => { void stageGitFile(change, true); });
         actions.append(stageButton);
@@ -3131,7 +3141,7 @@ function renderGitStatus() {
         const unstageButton = document.createElement("button");
         unstageButton.className = "git-stage-button";
         unstageButton.type = "button";
-        unstageButton.textContent = "Unstage";
+        setLabel(unstageButton, "Unstage");
         unstageButton.setAttribute("aria-label", "Unstage " + change.path);
         unstageButton.addEventListener("click", () => { void stageGitFile(change, false); });
         actions.append(unstageButton);
@@ -3232,7 +3242,7 @@ async function openGitBlame(change) {
   host.replaceChildren();
   const loading = document.createElement("div");
   loading.className = "empty-state compact";
-  loading.textContent = "Loading local line history…";
+  setLabel(loading, "Loading local line history…");
   host.append(loading);
   $("#git-blame-summary").textContent = change.path;
   $("#git-blame-dialog").showModal();
@@ -3244,7 +3254,7 @@ async function openGitBlame(change) {
     if (!snapshot.lines.length) {
       const empty = document.createElement("div");
       empty.className = "empty-state compact";
-      empty.textContent = "This file has no lines to attribute.";
+      setLabel(empty, "This file has no lines to attribute.");
       host.append(empty);
       return;
     }
@@ -3292,7 +3302,7 @@ async function openGitHistory() {
   $("#git-history-entries").replaceChildren();
   const loading = document.createElement("div");
   loading.className = "empty-state compact";
-  loading.textContent = "Loading local commit history…";
+  setLabel(loading, "Loading local commit history…");
   $("#git-history-entries").append(loading);
   $("#git-history-dialog").showModal();
   try {
@@ -3302,7 +3312,7 @@ async function openGitHistory() {
     if (!snapshot.commits.length) {
       const empty = document.createElement("div");
       empty.className = "empty-state compact";
-      empty.textContent = "This repository has no commits yet.";
+      setLabel(empty, "This repository has no commits yet.");
       host.append(empty);
       return;
     }
@@ -3464,11 +3474,11 @@ function updateAgentReviewActions() {
   $("#agent-apply").disabled = actionBusy || !project || !agentPreviewResult?.valid || !allAccepted || dirtySources;
   $("#agent-preview-content").querySelectorAll("input[type='checkbox']").forEach((checkbox) => { checkbox.disabled = actionBusy; });
   if (!project) {
-    $("#agent-accept-summary").textContent = "Open a project before reviewing proposals.";
+    setLabel($("#agent-accept-summary"), "Open a project before reviewing proposals.");
   } else if (dirtySources) {
-    $("#agent-accept-summary").textContent = "Save all changed source buffers, then load a fresh preview.";
+    setLabel($("#agent-accept-summary"), "Save all changed source buffers, then load a fresh preview.");
   } else if (!paths.length) {
-    $("#agent-accept-summary").textContent = "Accept each changed source path to enable apply.";
+    setLabel($("#agent-accept-summary"), "Accept each changed source path to enable apply.");
   } else {
     const acceptedCount = paths.filter((path) => agentAcceptedPaths.has(path)).length;
     $("#agent-accept-summary").textContent = acceptedCount + " of " + paths.length + " changed source paths accepted";
@@ -3480,13 +3490,13 @@ function renderAgentReview() {
   status.dataset.kind = agentReviewError ? "error" : agentPreviewResult?.valid || agentReviewNotice ? "success" : "";
   if (agentReviewError) status.textContent = agentReviewError;
   else if (agentReviewNotice) status.textContent = agentReviewNotice;
-  else if (agentAuditLoading && !agentPreviewResult) status.textContent = "Loading local agent audit history…";
+  else if (agentAuditLoading && !agentPreviewResult) setLabel(status, "Loading local agent audit history…");
   else if (agentAuditError && !agentPreviewResult) status.textContent = "Audit unavailable: " + agentAuditError;
   else if (agentPreviewResult?.valid) {
     const targets = Array.isArray(agentPreviewResult.validatedTargets) ? agentPreviewResult.validatedTargets.join(", ") : "configured targets";
     status.textContent = "Validated " + (agentPreviewResult.proposalSchemaVersion || "agent proposal") + " for " + targets + ". Preview is write-free.";
-  } else if (project) status.textContent = "Load a saved UC agent proposal JSON file to review its changes.";
-  else status.textContent = "Open a project, then load a saved UC agent proposal JSON file.";
+  } else if (project) setLabel(status, "Load a saved UC agent proposal JSON file to review its changes.");
+  else setLabel(status, "Open a project, then load a saved UC agent proposal JSON file.");
 
   const proposalPath = $("#agent-proposal-path");
   proposalPath.textContent = agentProposalPath || "";
@@ -3497,7 +3507,7 @@ function renderAgentReview() {
   if (!agentPreviewResult?.valid) {
     const empty = document.createElement("div");
     empty.className = "empty-state compact";
-    empty.textContent = "The validated proposal diff will appear here.";
+    setLabel(empty, "The validated proposal diff will appear here.");
     previewHost.append(empty);
   } else {
     const meta = document.createElement("div");
@@ -3549,7 +3559,7 @@ function renderAgentReview() {
   if (agentAuditLoading && !agentAuditResult) {
     const loading = document.createElement("div");
     loading.className = "empty-state compact";
-    loading.textContent = "Loading audit history…";
+    setLabel(loading, "Loading audit history…");
     auditHost.append(loading);
   } else if (agentAuditError) {
     const error = document.createElement("div");
@@ -3874,7 +3884,7 @@ function scheduleLiveValidation(docEntry, delay = splitEnabled ? splitWait : 400
     $("#preview-warning").hidden = true;
     sidePreview.pending();
     showPlanStatus();
-    if (documents.get(activeKey)?.kind === "output") $("#dirty-indicator").textContent = previewState;
+    if (documents.get(activeKey)?.kind === "output") setLabel($("#dirty-indicator"), previewState);
   }
   if (autoGenerateEnabled && autoGenerationPending) {
     window.clearTimeout(autoGenerationTimer);
@@ -4180,11 +4190,12 @@ function renderTree() {
   tree.replaceChildren();
   if (!project) {
     tree.innerHTML = '<div class="empty-state">Choose a UC project folder to see its source and generated files.</div>';
+    bindTemplate(tree);
     return;
   }
   const sourceHeading = document.createElement("div");
   sourceHeading.className = "tree-section";
-  sourceHeading.textContent = "UC SOURCE";
+  setLabel(sourceHeading, "UC SOURCE");
   tree.append(sourceHeading);
   appendPathTree(tree, project.files, "source", (path) => {
     const item = document.createElement("button");
@@ -4197,7 +4208,7 @@ function renderTree() {
     }
     const icon = document.createElement("span");
     icon.className = "file-icon uc-icon";
-    icon.textContent = "U";
+    setLabel(icon, "U");
     const label = document.createElement("span");
     label.className = "tree-label";
     label.textContent = path.replaceAll("\\", "/").split("/").at(-1);
@@ -4213,7 +4224,7 @@ function renderTree() {
   });
   const outputHeading = document.createElement("div");
   outputHeading.className = "tree-section output-section-heading";
-  outputHeading.textContent = "GENERATED PREVIEW";
+  setLabel(outputHeading, "GENERATED PREVIEW");
   tree.append(outputHeading);
   const outputsByPath = new Map(displayedOutputs().map((output) => [output.path, output]));
   appendPathTree(tree, [...outputsByPath.keys()], "output", (path) => {
@@ -4354,7 +4365,7 @@ function showPlanStatus() {
   const label = $("#live-plan-status");
   if (!label) return;
   label.hidden = !previewState && !liveOutputs;
-  label.textContent = previewState || "Unsaved changes";
+  setLabel(label, previewState || "Unsaved changes");
 }
 
 function refreshLivePlan() {
@@ -4394,7 +4405,7 @@ function refreshLivePlan() {
     row.append(card, diff);
     list.append(row);
   }
-  if (liveOutputs && !changes.length) list.textContent = "Generated code matches the saved plan.";
+  if (liveOutputs && !changes.length) setLabel(list, "Generated code matches the saved plan.");
   for (const card of document.querySelectorAll("#generation-plan button[data-output]")) {
     card.disabled = absent.has(card.dataset.output);
   }
@@ -4477,7 +4488,7 @@ async function reviewNative(native, action = "apply") {
         const diff = document.createElement("button");
         diff.type = "button";
         diff.className = "button button-secondary";
-        diff.textContent = "Compare";
+        setLabel(diff, "Compare");
         diff.onclick = async () => {
           try {
             const { compare } = await import("./compare.js");
@@ -4494,7 +4505,7 @@ async function reviewNative(native, action = "apply") {
       apply.onclick = () => {
         if (accepted.size !== paths.length) return;
         if (!reverseReady(workspace)) {
-          status.textContent = "The workspace is busy or has unsaved changes. Close this review, save and try again.";
+          setLabel(status, "The workspace is busy or has unsaved changes. Close this review, save and try again.");
           return;
         }
         dialog.close();
@@ -4658,7 +4669,7 @@ function reverseButton(host, mode, text, run) {
   button.type = "button";
   button.className = "button button-secondary";
   button.dataset.reverse = mode;
-  button.textContent = text;
+  button.textContent = uiText(text);
   button.onclick = run;
   host.append(button);
 }
@@ -4667,9 +4678,10 @@ function renderPlan() {
   const host = $("#generation-plan");
   host.replaceChildren();
   if (!project) {
-    $("#plan-state").textContent = "No project";
+    setLabel($("#plan-state"), "No project");
     $("#plan-state").className = "state-pill";
     host.innerHTML = '<div class="empty-state">Generated output paths, contents, and ownership conflicts appear here before writing.</div>';
+    bindTemplate(host);
     return;
   }
   const obsolete = Array.isArray(project.obsolete) ? project.obsolete : [];
@@ -4677,7 +4689,7 @@ function renderPlan() {
     + obsolete.filter((output) => output.status === "conflict" || typeof output.conflict === "string").length;
   const stale = project.outputs.filter((output) => output.status === "stale");
   const pill = $("#plan-state");
-  pill.textContent = conflicts ? `${conflicts} conflict${conflicts === 1 ? "" : "s"}` : !project.plan_valid ? "Fix diagnostics" : stale.length ? "Needs update" : "Write-free";
+  pill.textContent = conflicts && document.documentElement.lang === "de" ? conflicts + (conflicts === 1 ? " Konflikt" : " Konflikte") : conflicts ? `${conflicts} conflict${conflicts === 1 ? "" : "s"}` : uiText(!project.plan_valid ? "Fix diagnostics" : stale.length ? "Needs update" : "Write-free");
   pill.className = `state-pill ${conflicts ? "conflict-pill" : !project.plan_valid ? "invalid-pill" : stale.length ? "stale-pill" : "clean-pill"}`;
   const label = document.createElement("div");
   label.id = "live-plan-status";
@@ -4687,7 +4699,7 @@ function renderPlan() {
   const saved = document.createElement("div");
   saved.className = "plan-note";
   saved.setAttribute("role", "status");
-  saved.textContent = project.diskNotice || "Saved plan · conflicts checked on disk";
+  saved.textContent = project.diskNotice || uiText("Saved plan · conflicts checked on disk");
   host.append(label, changes, saved);
   if (project.framework) {
     const next = project.framework === "flask" ? "fastapi" : "flask";
@@ -4766,12 +4778,12 @@ function renderPlan() {
   if (!project.outputs.length && !obsolete.length) {
     const empty = document.createElement("div");
     empty.className = "empty-state compact";
-    empty.textContent = project.plan_valid ? "No generated files were planned." : "Saved sources have compiler errors.";
+    empty.textContent = uiText(project.plan_valid ? "No generated files were planned." : "Saved sources have compiler errors.");
     host.append(empty);
   }
   const note = document.createElement("div");
   note.className = "plan-note";
-  note.textContent = "Preview does not write files or execute project code.";
+  setLabel(note, "Preview does not write files or execute project code.");
   host.append(note);
   refreshLivePlan();
 }
@@ -4934,7 +4946,7 @@ async function requestCloseDocument(key) {
     return;
   }
   pendingCloseKey = key;
-  $("#close-tab-note").textContent = missing ? missingNote : "This tab has unsaved changes. Save them before closing, or discard the in-memory edits.";
+  setLabel($("#close-tab-note"), missing ? missingNote : "This tab has unsaved changes. Save them before closing, or discard the in-memory edits.");
   $("#close-tab-save").disabled = missing;
   $("#close-tab-path").textContent = docEntry.path;
   $("#close-tab-dialog").showModal();
@@ -4993,17 +5005,19 @@ async function prepareClosePrompt(action, resolve) {
   const isClosingApp = action === "Closing UC Studio";
   const missing = dirtySources.some(entry => entry.diskStatus === "unavailable");
   $("#unsaved-workspace-save").disabled = missing;
-  $("#unsaved-workspace-message").textContent = missing ? missingNote + " Discard applies to every file listed." : isClosingApp
-    ? "UC Studio is closing. Save these changed source files or discard their unsaved edits before quitting."
+  $("#unsaved-workspace-message").textContent = missing ? uiText(missingNote) + " " + uiText("Discard applies to every file listed.") : isClosingApp
+    ? uiText("UC Studio is closing. Save these changed source files or discard their unsaved edits before quitting.")
+    : document.documentElement.lang === "de"
+      ? uiText(action) + " werden die aktuellen Tabs geschlossen. Speichere oder verwirf zuerst die Änderungen."
     : `${action} will close the current editor tabs. Save or discard these changed source files first.`;
-  $("#unsaved-workspace-save").textContent = isClosingApp ? "Save and quit" : "Save and continue";
-  $("#unsaved-workspace-discard").textContent = isClosingApp ? "Discard and quit" : "Discard and continue";
-  $("#unsaved-workspace-cancel").textContent = isClosingApp ? "Stay in UC Studio" : "Stay here";
+  setLabel($("#unsaved-workspace-save"), isClosingApp ? "Save and quit" : "Save and continue");
+  setLabel($("#unsaved-workspace-discard"), isClosingApp ? "Discard and quit" : "Discard and continue");
+  setLabel($("#unsaved-workspace-cancel"), isClosingApp ? "Stay in UC Studio" : "Stay here");
   const list = $("#unsaved-workspace-files");
   list.replaceChildren();
   for (const docEntry of dirtySources) {
     const item = document.createElement("li");
-    item.textContent = docEntry.path + (docEntry.diskStatus === "unavailable" ? " · unavailable" : "");
+    item.textContent = docEntry.path + (docEntry.diskStatus === "unavailable" ? (document.documentElement.lang === "de" ? " · nicht verfügbar" : " · unavailable") : "");
     list.append(item);
   }
   $("#unsaved-workspace-dialog").showModal();
@@ -5087,9 +5101,10 @@ function closeDocument(key) {
   if (editorView) editorView.destroy();
   editorView = null;
   editorHost.innerHTML = '<div class="welcome-screen"><div class="welcome-kicker">WORKSPACE READY</div><h1>No file open.</h1><p>Choose a source or generated preview in Explorer, or search with Ctrl/Cmd+P.</p><button id="empty-quick-open" class="button button-primary">Quick open</button></div>';
+  bindTemplate(editorHost);
   $("#empty-quick-open").addEventListener("click", openQuickOpen);
-  $("#active-path").textContent = "No file open";
-  $("#dirty-indicator").textContent = "";
+  setLabel($("#active-path"), "No file open");
+  setLabel($("#dirty-indicator"), "");
   $("#dirty-indicator").className = "";
   $(".language-tab[data-language='uc']").classList.remove("selected");
   $(".language-tab[data-language='target']").classList.remove("selected");
@@ -5171,7 +5186,7 @@ function activateDocument(key) {
   activeKey = key;
   revealDocumentInTree(docEntry);
   $("#active-path").textContent = docEntry.path;
-  $("#dirty-indicator").textContent = docEntry.dirty ? "Unsaved" : docEntry.kind === "output" ? previewLabel(docEntry) : "";
+  setLabel($("#dirty-indicator"), docEntry.dirty ? "Unsaved" : docEntry.kind === "output" ? previewLabel(docEntry) : "");
   $("#dirty-indicator").className = docEntry.dirty ? "unsaved-label" : "";
   $(".language-tab[data-language='uc']").classList.toggle("selected", docEntry.kind === "source");
   $(".language-tab[data-language='target']").classList.toggle("selected", docEntry.kind === "output");
@@ -5289,7 +5304,7 @@ function activateDocument(key) {
           if (currentReferenceResults) clearReferenceResults();
           if (!wasDirty || !diagnosticsInvalidated || !liveDiagnostics) clearLiveDiagnostics();
           if (wasDirty !== docEntry.dirty) {
-            $("#dirty-indicator").textContent = docEntry.dirty ? "Unsaved" : "";
+            setLabel($("#dirty-indicator"), docEntry.dirty ? "Unsaved" : "");
             $("#dirty-indicator").className = docEntry.dirty ? "unsaved-label" : "";
             renderFileTabs();
             updateActions();
@@ -5521,7 +5536,7 @@ async function saveSourceDocument(docEntry) {
     scheduleWorkspaceSessionSave();
     scheduleRecoverySnapshot();
     scheduleLiveValidation(docEntry, 0);
-    if (activeKey === docEntry.key) $("#dirty-indicator").textContent = docEntry.dirty ? "Changed during save" : "Saved";
+    if (activeKey === docEntry.key) setLabel($("#dirty-indicator"), docEntry.dirty ? "Changed during save" : "Saved");
     const message = docEntry.dirty
       ? `${docEntry.path} changed while saving. Save it again before continuing.`
       : report.history_warning
@@ -5777,7 +5792,7 @@ async function loadProject(path, savedSession = null, startup = false) {
 }
 
 function showEditorTarget() {
-  const label = project.targets?.length > 1 ? "Editor target" : "Target";
+  const label = uiText(project.targets?.length > 1 ? "Editor target" : "Target");
   const framework = project.framework === "fastapi" ? " · FastAPI" : project.framework === "flask" ? " · Flask" : "";
   $("#footer-target").textContent = `${label}: ${editorTarget}${framework}`;
 }
@@ -5785,7 +5800,7 @@ function showEditorTarget() {
 function openCreateDialog() {
   $("#new-framework").value = "";
   pendingCreateLocation = null;
-  $("#create-location").textContent = "Choose a parent folder";
+  setLabel($("#create-location"), "Choose a parent folder");
   $("#new-name").value = "my-uc-project";
   $("#new-split-mode").value = "single";
   $("#new-generation").value = "manual";
@@ -5803,9 +5818,9 @@ function refreshCreateTargetChoices() {
   const web = template !== "";
   const note = $("#framework-note");
   note.hidden = !web;
-  note.textContent = template.endsWith("-catalog")
+  note.textContent = uiText(template.endsWith("-catalog")
     ? "Python only, single module. Follow CATALOG.md to create the SQLite database and run the local catalog."
-    : "Python only, single module. Generate first, then follow README.md to install dependencies and run the local API.";
+    : "Python only, single module. Generate first, then follow README.md to install dependencies and run the local API.");
   for (const [selector, value] of [["#new-target", "python"], ["#new-split-mode", "single"]]) {
     const field = $(selector);
     if (web && !field.disabled) field.dataset.previous = field.value;
@@ -5824,7 +5839,7 @@ function refreshCreateTargetChoices() {
     input.disabled = web || isDefault;
     if (web || isDefault) input.checked = false;
     input.closest(".target-choice")?.classList.toggle("default-target", isDefault);
-    input.title = web ? "This template uses Python only." : isDefault ? "This is the default/editor target." : "Add this backend to the project.";
+    input.title = uiText(web ? "This template uses Python only." : isDefault ? "This is the default/editor target." : "Add this backend to the project.");
   });
 }
 
@@ -5862,7 +5877,7 @@ function renderQuickOpenResults(resetIndex = false) {
     quickOpenIndex = -1;
     const empty = document.createElement("div");
     empty.className = "quick-open-empty";
-    empty.textContent = "No matching project files.";
+    setLabel(empty, "No matching project files.");
     results.append(empty);
     return;
   }
@@ -5930,7 +5945,7 @@ function openFindInFiles() {
   projectSearchIndex = 0;
   projectSearchLastQuery = "";
   $("#project-search-submit").disabled = false;
-  $("#project-search-summary").textContent = "Enter text, then press Enter to search. Open unsaved buffers are included.";
+  setLabel($("#project-search-summary"), "Enter text, then press Enter to search. Open unsaved buffers are included.");
   renderProjectSearchResults();
   dialog.showModal();
   $("#project-search-query").focus();
@@ -5941,7 +5956,7 @@ async function searchProjectSources() {
   const query = $("#project-search-query").value;
   if (!project || actionBusy) return;
   if (!query.trim()) {
-    $("#project-search-summary").textContent = "Enter text to search for.";
+    setLabel($("#project-search-summary"), "Enter text to search for.");
     $("#project-search-query").focus();
     return;
   }
@@ -5954,7 +5969,7 @@ async function searchProjectSources() {
     .filter((entry) => entry.kind === "source" && entry.dirty && project.sources.includes(entry.path))
     .map((entry) => [entry.path, entry.text]));
   $("#project-search-submit").disabled = true;
-  $("#project-search-summary").textContent = "Searching included source files…";
+  setLabel($("#project-search-summary"), "Searching included source files…");
   projectSearchMatches = [];
   renderProjectSearchResults();
   try {
@@ -5968,7 +5983,7 @@ async function searchProjectSources() {
     const changedBuffer = Object.entries(openSourceSnapshots).some(([path, text]) => documents.get(`source:${path}`)?.text !== text);
     if (changedBuffer) {
       projectSearchLastQuery = "";
-      $("#project-search-summary").textContent = "A source buffer changed during the search. Search again to refresh the results.";
+      setLabel($("#project-search-summary"), "A source buffer changed during the search. Search again to refresh the results.");
       return;
     }
     projectSearchMatches = Array.isArray(result.matches) ? result.matches : [];
@@ -6131,13 +6146,13 @@ function renderCommandPaletteResults(resetIndex = false) {
   const results = $("#command-palette-results");
   results.replaceChildren();
   const query = $("#command-palette-query").value.trim().toLowerCase();
-  commandPaletteMatches = availableCommands().filter((command) => `${command.label} ${command.category}`.toLowerCase().includes(query));
+  commandPaletteMatches = availableCommands().filter(command => matchesCommand(command, query));
   if (resetIndex) commandPaletteIndex = 0;
   if (!commandPaletteMatches.length) {
     commandPaletteIndex = -1;
     const empty = document.createElement("div");
     empty.className = "quick-open-empty";
-    empty.textContent = "No matching commands.";
+    setLabel(empty, "No matching commands.");
     results.append(empty);
     return;
   }
@@ -6151,10 +6166,10 @@ function renderCommandPaletteResults(resetIndex = false) {
     option.dataset.index = String(index);
     const category = document.createElement("span");
     category.className = "command-category";
-    category.textContent = command.category;
+    category.textContent = uiText(command.category);
     const label = document.createElement("span");
     label.className = "quick-open-path";
-    label.textContent = command.label;
+    label.textContent = uiText(command.label);
     option.append(category, label);
     option.addEventListener("click", () => runPaletteCommand(command));
     results.append(option);
@@ -6511,9 +6526,10 @@ function resetOpenDocuments() {
   if (editorView) editorView.destroy();
   editorView = null;
   renderFileTabs();
-  $("#active-path").textContent = "Welcome";
-  $("#dirty-indicator").textContent = "";
+  setLabel($("#active-path"), "Welcome");
+  setLabel($("#dirty-indicator"), "");
   editorHost.innerHTML = '<div class="welcome-screen"><div class="welcome-kicker">ONE LANGUAGE. EVERY TARGET.</div><h1>Build with UC.</h1><p>Open a local UC project to edit source, inspect diagnostics, and preview generated files.</p><button id="welcome-open" class="button button-primary">Open project</button></div>';
+  bindTemplate(editorHost);
   $("#welcome-open").addEventListener("click", chooseProject);
 }
 
@@ -6597,7 +6613,7 @@ $("#create-dialog").addEventListener("close", () => {
   $("#new-framework").value = "";
   refreshCreateTargetChoices();
   pendingCreateLocation = null;
-  $("#create-location").textContent = "Choose a parent folder";
+  setLabel($("#create-location"), "Choose a parent folder");
 });
 $("#new-source-form").addEventListener("submit", submitNewSource);
 $("#new-source-dismiss").addEventListener("click", () => $("#new-source-dialog").close());
@@ -6652,7 +6668,7 @@ $("#project-search-form").addEventListener("input", () => {
   projectSearchMatches = [];
   projectSearchLastQuery = "";
   $("#project-search-submit").disabled = false;
-  $("#project-search-summary").textContent = "Press Enter or choose Search to search included UC source files.";
+  setLabel($("#project-search-summary"), "Press Enter or choose Search to search included UC source files.");
   renderProjectSearchResults();
 });
 $("#command-palette-query").addEventListener("input", () => renderCommandPaletteResults(true));

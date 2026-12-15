@@ -738,3 +738,14 @@ body:has(.compact.app-shell) { min-width: 0; }
   #appearance .modal-actions { position: sticky; bottom: -12px; padding: 8px 0; background: var(--surface-raised); }
   #appearance pre { max-height: 18vh; margin: 8px 0; }
 }
+
+#ui-language { font: inherit; font-size: 11px; color: var(--text); background: var(--surface-raised); border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; }
+.top-actions { white-space: nowrap; }
+:lang(de) .command-category { width: 100px; flex-basis: 100px; }
+:lang(de) .panel-heading { letter-spacing: .025em; padding-inline: 8px; }
+:lang(de) .modal-actions { flex-wrap: wrap; }
+:lang(de) .modal-actions button { min-height: 30px; height: auto; }
+:lang(de) .topbar { gap: 12px; }
+:lang(de) .top-actions { gap: 5px; }
+:lang(de) .top-actions .button { padding-inline: 8px; }
+:lang(de) .plan-content > .button { height: auto; min-height: 30px; white-space: normal; }

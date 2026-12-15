@@ -1,3 +1,4 @@
+import { translate as uiText } from "./i18n.js";
 const key = "uc-studio:recent-projects:v1";
 const limit = 20;
 const maxPinned = 5;
@@ -100,11 +101,11 @@ export function recentDialog(dialog, history, current, load, browse) {
     const matches = history.list(query.value);
     results.replaceChildren();
     clear.disabled = !history.list().some(item => !item.pinned);
-    note.textContent = history.warning || "Removing an entry only changes this list. Project files stay on disk.";
+    note.textContent = history.warning || uiText("Removing an entry only changes this list. Project files stay on disk.");
     if (!matches.length) {
       const empty = document.createElement("p");
       empty.className = "quick-open-empty";
-      empty.textContent = query.value.trim() ? "No projects match this search." : "Open or create a project to see it here.";
+      empty.textContent = query.value.trim() ? uiText("No projects match this search.") : uiText("Open or create a project to see it here.");
       results.append(empty);
     }
     for (const item of matches) {
@@ -120,7 +121,7 @@ export function recentDialog(dialog, history, current, load, browse) {
       const path = document.createElement("span");
       path.textContent = item.root;
       const detail = document.createElement("small");
-      detail.textContent = [open.disabled && "Current", item.pinned && "Pinned",
+      detail.textContent = [open.disabled && uiText("Current"), item.pinned && uiText("Pinned"),
         ...item.targets, item.open_files.length && (item.open_files.length + (item.open_files.length === 1 ? " tab" : " tabs"))]
         .filter(Boolean).join(" · ");
       open.append(name,detail,path);
@@ -128,11 +129,11 @@ export function recentDialog(dialog, history, current, load, browse) {
       const pin = document.createElement("button");
       pin.type = "button";
       pin.className = "button button-quiet recent-pin";
-      pin.textContent = item.pinned ? "Unpin" : "Pin";
+      pin.textContent = item.pinned ? uiText("Unpin") : uiText("Pin");
       pin.setAttribute("aria-label",pin.textContent + " " + item.name);
       pin.onclick = () => {
         if (!history.pin(item.root)) {
-          note.textContent = "Up to five projects can be pinned. Unpin one first.";
+          note.textContent = uiText("Up to five projects can be pinned. Unpin one first.");
           return;
         }
         render();
@@ -141,8 +142,8 @@ export function recentDialog(dialog, history, current, load, browse) {
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "button button-quiet recent-remove";
-      remove.textContent = "Remove";
-      remove.setAttribute("aria-label","Remove " + item.name + " from recent projects");
+      remove.textContent = uiText("Remove");
+      remove.setAttribute("aria-label",document.documentElement.lang === "de" ? item.name + " aus der Liste entfernen" : "Remove " + item.name + " from recent projects");
       remove.onclick = () => { history.forget(item.root); render(); query.focus(); };
       row.append(open,pin,remove);
       results.append(row);

@@ -1,3 +1,4 @@
+import { bindTemplate, setLabel } from "./i18n.js";
 import { keymap, runScopeHandlers } from "@codemirror/view";
 import {
   SearchQuery, closeSearchPanel, findNext, findPrevious, getSearchQuery,
@@ -49,6 +50,7 @@ function createPanel(view) {
       <button name="all">Replace all</button>
     </div>
     <output role="status" aria-live="polite"></output>`;
+  bindTemplate(dom);
   const field = name => dom.querySelector(`[name="${name}"]`);
   const status = dom.querySelector("output");
   const input = field("search");
@@ -69,7 +71,7 @@ function createPanel(view) {
     replaceRow.hidden = state.readOnly;
     const invalid = Boolean(query.search && !query.valid);
     input.setAttribute("aria-invalid", String(invalid));
-    status.textContent = invalid ? "Invalid regular expression" : "";
+    setLabel(status, invalid ? "Invalid regular expression" : "");
     for (const name of ["prev", "next", "one", "all"]) field(name).disabled = !query.valid;
   }
   dom.addEventListener("input", () => {
@@ -82,7 +84,7 @@ function createPanel(view) {
   function run(action) {
     if (!getSearchQuery(view.state).valid) return;
     const result = action(view);
-    status.textContent = typeof result === "string" ? result : result ? "" : "No matches";
+    setLabel(status, typeof result === "string" ? result : result ? "" : "No matches");
   }
   field("prev").onclick = () => run(findPrevious);
   field("next").onclick = () => run(findNext);

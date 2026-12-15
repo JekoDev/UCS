@@ -1,3 +1,4 @@
+import { setLabel, translate as uiText } from "./i18n.js";
 import { EditorState } from "@codemirror/state";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { EditorView, lineNumbers, highlightActiveLine } from "@codemirror/view";
@@ -104,7 +105,7 @@ export function createSidePreview(panel, picker, status, host, jump) {
         }),
       });
       void highlightPreview(instance, previewTarget(file), () => instance === view)
-        .catch(() => { if (view === instance) status.textContent = "Plain text"; });
+        .catch(() => { if (view === instance) setLabel(status, "Plain text"); });
       const main = text.search(/^(?:def |function |fn )(?:_uc_fn_\w+_)?main\(/m);
       if (main > 0) instance.dispatch({ effects: EditorView.scrollIntoView(main, { y: "center" }) });
       return;
@@ -151,7 +152,7 @@ export function createSidePreview(panel, picker, status, host, jump) {
       choices.clear();
     },
     pending() {
-      if (!panel.hidden && status.textContent !== "Updating…") status.textContent = "Updating…";
+      if (!panel.hidden && status.textContent !== uiText("Updating…")) setLabel(status, "Updating…");
     },
     follow(next) {
       if (panel.hidden || files.length < 2) return;
@@ -172,7 +173,7 @@ export function createSidePreview(panel, picker, status, host, jump) {
       files = next;
       if (!files.some(file => file.path === choices.get(target))) choices.delete(target);
       picker.disabled = files.length < 2;
-      status.textContent = label || (files.length ? "Saved" : "No preview available");
+      setLabel(status, label || (files.length ? "Saved" : "No preview available"));
       selectFile();
     },
   };

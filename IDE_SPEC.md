@@ -1,5 +1,15 @@
 # UC Studio specification baseline
 
+## Interface language
+
+Choose **English** or **Deutsch** in the top bar. The current profile remembers the choice, independently of project and theme. English is the default when preferences are missing or invalid. A storage failure leaves the choice active for the session and shows a warning.
+
+German covers the main workspace controls, static dialogs, project creation, common unsaved-file decisions, appearance settings, editor search and command palette. Search commands using either English or German while German is active. The language switch updates the document language and accessible names without reloading open editors.
+
+Translation is partial. Some generated status messages, detailed Git and migration workflows, debugger output and third-party controls still use English. Compiler diagnostics and logs retain their original wording. Language selection never changes UC syntax, generated output, file paths, project names or text supplied by an extension.
+
+The [German catalog](apps/uc-studio/src/de.js) maps English labels to plain text. Bind static markup before inserting project data. Use explicit label bindings for messages that change at runtime. Never pass user data to the translator or use translated text to decide which action to run.
+
 ## Appearance
 
 Open **Appearance** in the top bar or command palette, even with no project open. Preview LeafyPaw (default), Dark, Light, High contrast, or a Custom palette based on Light or Dark. Changing the custom base resets the accent and keyword colours to the corresponding preset. Custom colours require a contrast ratio of at least 4.5 against the working surfaces and primary button foreground. The preview keeps the last valid colours while a value is invalid. This check covers specified colour pairs only.

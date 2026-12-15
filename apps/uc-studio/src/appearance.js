@@ -1,3 +1,4 @@
+import { bindTemplate, translate as uiText } from "./i18n.js";
 import { zoomQueue, zoomSteps, nextZoom } from "./interface-zoom.js";
 
 // Ordered by role. LeafyPaw retains the original per-element shades via CSS fallbacks.
@@ -131,6 +132,7 @@ export function setupAppearance(setScale, notify) {
         <button type="button" class="button button-secondary" data-cancel>Cancel</button>
         <button type="submit" class="button button-primary">Apply</button></div>
     </form>`;
+    bindTemplate(dialog);
     const form = dialog.querySelector("form");
     const control = name => form.elements.namedItem(name);
     const status = form.querySelector("[role=status]");
@@ -139,10 +141,10 @@ export function setupAppearance(setScale, notify) {
       try {
         const value = appearance({ ...Object.fromEntries(new FormData(form)), size:control("size").valueAsNumber, zoom:Number(control("zoom").value) });
         apply(value);
-        scale(value.zoom).catch(() => { status.textContent = "Could not preview interface zoom."; });
-        status.textContent = "Live preview · Applies to this Studio profile.";
+        scale(value.zoom).catch(() => { status.textContent = uiText("Could not preview interface zoom."); });
+        status.textContent = uiText("Live preview · Applies to this Studio profile.");
         return value;
-      } catch (error) { status.textContent = error.message; }
+      } catch (error) { status.textContent = uiText(error.message); }
     }
     function fill(settings) {
       for (const [k,v] of Object.entries(settings)) control(k).value = v;
@@ -164,9 +166,9 @@ export function setupAppearance(setScale, notify) {
       const value = preview();
       if (!value) return;
       try { if (!await scale(value.zoom) || !dialog.open) return; }
-      catch { status.textContent = "Could not apply interface zoom."; return; }
+      catch { status.textContent = uiText("Could not apply interface zoom."); return; }
       try { localStorage.setItem(key,JSON.stringify(value)); }
-      catch { status.textContent = "Could not save appearance in this profile."; return; }
+      catch { status.textContent = uiText("Could not save appearance in this profile."); return; }
       saved = value;
       desired = saved.zoom;
       dialog.close();
