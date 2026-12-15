@@ -1,5 +1,7 @@
 # Test plan
 
+In both live catalogs, race two updates against one snapshot. Require a single winner, reject stale deletes and repeated deletes, and verify tag cleanup. Test a duplicate-name rollback, a missing replacement, an unauthorized delete and keys above 2^53. In the browser, cancel deletion before confirming it on the last page.
+
 Check dbKeys limits, literal model names, argument types, grants and unsupported targets. Test both HTTP adapters with sparse keys above 2^53, a deleted cursor, an empty table and a final page of exactly 20 records.
 
 For the isolated Windows WebView2 catalog checks, set UC_PREVIEW_CATALOG=1 for `npm run test:preview:windows` in apps/uc-studio. The default suite also exercises the catalog choices after the API wizard scenarios. Check generated routes, a clean session on exit and absence of an implicit database.

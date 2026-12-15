@@ -99,7 +99,7 @@ with serve(app, framework) as port:
 
     assert request("POST", {"first": True, "after": "0"}, None, "/api/products/page")[0] == 401
     assert request("POST", {"first": False, "after": "9223372036854775808"}, path="/api/products/page")[0] == 400
-    assert paged() == {"items": [], "more": False, "cursor": "0"}
+    assert paged() == {"items": [], "keys": [], "more": False, "cursor": "0"}
     assert request() == (200, {"message": []})
     assert request("POST", product) == (200, {"message": product})
     assert request("POST", product) == (409, {"error": "Catalog conflict"})
@@ -110,6 +110,34 @@ with serve(app, framework) as port:
     status, page = request()
     assert status == 200 and len(page["message"]) == 5
     assert {row["name"] for row in page["message"]} == {product["name"], "0", "1", "2", "3"}
+    original = paged()
+    assert len(original["keys"]) == 5
+    assert original["items"] == page["message"]
+    assert request("POST", {"name": "Editable", "tags": ["first"]})[0] == 200
+    snapshot = paged()
+    key, expected = snapshot["keys"][-1], snapshot["items"][-1]
+    stale = {"key": key, "expected": expected}
+    update = "/api/products/update"
+    delete = "/api/products/delete"
+    assert request("POST", stale, path=update)[0] == 400
+    assert request("POST", stale, None, delete)[0] == 401
+    assert request("POST", {**stale, "replacement": product}, path=update)[0] == 409
+    assert paged() == snapshot
+    def race(name):
+        replacement = {"name": name, "tags": ["a,b", "green", "green"]}
+        return request("POST", {**stale, "replacement": replacement}, path=update)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(race, ["Spring", "Autumn"]))
+    assert sorted(status for status, _ in results) == [200, 409], results
+    winner = next(body["message"] for status, body in results if status == 200)
+    assert request("POST", stale, path=delete)[0] == 409
+    assert paged()["items"][-1] == winner
+    assert paged()["keys"][-1] == key
+    removal = {"key": key, "expected": winner}
+    assert request("POST", removal, path=delete) == (200, {"message": winner})
+    assert request("POST", removal, path=delete)[0] == 409
+    assert request("POST", {**removal, "replacement": expected}, path=update)[0] == 409
+    assert paged() == original
     # Sparse keys beyond the JavaScript safe integer range must survive the round trip.
     base = 2**53 + 1
     with closing(sqlite3.connect(database)) as db:
@@ -119,8 +147,8 @@ with serve(app, framework) as port:
         first_page = paged()
         assert first_page["items"][:5] == page["message"]
         assert first_page["more"] and first_page["cursor"] == str(base + 28)
-        db.execute('DELETE FROM uc_model_Product WHERE "uc$key" = ?', (base + 28,))
-        db.commit()
+        assert first_page["keys"][-1] == first_page["cursor"]
+        assert request("POST", {"key": first_page["cursor"], "expected": first_page["items"][-1]}, path=delete)[0] == 200
         seen = list(first_page["items"])
         current = first_page
         for _ in range(6):

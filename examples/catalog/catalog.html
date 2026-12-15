@@ -34,6 +34,21 @@
 </nav>
 <ul id="products"></ul>
 </section>
+<dialog id="editor" aria-labelledby="edit-title">
+<form id="edit-form" autocomplete="off">
+<h2 id="edit-title">Edit product</h2>
+<p id="remove-warning" hidden></p>
+<fieldset id="fields">
+<label for="edit-name">Name</label>
+<input id="edit-name" required maxlength="120">
+<h3>Tags</h3>
+<div id="edit-tags"></div>
+<button id="add-tag" class="quiet" type="button">Add tag</button>
+</fieldset>
+<p id="edit-error" role="alert" hidden></p>
+<div class="row"><button id="cancel" class="quiet" type="button">Cancel</button><button id="apply">Save changes</button></div>
+</form>
+</dialog>
 </main>
 </body>
 </html>

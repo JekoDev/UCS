@@ -2,6 +2,8 @@
 
 ## Unreleased SQLite support
 
+The catalog starter supports editing products and individual tags, confirming deletions and detecting conflicting changes.
+
 Added dbKeys for ordered SQLite key reads and Previous and Next buttons in the catalog starter.
 
 Studio now offers both SQLite product catalogs under New project with a reminder to open CATALOG.md in the project folder.

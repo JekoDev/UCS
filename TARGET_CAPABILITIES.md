@@ -1,5 +1,7 @@
 # Target capabilities
 
+The local Flask and FastAPI catalog starters use UC dbUpdate and dbDelete with a key and an expected product snapshot. The demo retains its single shared token and has no per-user permissions.
+
 Single-module Python supports ordered primary key pages via dbKeys. JavaScript, Rust and function-split outputs reject database calls with UC3004.
 
 Studio and CLI project creation support the SQLite catalog (`--template catalog`) for Flask and FastAPI with the single-file Python target. The browser assets and host are starter files owned by the project. Database creation, dependency installation and execution remain explicit.

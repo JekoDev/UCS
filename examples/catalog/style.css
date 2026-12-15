@@ -29,3 +29,18 @@ li{padding:18px 0;border-top:1px solid #35443e;overflow-wrap:anywhere}
 li span{color:#b6d59d;font-size:14px;display:inline-block;padding:3px 10px;background:#233329;border-radius:6px;margin:8px 8px 0 0;max-width:100%}
 small{margin-left:6px}
 @media(max-width:480px){form{padding:16px}#connect button{width:100%}.row h2{width:100%}}
+
+dialog{padding:0;width:min(480px,94vw);background:#1b2421;color:inherit;border:1px solid #53675c;border-radius:16px}
+dialog::backdrop{background:#070b0dcc}
+dialog form{margin:0;border:0}
+dialog p{margin:0;overflow-wrap:anywhere}
+fieldset{min-width:0;padding:0;margin:6px 0;border:none}
+fieldset input{margin-top:5px}
+fieldset h3{margin:14px 0 0;font-size:16px}
+#edit-tags .row{flex-wrap:nowrap;gap:6px}
+#add-tag{margin:10px 0}
+#edit-error,.quiet.danger{color:#ffb397}
+#apply.danger{background:#ffb397}
+#edit-form>.row{justify-content:flex-end}
+li .row{margin-top:12px;gap:8px}
+li button{padding:8px 14px}

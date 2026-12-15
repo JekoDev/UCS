@@ -1,5 +1,7 @@
 # UC progress
 
+Both catalog starters support editing and deleting products and their tags. Conflicting writes return HTTP 409. The client asks for confirmation before deleting.
+
 The local catalog now pages through SQLite products using dbKeys. The browser keeps cursors as decimal strings and can navigate past the first 100 rows.
 
 The development CLI now creates a working local catalog with `uc project init demo --framework flask --template catalog` or the equivalent FastAPI command. Follow CATALOG.md in the new directory. In Studio, choose either SQLite product catalog in New project.

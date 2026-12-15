@@ -1,5 +1,7 @@
 # Framework adapter system
 
+The catalog starter returns one decimal string key per product in page order. Its update and delete handlers use explicit transaction scopes and compare the prior product value. The host maps stale or missing products and duplicate names to HTTP 409. This is a local example policy.
+
 The optional init argument `--template catalog` requires exactly one supported web framework. Preserve the regular adapter scaffold and project format. Replace the initial UC source, add catalog_host.py, catalog.html, catalog.js, style.css and CATALOG.md, and extend Git exclusions. Reject layout conflicts before directory creation. Framework switches preserve these project-owned assets. Do not initialize a database, run Python or install dependencies during init.
 
 ## Flask and FastAPI pilot

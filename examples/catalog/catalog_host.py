@@ -26,6 +26,11 @@ def configure(database, token):
                                            write_models={"Product"} if write else ()):
                     yield
                 db.commit()
+            except KeyError as error:
+                db.rollback()
+                if write and error.args and isinstance(error.args[0], tuple) and error.args[0][:1] == ("Product",):
+                    raise uc_db.ConflictError("Product no longer exists") from error
+                raise
             except BaseException:
                 db.rollback()
                 raise
@@ -93,6 +98,8 @@ def configure(database, token):
         ("GET", "/api/products"): scope,
         ("POST", "/api/products/page"): scope,
         ("POST", "/api/products/add"): lambda: scope(write=True),
+        ("POST", "/api/products/update"): lambda: scope(write=True),
+        ("POST", "/api/products/delete"): lambda: scope(write=True),
     })
     return app
 

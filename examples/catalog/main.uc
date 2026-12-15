@@ -25,26 +25,50 @@ model PageRequest {
 
 model ProductPage {
     items: Array<Product>
+    keys: Array<Int>
     more: Bool
     cursor: Int
+}
+
+fn make_page(items: Array<Product>, keys: Array<Int>) -> ProductPage {
+    if (length(keys) == 20) {
+        let last = keys[19];
+        if (length(dbKeys("Product", 1, last)) > 0) {
+            return ProductPage(items, keys, true, last);
+        }
+    }
+    return ProductPage(items, keys, false, 0);
 }
 
 @post("/api/products/page")
 fn product_page(request: PageRequest) -> ProductPage {
     if (request.first) {
-        let keys = dbKeys("Product", 21);
-        let items = dbPage("Product", 20);
-        if (length(keys) > 20) {
-            return ProductPage(items, true, keys[19]);
-        }
-        return ProductPage(items, false, 0);
+        return make_page(dbPage("Product", 20), dbKeys("Product", 20));
     }
-    let next_keys = dbKeys("Product", 21, request.after);
-    let next_items = dbPage("Product", 20, request.after);
-    if (length(next_keys) > 20) {
-        return ProductPage(next_items, true, next_keys[19]);
-    }
-    return ProductPage(next_items, false, 0);
+    return make_page(dbPage("Product", 20, request.after), dbKeys("Product", 20, request.after));
+}
+
+model ProductEdit {
+    key: Int
+    expected: Product
+    replacement: Product
+}
+
+model ProductRemoval {
+    key: Int
+    expected: Product
+}
+
+@post("/api/products/update")
+fn update_product(edit: ProductEdit) -> Product {
+    dbUpdate("Product", edit.key, edit.expected, edit.replacement);
+    return dbGet("Product", edit.key);
+}
+
+@post("/api/products/delete")
+fn delete_product(removal: ProductRemoval) -> Product {
+    dbDelete("Product", removal.key, removal.expected);
+    return removal.expected;
 }
 
 fn main() {}

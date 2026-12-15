@@ -48,6 +48,12 @@ try {
 
 Open [the local catalog](http://127.0.0.1:8000/catalog), connect and add Maple with tags green, leaf. Submit the same name again to see the conflict message. Refresh, disconnect and reconnect to check persistence. Disconnect clears the page's in-memory token but does not revoke it at the server. Stop the process with Ctrl+C. Restart with the same database and a fresh token without repeating initialization.
 
+## Edit and delete products
+
+Choose **Edit** beside a product to rename it or change its tags. Each tag has its own field so commas, duplicates and ordering survive an edit. Choose **Delete** and confirm the product name to remove the product and its tags. Cancel or Escape dismisses the dialog before submission.
+
+To try a conflict, open the same product in two tabs. Save a change in one tab and try saving the other. The second tab keeps its draft visible. Copy any edits you need, cancel and refresh. The check compares the stored key and values. It cannot detect a change that was reverted or an identical row recreated with the same key.
+
 ## Request flow
 
 The catalog host serves three static files without credentials. It checks a bearer token before passing requests to the generated application. The browser sends the token in an Authorization header and displays values as text. The generic /ui explorer does not supply this header.
@@ -55,9 +61,10 @@ The catalog host serves three static files without credentials. It checks a bear
 The startup hook `uc_routes.uc_bind_database_routes` accepts a mapping from exact (method, path) pairs to zero-argument context manager factories. Only declared UC GET and POST routes can be configured. Registration happens once before serving traffic. Handlers without factories use the ambient UC scope, which denies database access by default. The implicit root greeting has no entry in this mapping.
 
 - POST /api/products/page reads a page with no write grant. The browser sends the first-page flag and a decimal string cursor. The host opens one read transaction for dbKeys and dbPage. Next continues after the last visible key. Previous uses the prior cursor. Refresh reads the current page again. Newly added products normally appear on the last page. Disconnect clears navigation history.
-- The PageRequest and ProductPage models also appear in generated SQL. This example only stores Product rows. Use a fresh project and database when trying this version.
+- The PageRequest, ProductPage, ProductEdit and ProductRemoval models also appear in generated SQL. This example only stores Product rows. Use a fresh project and database when trying this version.
 - GET /api/products opens an existing database read-only. UC calls dbPage with a limit of 100.
 - POST /api/products/add validates the body, starts a transaction and explicitly allows writes to Product. UC inserts the row and reads it back. The host commits on normal handler return or rolls back on failure. A duplicate name returns HTTP 409.
+- POST /api/products/update and /api/products/delete require a decimal string key and the expected Product. An update also requires a replacement Product. The host checks both operations in a write transaction. Missing or changed rows and duplicate names return HTTP 409. A successful response contains the updated or removed product.
 - Connections open and close inside the handler thread. Flask and FastAPI share this policy. HTTP delivery happens after commit, so check the catalog before retrying after a network failure.
 
 The handwritten host owns access control, database initialization and transaction policy. The generated OpenAPI document describes UC routes only. It does not describe the host's bearer requirement or additional error responses. Do not expose this development server to the network.
