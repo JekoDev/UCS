@@ -1,5 +1,7 @@
 # Test plan
 
+Check relative TypeScript model imports in sibling and parent folders, direct and inline type aliases, directory index files, missing exports, competing files, invalid dependencies and acyclic records across cyclic module imports. Verify that missing dependencies propagate and that independent modules remain available.
+
 Import TypeScript interfaces and object type aliases with forward references, comments, readonly arrays and quoted keys. Check field order and constructor use on all three targets. Reject partial files, optional fields, methods, unresolved names and cycles. Verify Windows wizard review and creation alongside Python candidates.
 
 Inspect a mixed Python and npm project. Verify scoped package names, all four groups, duplicate keys, ambiguous and unique workspace hints, omitted private references, skipped node_modules and unchanged sources. The Windows wizard must retain the Python draft after selecting a frontend manifest.

@@ -1,6 +1,6 @@
 # Target capabilities
 
-Project inspection reports four npm dependency groups, known declared frameworks and workspace name matches from package.json. It does not evaluate package scripts, install modules, resolve the workspace or convert executable JavaScript and TypeScript. Exported TypeScript interfaces and object type aliases in model-only files can generate immutable UC schema drafts for Python, JavaScript and Rust. The importer maps number to finite Float.
+Project inspection reports four npm dependency groups, known declared frameworks and workspace name matches from package.json. It does not evaluate package scripts, install modules, resolve the workspace or convert executable JavaScript and TypeScript. Exported TypeScript interfaces and object type aliases in model-only files can generate immutable UC schema drafts for Python, JavaScript and Rust. The importer maps number to finite Float and resolves named relative type-only imports among scanned TypeScript modules.
 
 Python project inspection reads common requirements files and uses the selected Python 3.11+ interpreter for standard TOML dependency tables. These declarations are report metadata only. Generated programs for Python, JavaScript and Rust do not install or reference the listed packages automatically.
 

@@ -1092,14 +1092,14 @@ def match_workspaces(files):
 
 TS_TYPES = {"string": "String", "boolean": "Bool", "number": "Float"}
 TS_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
-TS_TOKEN = re.compile(r"""[ \t\n]+|//[^\n]*|/\*.*?\*/|[A-Za-z_][A-Za-z_0-9]*|"[A-Za-z_][A-Za-z_0-9]*"|'[A-Za-z_][A-Za-z_0-9]*'|[{}:;,=<>\[\]?]""", re.S)
+TS_TOKEN = re.compile(r"""[ \t\n]+|//[^\n]*|/\*.*?\*/|[A-Za-z_][A-Za-z_0-9]*|"[A-Za-z_0-9./-]+"|'[A-Za-z_0-9./-]+'|[{}:;,=<>\[\]?]""", re.S)
 TS_RESERVED = set(("any unknown never object symbol bigint null undefined void Array ReadonlyArray "
                    "export import class extends interface type function default enum this new typeof "
                    "declare namespace module string boolean number true false").split())
 
 
 class TypeScriptSchema:
-    """Parse complete, self-contained record modules. Never search executable code for snippets."""
+    """Parse complete record modules. Never search executable code for snippets."""
 
     def __init__(self, source):
         self.tokens = []
@@ -1152,15 +1152,41 @@ class TypeScriptSchema:
         self.check(not readonly or array, "readonly type requires an array")
         return element, array
 
+    def type_import(self, line, imports, records):
+        type_only = self.take("type")
+        self.check(self.take("{"), "expected named type-only imports")
+        bindings = []
+        while True:
+            self.check(type_only or self.take("type"), "value imports require manual review")
+            exported = self.name()
+            local = self.name() if self.take("as") else exported
+            self.check(local not in TS_RESERVED and local not in imports and local not in records,
+                       "reserved or repeated type binding")
+            imports[local] = None
+            bindings.append((local, exported))
+            if not self.take(",") or self.peek() == "}":
+                break
+        self.check(self.take("}") and self.take("from"), "expected type import source")
+        token = self.peek()
+        self.check(token.startswith(("'", '"')), "expected quoted module path")
+        self.index += 1
+        self.check(self.take(";") or not self.peek() or self.tokens[self.index][1] > self.tokens[self.index - 1][1],
+                   "missing import separator")
+        for local, exported in bindings:
+            imports[local] = (line, token[1:-1], exported)
+
     def parse(self):
-        records = {}
+        records, imports = {}, {}
         while self.peek():
             line = self.tokens[self.index][1]
+            if self.take("import"):
+                self.type_import(line, imports, records)
+                continue
             self.check(self.take("export"), "expected an exported record declaration")
             alias = self.take("type")
             self.check(alias or self.take("interface"), "expected interface or object type alias")
             name = self.name()
-            self.check(name not in TS_RESERVED and name not in records, "reserved or repeated record name")
+            self.check(name not in TS_RESERVED and name not in records and name not in imports, "reserved or repeated record name")
             if alias:
                 self.check(self.take("="), "expected object type alias")
             self.check(self.take("{"), "expected a plain record body")
@@ -1180,26 +1206,83 @@ class TypeScriptSchema:
             self.check(self.take(";") or not alias or not self.peek() or
                        self.tokens[self.index][1] > self.tokens[self.index - 1][1], "missing type separator")
             records[name] = (line, "type" if alias else "interface", fields)
-        models, symbols = [], []
+        for name, (line, _, fields) in records.items():
+            for key, (element, _) in fields.items():
+                require(element in TS_TYPES or element in records or element in imports,
+                        f"L{line} unresolved field type in {name}.{key}")
+        return records, imports
+
+
+def typescript_target(path, specifier, inventory):
+    # Resolve exclusively against the scan. No filesystem probes or fallback
+    # to packages outside the chosen root, even for an unused import.
+    if not specifier.startswith(("./", "../")):
+        return None
+    parts = path.split("/")[:-1]
+    segments = specifier.split("/")
+    while segments and segments[0] in (".", ".."):
+        if segments.pop(0) == "..":
+            if not parts:
+                return None
+            parts.pop()
+    if not segments or any(not part or part.startswith(".") for part in segments):
+        return None
+    base = "/".join(parts + segments)
+    if base.endswith(".ts"):
+        return base
+    if base.endswith(".js"):
+        return None if base in inventory else base[:-3] + ".ts"
+    competitors = (".tsx", ".d.ts", ".js", ".jsx", "/package.json", "/index.tsx", "/index.d.ts", "/index.js")
+    if any(base + suffix in inventory for suffix in competitors):
+        return None
+    matches = [p for p in (base + ".ts", base + "/index.ts") if p in inventory]
+    return matches[0] if len(matches) == 1 else None
+
+
+def typescript_models(modules, files):
+    inventory = {item["path"] for item in files}
+    dependents, rejected = {}, {}
+    for path, (item, records, imports) in sorted(modules.items()):
+        links = []
+        for local, (line, specifier, exported) in imports.items():
+            target = typescript_target(path, specifier, inventory)
+            if target == path or target not in modules:
+                rejected[path] = f"L{line} missing, ambiguous or unsupported type module for {local}"
+                break
+            target_records = modules[target][1]
+            if exported not in target_records:
+                rejected[path] = f"L{line} missing exported type {exported}"
+                break
+            dependents.setdefault(target, []).append((path, line, local))
+            links.append(dict(line=line, local=local, name=exported, path=target, targetLine=target_records[exported][0]))
+        if links and path not in rejected:
+            item["typeImports"] = links
+
+    # Propagate failures to importers without recursion. Valid cycles between
+    # modules can exist even when the actual UC model graph is acyclic.
+    pending = list(rejected)
+    while pending:
+        for path, line, local in dependents.get(pending.pop(), []):
+            if path not in rejected:
+                rejected[path] = f"L{line} imported type {local} stays native"
+                pending.append(path)
+
+    models = []
+    for path, (item, records, imports) in sorted(modules.items()):
+        if path in rejected:
+            item["reason"] = rejected[path]
+            item.pop("typeImports", None)
+            continue
+        if not records:
+            continue
+        symbols = []
         for name, (line, kind, fields) in records.items():
             body = []
             for key, (element, array) in fields.items():
-                require(element in TS_TYPES or element in records, f"L{line} unresolved field type in {name}.{key}")
-                mapped = TS_TYPES.get(element, element)
+                mapped = imports[element][2] if element in imports else TS_TYPES.get(element, element)
                 body.append(f"    {key}: " + (f"Array<{mapped}>" if array else mapped))
             models.append("model " + name + " {\n" + "\n".join(body) + "\n}")
             symbols.append(dict(kind=kind, name=name, line=line, fields=list(fields)))
-        return models, symbols
-
-
-def inspect_typescript(source, item):
-    item["status"] = "native"
-    try:
-        models, symbols = TypeScriptSchema(source).parse()
-    except NativeOnly as exc:
-        item["reason"] = str(exc)
-        return []
-    if models:
         item.update(status="schema-candidate", symbols=symbols,
                     schemaNote="Structural draft only. UC values are immutable and numbers must be finite.")
     return models
@@ -1211,6 +1294,8 @@ def scan(root):
     remaining = 16 * 1024 * 1024
     dependency_budget = [10000]
     metadata_remaining = 4 * 1024 * 1024
+    ts_modules = {}
+    import_budget = 4096
     ts_remaining = 16 * 1024 * 1024
     pending = [(root, 0)]
     while pending:
@@ -1270,7 +1355,14 @@ def scan(root):
                         raise ValueError("size limit or source changed")
                     source = data.decode("utf-8-sig")
                     if item["language"] == "TypeScript":
-                        models.extend(inspect_typescript(source, item))
+                        item["status"] = "native"
+                        try:
+                            declarations_ts, imports_ts = TypeScriptSchema(source).parse()
+                            require(len(imports_ts) <= import_budget, "TypeScript import limit")
+                            import_budget -= len(imports_ts)
+                            ts_modules[item["path"]] = (item, declarations_ts, imports_ts)
+                        except NativeOnly as exc:
+                            item["reason"] = str(exc)
                         continue
                     if item["language"] != "Python":
                         inspect = inspect_node_manifest if item["language"] == "npm" else inspect_dependencies
@@ -1282,6 +1374,7 @@ def scan(root):
                     modules[item["path"]] = bindings
             except (UnicodeError, SyntaxError, RecursionError, OSError) as exc:
                 item.update(status="skipped", reason=type(exc).__name__)
+    models.extend(typescript_models(ts_modules, files))
     match_workspaces(files)
     functions, helpers = convert_functions(records, modules, files)
     return dict(version=1, helpers=helpers, files=sorted(files, key=lambda x: x["path"]),

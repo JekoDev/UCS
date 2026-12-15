@@ -17,6 +17,13 @@ export function describeFile(file) {
     for (const note of file.dependencyNotes ?? []) lines.push("Review · " + note);
   }
   if (file.imports?.length) lines.push("", "Imports", ...file.imports);
+  if (file.typeImports?.length) {
+    lines.push("", "Type imports");
+    for (const link of file.typeImports) {
+      const binding = link.local === link.name ? link.name : link.name + " as " + link.local;
+      lines.push("L" + link.line + " · " + binding + " → " + link.path + ":" + link.targetLine);
+    }
+  }
   for (const symbol of file.symbols ?? []) {
     lines.push("", symbol.kind+" "+symbol.name+" · L"+symbol.line);
     if (symbol.conversion) lines.push(symbol.conversion === "function-candidate" ? "UC function candidate" : "Native · "+symbol.conversion);

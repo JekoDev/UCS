@@ -45,6 +45,7 @@ async function runPreview() {
       mkdirSync(join(root, "existing"));
       writeFileSync(join(root,"existing/models.py"),schema);
       mkdirSync(join(root,"existing/web"));
+      writeFileSync(join(root,"existing/web/card.ts"), "import type { Label as Title } from './types';\nexport interface Card { title: Title }");
       writeFileSync(join(root,"existing/web/types.ts"), "export interface Label { readonly caption: string; score: number }");
       writeFileSync(join(root,"existing/web/package.json"), JSON.stringify({dependencies:{react:"^19.0.0"}}));
       writeFileSync(join(root,"existing/requirements.txt"),"fastapi>=0.100\n-r other.txt\n");
@@ -195,6 +196,8 @@ async function runPreview() {
       assert.equal(readFileSync(join(root,"existing/requirements.txt"),"utf8"),"fastapi>=0.100\n-r other.txt\n");
       assert.equal(readFileSync(join(root,"existing/models.py"),"utf8"),schema);
       assert.equal(readFileSync(join(root,"existing/web/types.ts"),"utf8"),"export interface Label { readonly caption: string; score: number }");
+      assert.equal(readFileSync(join(root,"existing/web/card.ts"),"utf8"),"import type { Label as Title } from './types';\nexport interface Card { title: Title }");
+      assert.match(readFileSync(join(root,"imported-project/src/imported.uc"),"utf8"),/model Card [^}]*title: Label/);
       assert.match(readFileSync(join(root,"imported-project/src/imported.uc"),"utf8"),/model Label [^}]*score: Float/);
       assert.match(readFileSync(join(root,"imported-project/src/imported.uc"),"utf8"),/tags: Array<String>/);
       assert.match(readFileSync(join(root,"imported-project/src/imported.uc"),"utf8"),/export fn ready/);

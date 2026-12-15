@@ -615,6 +615,11 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
     if (!find("mig-details").textContent.includes("interface Label") ||
         !find("mig-details").textContent.includes("immutable") ||
         !find("mig-code").textContent.includes("score: Float")) throw Error("TypeScript preview missing");
+    files.selectedIndex = [...files.options].findIndex(option => option.text.startsWith("web/card.ts"));
+    if (files.selectedIndex < 0) throw Error("TypeScript importer missing");
+    files.dispatchEvent(new Event("change"));
+    if (!find("mig-details").textContent.includes("Label as Title → web/types.ts:1") ||
+        !find("mig-code").textContent.includes("title: Label")) throw Error("Missing type import mapping");
     if (find("mig-code").textContent.includes("export fn")) throw Error("Unexpected functions in models mode");
     find("mig-mode").value = "source";
     find("mig-mode").dispatchEvent(new Event("change"));

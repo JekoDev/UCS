@@ -66,9 +66,27 @@ The draft contains two UC models. Property order becomes constructor order. Requ
 | `number` | `Float` | Only finite values are representable. Integer identifiers need manual review. |
 | `T[]`, `readonly T[]`, `Array<T>`, `ReadonlyArray<T>` | `Array<T>` | One dimension of a supported element type. |
 
-Only complete `.ts` files containing exported interfaces and object type aliases with simple property names are candidates. Comments and simple quoted property names are allowed. Imports, optional properties, unions, methods, inheritance, generic declarations, unresolved names and executable statements keep the entire file native. Select the file to inspect its review reason. Ambient `.d.ts` and JSX files are not parsed.
+Only complete `.ts` files containing exported interfaces and object type aliases with simple property names are candidates. Comments and simple quoted property names are allowed. Value imports, optional properties, unions, methods, inheritance, generic declarations, unresolved names and executable statements keep the entire file native. Select the file to inspect its review reason. Ambient `.d.ts` and JSX files are not parsed.
 
-This is a structural conversion. Validate the original with its own TypeScript toolchain. The scanner does not load tsconfig, check declaration merging across modules or preserve structural assignability. UC checks the combined draft for all three targets. Conflicting model names and cyclic fields can stop draft emission. The TypeScript scan reads at most 1 MiB per file and 16 MiB overall, with 32,768 tokens per file.
+This is a structural conversion. Validate the original with its own TypeScript toolchain. The scanner does not load tsconfig, check declaration merging across modules or preserve structural assignability. UC checks the combined draft for all three targets. Conflicting model names and cyclic fields can stop draft emission. The TypeScript scan reads at most 1 MiB per file and 16 MiB overall, with 32,768 tokens per file and 4,096 named type imports per scan.
+
+### Relative type imports
+
+Keep related records in separate files with named type-only imports. For example, put the previous declarations in `models.ts` and add a sibling `page.ts`.
+
+```ts
+import type { Product as Entry } from "./models"
+export interface Page {
+  featured: Entry
+  entries: ReadonlyArray<Entry>
+}
+```
+
+The UC draft uses `Product` and `Array<Product>`. The alias is local to the importing module. In Studio, select `page.ts` and look under **Type imports** for the declaration path and line. The JSON report exposes the same links in `files[].typeImports`. The form `import { type Product } from "./models"` is also supported.
+
+The scanner matches relative paths only within the scanned inventory. Use exact casing and simple path segments. An extensionless path can match a single `.ts` file or a directory's `index.ts`. Explicit `.ts` paths are accepted. A `.js` suffix can refer to the corresponding `.ts` file when there is no competing JavaScript file. A missing or ambiguous target, an unsupported declaration or a missing export keeps the importing module and its dependents native. Other checked modules remain eligible.
+
+Package names, tsconfig path aliases, default and namespace imports, re-exports and runtime bindings need manual review. The scanner never opens a path supplied by an import. A cycle of module references is allowed when the resulting model fields are acyclic. UC model names must still be unique across the combined draft.
 
 ## Try a schema
 

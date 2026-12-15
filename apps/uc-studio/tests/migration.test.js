@@ -81,3 +81,12 @@ test("TypeScript structural drafts show mapping limits and field order", () => {
   assert.ok(describeFile({language:"TypeScript", status:"native", reason:"L3 optional properties require manual review"})
     .includes("L3 optional properties"));
 });
+
+test("TypeScript type import details point to the source export and preserve local aliases", () => {
+  const details = describeFile({path:"ui/card.ts", typeImports:[
+    {name:"Label",local:"Title",line:2,path:"models/index.ts",targetLine:7},
+    {name:"Price",local:"Price",line:2,path:"models/index.ts",targetLine:9},
+  ]});
+  assert.ok(details.includes("L2 · Label as Title → models/index.ts:7"));
+  assert.ok(details.includes("L2 · Price → models/index.ts:9"));
+});

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Studio and the CLI can import self-contained TypeScript interfaces and object type aliases as immutable UC models.
+Studio and the CLI can import TypeScript interfaces and object type aliases as immutable UC models. Named relative type imports resolve across scanned files, including local aliases.
 
 Studio and the CLI show npm dependency groups, declared frameworks and local workspace name matches when inspecting mixed projects.
 

@@ -6723,3 +6723,67 @@ export type Product = {
     assert_eq!(fs::read_to_string(dir.join("models.ts")).unwrap(), original);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn migrate_typescript_resolves_named_type_imports_and_propagates_missing_dependencies() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
+    let exe = String::from_utf8(exe.stdout).unwrap();
+    let dir = sandbox();
+    let inputs = [
+        ("models/index.ts", "// types\nexport interface Label { text: string }\nexport type Price = { amount: number }"),
+        ("ui/card.ts", "import type { Label as Title, Price, } from '../models';\nexport interface Card { title: Title; price: Price }"),
+        ("page.ts", "import { type Card as Tile } from \"./ui/card.js\"\nexport type Page = { cards: ReadonlyArray<Tile> }"),
+        ("data.ts", "import type { Page } from './page.ts'; export interface Data { page: Page }"),
+        ("one.ts", "import type { Two } from './two'; export interface One { enabled: boolean }"),
+        ("two.ts", "import type { One } from './one'; export interface Two { previous: One }"),
+        ("ambiguous.ts", "export type Standalone = { input: string }"),
+        ("ambiguous/index.ts", "export type Inside = { output: string }"),
+        ("bad.ts", "import type { Missing } from './models'; export interface Bad { value: Missing }"),
+        ("down.ts", "import type { Bad } from './bad'; export type Down = { value: Bad }"),
+        ("further.ts", "import type { Down } from './down'; export type Further = { value: Down }"),
+        ("mismatch.ts", "import type { Inside } from './ambiguous'; export type Wrong = { value: Inside }"),
+        ("outside.ts", "import type { Label } from '../models'; export interface Escape { value: Label }"),
+        ("package.ts", "import type { Label } from 'models'; export interface External { value: Label }"),
+        ("shadow.ts", "import type { Label as Price } from './models'; export type Price = { value: string }"),
+        ("value.ts", "import { Label } from './models'; export type Runtime = { value: Label }"),
+        ("broken.ts", "export interface Broken { maybe?: string }"),
+        ("blocked.ts", "import type { Broken } from './broken'; export type Blocked = { value: Broken }"),
+    ];
+    for (name, body) in inputs {
+        let path = dir.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, body).unwrap();
+    }
+    let scan = || {
+        let out = invoke(&dir, &["migrate",".","--python",exe.trim()]);
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
+    };
+    let report = scan();
+    let files = report["files"].as_array().unwrap();
+    let file = |path: &str| files.iter().find(|f| f["path"] == path).unwrap();
+    assert_eq!(file("ui/card.ts")["typeImports"][0], serde_json::json!({
+        "name":"Label", "local":"Title", "line":1, "path":"models/index.ts", "targetLine":2
+    }));
+    assert_eq!(file("page.ts")["typeImports"][0]["path"], "ui/card.ts");
+    for (path, body) in &inputs[8..] {
+        assert_eq!(file(path)["status"], "native", "{path}");
+        assert!(file(path)["reason"].is_string(), "{path}");
+        assert_eq!(fs::read_to_string(dir.join(path)).unwrap(), *body);
+    }
+    assert_eq!(file("bad.ts")["reason"], "L1 missing exported type Missing");
+    assert_eq!(file("further.ts")["reason"], "L1 imported type Down stays native");
+    let draft = report["models"].as_str().unwrap_or_else(|| panic!("{report}"));
+    assert_eq!(draft.matches("model ").count(), 9);
+    assert!(draft.contains("title: Label\n    price: Price"));
+    assert!(draft.contains("cards: Array<Card>"));
+    assert!(draft.contains("page: Page"));
+    assert!(draft.contains("previous: One"));
+    fs::write(dir.join("ui/card.js"), "throw new Error('must never run')").unwrap();
+    let changed = scan();
+    let draft = changed["models"].as_str().unwrap();
+    assert!(!draft.contains("model Page ") && !draft.contains("model Data "));
+    assert!(draft.contains("model Card "));
+    fs::remove_dir_all(dir).unwrap();
+}
