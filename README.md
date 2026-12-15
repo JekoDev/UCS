@@ -54,6 +54,10 @@ Implemented: lexer, parser, static checks, deterministic Python, JavaScript, and
 
 Planned: broader UC directives beyond `@file`, `@folder`, `@target` and `@test`, module namespaces and import aliases, additional split modes and targets, broader reverse import, remaining LSP features, broader semantic agent edits and fine-grained permissions, provider integration, and further UC Studio work. The MCP interface supports project inspection, included UC source reading, all-target compiler validation, typed symbol listing, symbol inspection by ID, validated rename and function addition/update/removal proposals, and filtered symbol search. MCP proposals remain read-only; `uc agent preview` validates and displays a saved proposal, `uc agent apply` writes it only after exact per-file `--accept` arguments, `uc agent undo` restores the latest accepted proposal if its changed paths remain unchanged, and `uc agent audit` reviews the JSONL history. Experimental recursive multi-source projects, direct file-level `import`/`export` visibility, backend-specific functions, UC-PROJECT 4 exact source exclusions, UC-PROJECT 5 multi-target generation, `@folder`/`@file` paths, Python, JavaScript, and Rust one-function-per-file slices, and a bounded Python/JavaScript/Rust reverse pilot for mapped print arguments, standalone function calls, assertions, return values, `if` and `while` conditions, `for` iterables, assignment values and local initializer expressions are implemented. See [PROGRESS.md](PROGRESS.md), [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), and [TARGET_CAPABILITIES.md](TARGET_CAPABILITIES.md). UC Studio and general bidirectional synchronization are not complete.
 
+## Check team conventions
+
+[Create a linter](docs/plugin-development.md) with `uc plugin init team-lint`. Test the package and check saved projects from the CLI or Studio’s **Linter extensions…** dialog.
+
 ## Discover tests
 
 ```uc

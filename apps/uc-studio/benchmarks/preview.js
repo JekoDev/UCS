@@ -854,6 +854,40 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
         find("#auto-generate").checked !== optIn || Number(find("#auto-generate-debounce").value) !== wizardPrefs.debounceMs ||
         find("#git-init").disabled !== optIn) throw Error("Wizard settings mismatch " + JSON.stringify(wizardPrefs));
     if (optIn) find("#auto-generate").click();
+    if (optIn) {
+      find('[data-reverse="lint"]').click();
+      const manifest = find("#linters textarea");
+      manifest.value = JSON.stringify({
+        id:"preview-catalog", api:1, version:"1.0.0", description:"Catalog review", documentation:"Review Product models.",
+        capabilities:["lint"], permissions:[], dependencies:[],
+        entryPoints:{lint:[{kind:"model-prefix", prefix:"Product", code:"product", message:"Review <model>"}]},
+        tests:[{source:"fn main() {}", expect:[]},
+          {source:"model Product { id: Int } fn main() {}", expect:["product:Product"]}],
+      });
+      find("#linters [data-test]").click();
+      await until("extension tests", () => !find("#linters [data-install]").disabled && !find("#linters").inert);
+      find("#linters [data-install]").click();
+      const run = () => find('#linters [data-run="preview-catalog"]');
+      await until("installed linter", () => run() && !find("#linters").inert);
+      run().click();
+      const result = () => find("#linters [data-results] button");
+      await until("catalog lint", () => result() && !find("#linters").inert);
+      if (!result().textContent.includes("Review <model>") || result().querySelector("model")) throw Error("Unexpected lint output");
+      const line = Number(result().textContent.split(":")[1]);
+      result().click();
+      await until("finding navigation", () => !find("#linters") &&
+        view().state.doc.lineAt(view().state.selection.main.head).number === line);
+      find('[data-reverse="lint"]').click();
+      run().nextElementSibling.click();
+      await until("disabled extension", () => run().disabled && !find("#linters").inert);
+      for (let i = 0; i < 2; i++) {
+        run().parentElement.lastElementChild.click();
+        await until("remove extension", () => !find("#linters").inert);
+      }
+      if (run()) throw Error("Extension still installed");
+      find("#linters [data-close]").click();
+      await until("extension dialog closed", () => !find("#linters"));
+    }
     find('[data-reverse="models"]').click();
     await until("model declarations", () => find("#client-dialog").open && !find("#client-check").disabled);
     if (find("#client-path").value !== "models.d.ts" || find("#client-create").disabled ||

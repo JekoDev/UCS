@@ -1,0 +1,34 @@
+{
+  "api": 1,
+  "id": "team-lint",
+  "version": "1.0.0",
+  "description": "Flag temporary function names.",
+  "capabilities": [
+    "lint"
+  ],
+  "dependencies": [],
+  "permissions": [],
+  "documentation": "Rename functions starting with tmp before review.",
+  "entryPoints": {
+    "lint": [
+      {
+        "code": "temp-name",
+        "kind": "function-prefix",
+        "prefix": "tmp",
+        "message": "Choose a descriptive function name."
+      }
+    ]
+  },
+  "tests": [
+    {
+      "source": "fn tmpWork() {} fn main() { tmpWork(); }",
+      "expect": [
+        "temp-name:tmpWork"
+      ]
+    },
+    {
+      "source": "fn main() {}",
+      "expect": []
+    }
+  ]
+}

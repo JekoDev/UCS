@@ -1,5 +1,7 @@
 # UC Studio
 
+[Linter extensions](../../docs/plugin-development.md) can be tested, installed, disabled and removed locally. Open **Linter extensions…** to check saved sources and select a warning to navigate.
+
 ## Import Python or TypeScript in Studio
 
 1. Open **New project → Import Python or TypeScript…** and select an existing folder. Use a stable copy of your project.

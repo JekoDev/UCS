@@ -1,3 +1,4 @@
+import { linterDialog } from "./linter-plugins.js";
 import { generationChoice, generationDelays } from "./generation-preferences.js";
 import { autocompletion, closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, isolateHistory, indentWithTab } from "@codemirror/commands";
@@ -4623,6 +4624,18 @@ function openProjectExport(action) {
   void run(false);
 }
 
+function openLinters() {
+  const workspace = project?.root;
+  if (!workspace || actionBusy) return;
+  linterDialog(async (manifest, run) => {
+    if (run && dirtySource()) throw Error("Save all source changes before checking the project.");
+    if (actionBusy || workspace !== project?.root) throw Error("Reopen extensions when the project is ready.");
+    const result = await invoke("lint_plugin", { workspace, manifest, run });
+    if (workspace !== project?.root || windowClose.pending) throw Error("Workspace changed.");
+    return result;
+  }, item => workspace === project?.root && navigateToDiagnostic(item));
+}
+
 function reverseButton(host, mode, text, run) {
   const button = document.createElement("button");
   button.type = "button";
@@ -4667,6 +4680,7 @@ function renderPlan() {
     reverseButton(host, "client", "TypeScript API client…", () => openProjectExport("api-client"));
     reverseButton(host, "openapi", "OpenAPI documentation…", () => openProjectExport("openapi"));
   }
+  reverseButton(host, "lint", "Linter extensions…", openLinters);
   reverseButton(host, "models", "TypeScript models…", () => openProjectExport("typescript-models"));
   reverseButton(host, "sqlite-python", "SQLite Python adapter…", () => openProjectExport("sqlite-python"));
   reverseButton(host, "sqlite", "SQLite schema…", () => openProjectExport("sqlite-schema"));
@@ -6064,6 +6078,7 @@ function availableCommands() {
     { label: showMinimap ? "Hide minimap" : "Show minimap", category: "Editor", enabled: Boolean(active), run: toggleMinimap },
     { label: typeHintsEnabled ? "Hide type hints" : "Show type hints", category: "Editor", enabled: hasSource, run: toggleTypeHints },
     { label: "Unfold all", category: "Editor", enabled: Boolean(active), run: () => unfoldAll(editorView) },
+    { label: "Linter extensions…", category: "Tools", enabled: Boolean(project) && !actionBusy, run: openLinters },
     { label: "Show Architecture", category: "Panels", enabled: Boolean(project), run: () => $(".dock-tab[data-panel='architecture']").click() },
     { label: "Show Tests", category: "Panels", enabled: Boolean(project), run: () => $(".dock-tab[data-panel='tests']").click() },
     { label: "Show Test History", category: "Panels", enabled: Boolean(project), run: openTestHistory },

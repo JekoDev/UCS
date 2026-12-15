@@ -1,5 +1,7 @@
 # Security policy and current protections
 
+[Lint packages](PLUGIN_SDK_SPEC.md) are data only. The compiler checks bounded JSON and UC fixtures on explicit request. Packages receive no file, shell or network capabilities. Studio stores the package, including fixture source, in local profile storage. Keep secrets out of fixtures.
+
 Status: prototype security notes; there is no public vulnerability intake or release process yet.
 
 ## Source inventory

@@ -7451,3 +7451,53 @@ export function checkRow(item: Model): boolean { return allowed(item, 0); }"#),
         ["[Maple]","[hidden]","other-test","true","true","false"]);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn plugin_lints_saved_targets_without_writing_and_can_gate_ci() {
+    let root = sandbox();
+    fs::create_dir(root.join("src")).unwrap();
+    fs::write(root.join("uc.project"), "UC-PROJECT 5\ntarget=python\ntargets=python,javascript,rust\nsourceRoot=src\noutput=build\nsplit=function\n").unwrap();
+    fs::write(root.join("src/main.uc"), "fn main() {}\n").unwrap();
+    fs::write(root.join("src/helper.uc"), "\nfn tmpWork() {}").unwrap();
+    let init = ["plugin","init","style"];
+    assert!(invoke(&root,&init).status.success());
+    assert!(!invoke(&root,&init).status.success());
+    let path = "style.ucplugin.json";
+    let out = invoke(&root,&["plugin","test",path]);
+    assert!(out.status.success(), "{}",String::from_utf8_lossy(&out.stderr));
+    let out = invoke(&root,&["plugin","lint",path]);
+    assert!(out.status.success(), "{}",String::from_utf8_lossy(&out.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["total"],3);
+    for f in report["findings"].as_array().unwrap() {
+        assert_eq!(f["line"],2);
+        assert_eq!(f["source"],"src/helper.uc");
+        assert_eq!(f["symbol"],"tmpWork");
+    }
+    assert_eq!(invoke(&root,&["plugin","lint",path,"uc.project","--deny-warnings"]).status.code(),Some(1));
+    fs::write(root.join("src/helper.uc"), "fn broken(").unwrap();
+    let failed = invoke(&root,&["plugin","lint",path]);
+    assert!(!failed.status.success() && failed.stdout.is_empty());
+    assert!(!root.join("build").exists());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn plugin_rejects_bad_contracts_and_missing_coverage() {
+    let root = sandbox();
+    assert!(!invoke(&root,&["plugin","init","../escape"]).status.success());
+    let template = include_str!("../src/team-lint.ucplugin.json");
+    for invalid in [
+        template.replace("\"permissions\": []", "\"permissions\": [\"network\"]"),
+        template.replace("\"api\": 1", "\"api\": 2"),
+        template.replace("\"lint\": [", "\"script\": \"run\", \"lint\": ["),
+        template.replace("function-prefix","execute"),
+        template.replace("temp-name:tmpWork","wrong"),
+        template.replace("tmpWork","realWork").replace("\"temp-name:realWork\"",""),
+        " ".repeat(65537),
+    ] {
+        fs::write(root.join("bad.json"),invalid).unwrap();
+        assert_eq!(invoke(&root,&["plugin","test","bad.json"]).status.code(),Some(2));
+    }
+    fs::remove_dir_all(root).unwrap();
+}

@@ -635,3 +635,11 @@ button:disabled { opacity: .43; cursor: not-allowed !important; }
 .recent-open small { font-size: 10px; color: #b6d59f; }
 .recent-open span { grid-column: 1 / -1; color: #a4b4aa; font: 10px var(--mono); }
 .recent-clear { margin-right: auto; }
+
+#linters { padding: 22px; width: min(630px, calc(100vw - 48px)); max-height: 85vh; overflow: auto; font-size: 13px; overflow-wrap: anywhere; }
+#linters article, #linters [data-installed] { margin: 14px 0; padding: 12px; background: #121917; border-radius: 6px; }
+#linters article { margin: 0; border-bottom: 1px solid var(--line); }
+#linters p { white-space: pre-wrap; color: #b6c8bd; line-height: 1.5; }
+#linters textarea { box-sizing: border-box; display: block; width: 100%; min-height: 86px; background: #121917; color: var(--text); border: 1px solid var(--line); padding: 10px; margin: 10px 0; }
+#linters button { margin-right: 6px; }
+#linters [data-results] button { width: 100%; text-align: left; height: auto; white-space: normal; padding: 9px; margin-bottom: 4px; justify-content: flex-start; }

@@ -1,5 +1,7 @@
 # Test plan
 
+For [linter extensions](PLUGIN_SDK_SPEC.md), cover invalid manifests, self-test coverage, target-specific findings, exit codes, no generated writes and local storage. The Windows catalog preview exercises install, explicit lint, source navigation, disable and removal.
+
 ## Windows x64 upgrade and downgrade checks
 
 The [hosted run at 2199acf](https://github.com/JekoDev/UCS/actions/runs/49471082285) passed both jobs on 15 December 2026. The install log records successful source validation after the upgrade, rejection of the downgrade and preservation of the fixtures after removal. The editor job passed all 84 native tests and rendered all eleven split-preview samples with a 103 ms median. No candidate artifacts were retained. The [source CI matrix](https://github.com/JekoDev/UCS/actions/runs/49471066448) passed on Windows, Ubuntu and macOS.

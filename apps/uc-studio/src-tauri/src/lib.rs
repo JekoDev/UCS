@@ -3244,6 +3244,25 @@ fn client_on_disk(path: &Path) -> Result<Option<String>, String> {
 }
 
 #[tauri::command(async)]
+fn lint_plugin(
+    app: AppHandle, state: State<'_, StudioState>, workspace: String,
+    manifest: String, run: bool,
+) -> Result<Value, String> {
+    let root = current_workspace(&state)?;
+    if root.to_string_lossy() != workspace { return Err("Workspace changed. Review again.".into()); }
+    if manifest.len() > 65536 { return Err("Extension exceeds 64 KiB.".into()); }
+    let mut child = compiler_command(&compiler_path(&app)?).current_dir(&root)
+        .args(["plugin", if run { "lint" } else { "test" }, "-"])
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
+        .spawn().map_err(|e| e.to_string())?;
+    let written = child.stdin.take().expect("piped manifest").write_all(manifest.as_bytes());
+    let output = child.wait_with_output().map_err(|e| e.to_string())?;
+    if !output.status.success() { return Err(command_failure("Extension check failed", &output)); }
+    written.map_err(|e| e.to_string())?;
+    serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
 fn export_project_file(
     app: AppHandle, state: State<'_, StudioState>, workspace: String,
     path: String, reviewed: Option<String>, action: String,
@@ -6175,6 +6194,7 @@ pub fn run() {
             build_project,
             reverse_project,
             framework_project,
+            lint_plugin,
             export_project_file,
             agent_preview_proposal,
             agent_apply_proposal,

@@ -1,5 +1,7 @@
 # Target capabilities
 
+[Declarative lint rules](PLUGIN_SDK_SPEC.md) inspect names, field counts and distinct direct callees on the Python, JavaScript and Rust project graphs. They cannot change generated code.
+
 Studio can retain the generation graph for the latest accepted unsaved outputs across source navigation on all three targets. Paused validation, renamed source paths and changed buffers invalidate reuse.
 
 [TypeScript consumers of UC declarations](docs/typescript-models.md#import-a-typescript-consumer) can reference original models in parameters, model fields and arrays of models. Scalar wire integer reads use a shared UC decimal conversion on Python, JavaScript and Rust. [Checked literal indices and array lengths](docs/migration-guide.md#checked-array-access) work for dense arrays of scalars and models. [Variable indices and offsets from the end](docs/migration-guide.md#variable-indices-and-offsets-from-the-end) require bounds checks. Array mutation and general computed indices remain unsupported.
