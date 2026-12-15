@@ -1,3 +1,4 @@
+import { directRunner } from "./direct-run.js";
 import { captureEdit, reviewEdit } from "./chat-edit.js";
 import { localChat } from "./local-chat.js";
 import { firstRun, projectDefaults } from "./first-run.js";
@@ -225,6 +226,7 @@ root.innerHTML = `
         <button id="find-references" class="button button-quiet" title="Find references (Shift+F12)">References</button>
         <button id="find-in-files" class="button button-quiet" title="Find text in project sources (Ctrl/Cmd+Shift+F)" aria-keyshortcuts="Control+Shift+f Meta+Shift+f">Find in files</button>
         <span class="toolbar-divider"></span>
+        <button id="run-uc" class="button button-secondary" aria-haspopup="dialog" disabled>Run UC…</button>
         <button id="preview-project" class="button button-quiet">Preview generation</button>
         <button id="build-project" class="button button-primary">Generate files</button>
         <label class="auto-generate-control" title="Save valid source changes and generate owned files after the selected pause."><input id="auto-generate" type="checkbox" disabled /><span>Auto Generate</span></label>
@@ -377,6 +379,27 @@ root.innerHTML = `
       <p id="local-error" role="alert"></p>
       <div class="modal-actions"><button type="button" class="button button-quiet" id="local-cancel">Cancel</button><button class="button button-primary" id="local-save">Save</button></div>
     </form>
+  </dialog>
+  <dialog id="direct-dialog" class="modal" aria-labelledby="direct-heading">
+    <div class="modal-heading"><h2 id="direct-heading">Run UC directly</h2></div>
+    <code id="direct-project"></code>
+    <p>Run trusted UC in memory using the active target profile. No generated files or external runtime. Database operations are unavailable.</p>
+    <label><input id="direct-draft" type="checkbox">Include all unsaved UC edits</label>
+    <strong id="direct-warning" hidden>Unsaved edits are excluded.</strong>
+    <pre id="direct-drafts"></pre>
+    <div class="direct-controls">
+      <label><span>Entry point</span> <select id="direct-entry" disabled></select></label>
+      <button id="direct-refresh" class="button button-secondary">Review again</button>
+    </div>
+    <p id="direct-status" role="status"></p>
+    <pre id="direct-output" tabindex="0" aria-label="Program output"></pre>
+    <small>Limits per run · 10 seconds · 10 million steps · 64 KiB output</small>
+    <div class="modal-actions">
+      <button id="direct-origin" class="button button-quiet" hidden>Go to error</button>
+      <button id="direct-close" class="button button-secondary">Close</button>
+      <button id="direct-stop" class="button button-danger" hidden>Stop</button>
+      <button id="direct-start" class="button button-primary" disabled>Run UC</button>
+    </div>
   </dialog>
   <dialog id="chat-files" class="modal" aria-labelledby="chat-files-title">
     <div class="modal-heading"><h2 id="chat-files-title">Attach UC file</h2></div>
@@ -2015,6 +2038,7 @@ function updateActions() {
   $("#delete-file").disabled = actionBusy || !project?.source_root || active?.kind !== "source" || !project.sources.includes(active.path);
   $("#rename-symbol").disabled = actionBusy || !project || active?.kind !== "source";
   $("#find-references").disabled = actionBusy || !project || active?.kind !== "source";
+  $("#run-uc").disabled = actionBusy || !project;
   $("#preview-project").disabled = actionBusy || !project;
   $("#build-project").disabled = actionBusy || !project || (!project.plan_valid && !dirtySource()) || hasOutputConflicts(project);
   for (const button of document.querySelectorAll("[data-reverse]")) {
@@ -6204,6 +6228,7 @@ function availableCommands() {
     { label: "Quit UC Studio (Ctrl/Cmd+Q)", category: "File", enabled: true, run: () => windowClose.request() },
     { label: "Open UC statement (Shift+F12)", category: "Navigation", enabled: active?.kind === "output" && !actionBusy, run: () =>
       jumpFromPreview(editorView, {path:active.path, line:editorView.state.doc.lineAt(editorView.state.selection.main.head).number}) },
+    { label: "Run UC…", category: "Build", enabled: Boolean(project) && !actionBusy, run: () => direct.open() },
     { label: "Preview generation", category: "Build", enabled: Boolean(project) && !actionBusy, run: previewGeneration },
     { label: "Show generated statement (Alt+F12)", category: "Navigation", enabled: hasSource && !actionBusy, run: () => showGeneratedStatement(editorView) },
     { label: "Quick fix… (Ctrl/Cmd+.)", category: "Editor", enabled: hasSource && !actionBusy, run: () => quickFix(editorView) },
@@ -6673,6 +6698,12 @@ const openToolchains = toolchainDialog($("#tool-dialog"), invoke, () => ({
   targets: project?.targets?.length ? project.targets : project ? [project.target] : [],
   active: editorTarget,
 }), openNativeOrigin);
+const direct = directRunner(invoke, includeEdits => {
+  if (!project || actionBusy || windowClose.pending) return null;
+  return {workspace:project.root,target:editorTarget || project.target,
+    overrides:includeEdits ? otherSources(documents,null,true) : {}};
+}, openNativeOrigin);
+$("#run-uc").onclick = direct.open;
 const chat = localChat(invoke, () => {
   const entry = documents.get(activeKey);
   if (entry?.kind !== "source" || !editorView) throw Error(uiText("Select UC text first."));
@@ -6920,6 +6951,7 @@ const windowClose = createWindowCloseHandler({
   busy: () => actionBusy,
   notifyQueued: () => showToast("UC Studio will close when the current operation finishes.", "info"),
   hideRecovery() {
+    void direct.close();
     void stopTest();
     void closeDebugger()?.catch(() => {});
     if ($("#tool-dialog").open) void openToolchains.stop();
@@ -6953,7 +6985,7 @@ const windowClose = createWindowCloseHandler({
     return new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue === "quit"), {once:true}));
   },
   async destroy() {
-    await Promise.all([openToolchains.stop(), stopTest(), closeDebugger()]);
+    await Promise.all([openToolchains.stop(), stopTest(), closeDebugger(), direct.close()]);
     await getCurrentWindow().destroy();
   },
   resume(preserveRecovery) {

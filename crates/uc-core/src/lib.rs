@@ -7,6 +7,8 @@ pub use codegen::split_support::call_graph;
 pub mod diagnostic;
 pub mod format;
 pub mod inlay;
+mod interpret;
+pub use interpret::interpret;
 pub mod lexer;
 pub mod parser;
 mod parse_cache;

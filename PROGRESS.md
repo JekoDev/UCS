@@ -1,5 +1,7 @@
 # UC progress
 
+Studio now offers [Run UC…](docs/direct-run.md#run-an-open-project-in-studio) for the open project. It checks the source snapshot, executes on a worker and links failures to source. This path does not start database or HTTP adapters.
+
 The CLI supports [direct execution](docs/direct-run.md) of UC files, projects and tests. The [agent setup guide](docs/setup.md) covers Windows, macOS and Linux. Database operations still require the Python adapter.
 
 The optional [local chat](docs/local-chat.md) offers four presets across two protocols, one-use request reviews, optional UC selection, project file snapshots from disk or editor, selectable semantic project context and in-memory history, cancellation and token counts. Edit selection supports one reviewed replacement with compiler checks and undo. Real-model conformance, authenticated providers and model tool use remain open.

@@ -1,5 +1,9 @@
 # UC Studio specification baseline
 
+## Direct UC execution
+
+[Run UC…](docs/direct-run.md#run-an-open-project-in-studio) checks a project on demand. Review binds source text, target and workspace. A separate action executes main or one marked test on a worker. Draft inclusion is explicit and off on open. Stop, close and workspace replacement invalidate the session. A runtime error links to a matching UC source using its content hash and UTF-16 position.
+
 ## Local chat
 
 Studio provides an optional [local chat dock](docs/local-chat.md). The first-run dialog and command palette expose model settings. Explicit review precedes every send. History is session-only and limited to eight turns. Active UC selections, file attachments and earlier exchanges require separate opt-ins. Up to eight distinct UC sources can be attached as snapshots with project-relative paths. Disk and open editor versions have separate actions. Attachments reset on send or chat clear. Project context adds independent opt-ins for configuration, calls and imports, model fields and API endpoints. Analysis uses the active target and saved sources unless unsaved analysis is explicitly selected. Context resets on send and chat clear. Edit selection binds one replacement to the original active UC document and range. Studio checks the disk baseline and all targets before comparison and again after approval. An accepted edit has its own undo step. The confirmation identifies automatic generation when enabled. The model cannot invoke tools.

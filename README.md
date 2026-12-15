@@ -53,7 +53,7 @@ Do not configure AI services or upload my project files.
 
 ## Run UC directly
 
-With the built compiler on your PATH, run `uc run examples/hello.uc`. UC executes the checked program in memory with no target runtime or generated files. [Run projects and tests](docs/direct-run.md).
+In Studio choose **Run UC…** to run the open project or a single test. With the built compiler on your PATH, run `uc run examples/hello.uc`. UC executes the checked program in memory with no target runtime or generated files. [Run projects and tests](docs/direct-run.md).
 
 ## Local chat
 

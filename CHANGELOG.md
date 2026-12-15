@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [Run UC directly in Studio](docs/direct-run.md#run-an-open-project-in-studio) with saved sources or unsaved edits, named tests, cancellation and source navigation.
 - Run checked UC files, projects and individual tests directly with [uc run](docs/direct-run.md). The [agent setup guide](docs/setup.md) includes a verified example.
 - Choose project settings, calls and imports, model fields or API routes for a single local chat request.
 - Attach saved UC files or snapshots of open editor buffers to a reviewed local chat request.

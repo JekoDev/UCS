@@ -1,5 +1,9 @@
 # UC Studio
 
+Choose [Run UC…](../../docs/direct-run.md#run-an-open-project-in-studio) to run the open project's main function or a test without a target runtime. Unsaved UC edits are optional.
+
+Mit **UC starten…** führst du das geöffnete Projekt oder einen einzelnen Test direkt aus. Ungespeicherte UC-Änderungen kannst du ausdrücklich einbeziehen.
+
 **Local chat** is optional. Configure a trusted loopback server and check the exact JSON before sending. **Project context** lets you share selected compiler metadata. Use **Attach UC file…** to include a saved file or an open editor snapshot. Use **Edit selection** to review and apply one replacement. See [setup, privacy and limitations](../../docs/local-chat.md).
 
 **Lokaler Chat** ist standardmäßig aus. Wähle unter **Lokales Modell…** einen vertrauenswürdigen Server. Prüfe vor dem Senden Ziel und Inhalt. Unter **Projektkontext** kannst du ausgewählte Metadaten freigeben. Mit **UC-Datei anhängen…** wählst du den gespeicherten Stand oder den offenen Editorstand. Mit **Auswahl bearbeiten** kannst du einen Vorschlag vergleichen und übernehmen. Auch lokale Server können Daten weiterleiten.

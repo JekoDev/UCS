@@ -805,3 +805,14 @@ body:has(.compact.app-shell) { min-width: 0; }
 #chat-project summary { cursor: pointer; color: var(--green); }
 #chat-project .chat-actions { margin: 6px 0; }
 #chat-project small { display: block; font-size: 12px; color: var(--muted); margin: 4px 0; }
+
+#direct-dialog { width: min(660px, 92vw); max-height: 90vh; overflow: auto; padding: 20px; font-size: 13px; line-height: 1.5; }
+#direct-project, #direct-status { overflow-wrap: anywhere; user-select: text; }
+#direct-dialog p, #direct-dialog small { color: var(--muted); }
+#direct-dialog #direct-status { color: var(--green); }
+#direct-warning { margin-inline-start: 8px; }
+.direct-controls, #direct-dialog .modal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#direct-entry { min-width: 120px; max-width: 52vw; }
+#direct-output, #direct-drafts { font: 13px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; user-select: text; }
+#direct-output { background: var(--surface); padding: 12px; min-height: 84px; max-height: 30vh; }
+#direct-drafts { max-height: 12vh; }

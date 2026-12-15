@@ -1,6 +1,7 @@
 mod local_chat;
 mod toolchains;
 mod debug;
+mod direct;
 mod native;
 mod source_save;
 mod preview_transfer;
@@ -70,6 +71,7 @@ struct StudioState {
     watches: Mutex<output_watch::Registry>,
     validations: native::Validations,
     test_runs: native::Validations,
+    direct: direct::Session,
     debugger: debug::Sessions,
     test_snapshot: Mutex<Option<native::TestSnapshot>>,
     parse_cache: Mutex<uc_core::ParseCache>,
@@ -3528,6 +3530,7 @@ fn run_agent_json(app: &AppHandle, root: &Path, args: Vec<OsString>) -> Result<V
 }
 
 fn activate_workspace(state: &StudioState, root: &Path) -> Result<(), String> {
+    state.direct.clear(None)?;
     *state.test_snapshot.lock().map_err(|_| "Test snapshot unavailable")? = None;
     let mut workspace = state.workspace.lock().map_err(|_| "workspace state is unavailable")?;
     if workspace.as_deref() != Some(root) { state.debugger.cancel(None); }
@@ -6186,6 +6189,9 @@ pub fn run() {
             source_graph,
             model_constructors,
             discover_tests,
+            direct::review_direct,
+            direct::run_direct,
+            direct::cancel_direct,
             native::begin_test,
             native::cancel_test,
             native::run_test,

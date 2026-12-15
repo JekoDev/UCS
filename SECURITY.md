@@ -1,5 +1,7 @@
 # Security policy and current protections
 
+Studio runs [direct UC](docs/direct-run.md) only after review and an explicit Run action. Source selection defaults to disk. Execution is in process with cooperative cancellation and limits on evaluation time, steps and output. Run trusted programs only.
+
 [uc run](docs/direct-run.md) explicitly executes checked UC in process. Step, depth and allocation guards are not a sandbox. Run trusted input only. The optional [source setup](docs/setup.md) runs dependency build scripts and requires a trusted checkout.
 
 [Local chat](docs/local-chat.md) is disabled by default. Only an explicit, one-use reviewed request can POST messages to the chosen local model endpoint. A local service can forward, log or retain the prompt. Inspect the complete request before sending. Optional compiler summaries can disclose internal paths, names, routes and database usage even without source bodies. Attachments include full UC file text and relative paths. History opt-in can resend prior attachments, including unsaved snapshots. Chat output is untrusted plain text. Review proposed selection edits before applying them. Valid UC can still be dangerous. Auto Generate may save and generate after approval. The application cannot revoke data already sent. No model download, automatic context collection, chat logging, remote address, provider credentials or tool calls are supported in this client.

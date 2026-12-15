@@ -772,6 +772,46 @@ export async function checkSetup(begin, reopen, folder, view) {
   find("local-provider").dispatchEvent(new Event("change"));
   click("local-save");
   if (find("chat-log").textContent || !find("chat-review").disabled) throw Error("Chat not cleared");
+  const beforeRun = view().state.doc;
+  const draft = 'fn main() { print("draft"); }\n@test fn broken() { print("🌿"); assert(false, "sample"); }\n@test fn busy() { while (true) {} }';
+  view().dispatch({changes:{from:0,to:beforeRun.length,insert:draft}});
+  const ready = () => until("direct review", () => {
+    if (!find("direct-refresh").disabled && find("direct-start").disabled)
+      throw Error("Direct review: "+find("direct-status").textContent);
+    return !find("direct-start").disabled;
+  });
+  const directResult = async expected => {
+    click("direct-start");
+    await ready();
+    if (find("direct-output").textContent !== expected)
+      throw Error("UC execution: " + find("direct-status").textContent + find("direct-output").textContent);
+  };
+  click("run-uc");
+  await ready();
+  if (find("direct-draft").checked || find("direct-warning").hidden ||
+      find("direct-entry").options.length !== 1 || find("direct-output").textContent)
+    throw Error("Draft was not excluded or program started without confirmation");
+  await directResult("Hello from UC\n");
+  click("direct-draft");
+  await ready();
+  if (!find("direct-drafts").textContent.includes("main.uc") || find("direct-entry").options.length !== 3)
+    throw Error("Draft test discovery");
+  await directResult("draft\n");
+  find("direct-entry").value = "busy";
+  click("direct-start");
+  click("direct-stop");
+  if (find("direct-status").textContent !== "Run stopped.") throw Error("Direct stop");
+  click("direct-refresh");
+  await ready();
+  find("direct-entry").value = "broken";
+  await directResult("🌿\n");
+  if (!find("direct-status").textContent.includes("UC assertion failed: sample") || find("direct-origin").hidden)
+    throw Error("Direct failure location");
+  click("direct-origin");
+  await until("direct error jump", () => !find("direct-dialog").open &&
+    view().state.selection.main.head === draft.indexOf("assert"));
+  if (!undo(view()) || !view().state.doc.eq(beforeRun)) throw Error("Direct execution mutated source");
+
   document.querySelector('[data-panel="problems"]').click();
   click("new-project");
   if (find("create-location").textContent !== folder || find("new-target").value !== "javascript" ||
