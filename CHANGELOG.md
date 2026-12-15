@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Studio and the CLI import explicitly typed TypeScript const arrows and nested conditional returns.
+
 TypeScript migration now resolves direct calls to private helpers and named function imports. Studio shows the original call sites and any renamed helpers.
 
 Studio and the CLI import typed TypeScript functions that read model fields and return scalar expressions or conditional results.

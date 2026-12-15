@@ -104,7 +104,17 @@ export function eligible(n: number): boolean {
 }
 ```
 
-Each named function needs typed parameters, an explicit scalar result and one direct return. Parameters may be scalars or records. A return can read nested fields, concatenate strings, use Boolean operators, compare numbers, use strict scalar equality or choose between two results with one outer conditional. The importer resolves aliases in the module that owns each field. It preserves grouping and short-circuit evaluation. Keep the expression on the same line as the return keyword or open a parenthesis there.
+The importer also accepts named `const` arrow functions. Use a single expression or a block with one direct return.
+
+```ts
+const above = (x: number): boolean => x > 0
+export const grade = (n: number): string =>
+    (above(n) ? n > 10 ? "high" : "low" : n === 0 ? "zero" : "negative")
+```
+
+All parameters and the scalar return type must be explicit. Keep `=>` on the same line as the result type. Separate declarations with a semicolon or a line break. Mutable bindings, callbacks and inferred results stay native. Only direct calls after module initialization are covered.
+
+Each named function needs one result expression. Parameters may be scalars or records. A return can read nested fields, concatenate strings, use Boolean operators, compare numbers, use strict scalar equality or choose between results with nested conditionals. Each condition must be Boolean and each branch must return the declared scalar type. Conditional expressions inside arguments or operands stay native. The importer resolves aliases in the module that owns each field. It preserves grouping and short-circuit evaluation. Keep the expression on the same line as the return keyword or open a parenthesis there.
 
 Use plain data with immutable fields, finite numbers and well-formed Unicode. Getters, proxies and other observable property access are outside the mapping. The importer rejects implicit conversions, object identity, string ordering, numeric addition, array field reads and incompatible returns. These checks report a reason against the function. Unsupported syntax such as method calls, loops, default arguments, escaped string literals or an untyped function keeps the whole module native. The expression limit is 64 nodes per function, with a nesting limit of 32 and at most 16 names per field chain.
 

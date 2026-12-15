@@ -1,5 +1,7 @@
 # Test plan
 
+Exercise typed TypeScript const arrows across files with a private helper, an alias and all four leaves of a nested conditional. Reject mutable bindings, missing annotations, newline-sensitive returns, invalid separators, non-Boolean tests and mixed branch types. Compare the original with Python, JavaScript and Rust output.
+
 Check TypeScript calls across modules with renamed imports, forward references, nested calls and same-named private helpers. Test wrong argument types and counts, attempts to import private functions, cycles, parameter shadowing and transitive rejection. Compare the generated runtimes with the original TypeScript program.
 
 Compare the original typed TypeScript functions under Node with generated Python, JavaScript and Rust. Exercise nested aliases, Boolean precedence, strict comparisons, numeric boundaries and conditional strings. Reject object equality, implicit coercion, unbound names, unknown fields and a newline directly after return. Check Studio model-only and combined drafts separately.

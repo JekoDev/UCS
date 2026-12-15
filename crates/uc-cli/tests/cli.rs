@@ -6863,6 +6863,60 @@ export function wrong(a: number): string { return a ? "yes" : "no"; }
 }
 
 #[test]
+fn migrate_typescript_const_arrows_validate_separators_and_nested_branches() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
+    let exe = String::from_utf8(exe.stdout).unwrap();
+    let dir = sandbox();
+    for (name, body) in [
+        ("rules.ts", r#"const above = (x: number): boolean => x > 0
+export const grade = (n: number): string =>
+    (above(n) ? n > 10 ? "high" : "low" : n === 0 ? "zero" : "negative")
+export const wrong = (x: boolean): string => x ? "yes" : false
+export const truthy = (x: number): boolean => x ? true : false
+export const inner = (ok: boolean): string => "prefix" + (ok ? "yes" : "no")"#),
+        ("ui.ts", r#"import { grade as label } from "./rules.ts";
+export const title = (n: number): string => { return "[" + label(n) + "]"; };"#),
+        ("newline.ts", "export const broken = (): string /*\n*/ => 'bad'"),
+        ("split.ts", "export const split = (): boolean = > true"),
+        ("join.ts", "export const joined = (): boolean => true export function f(): boolean { return false }"),
+        ("side.ts", "export const side = (): boolean => { run(); return true }"),
+        ("mutable.ts", "export let changed = (): boolean => false"),
+        ("untyped.ts", "export const infer = (x: number) => x"),
+        ("asi.ts", "export const asi = (): boolean => { return\ntrue }"),
+    ] { fs::write(dir.join(name), body).unwrap(); }
+    let scan = invoke(&dir, &["migrate",".","--python",exe.trim()]);
+    assert!(scan.status.success(), "{}", String::from_utf8_lossy(&scan.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&scan.stdout).unwrap();
+    assert_eq!(report["functionCount"], 3, "{report}");
+    let files = report["files"].as_array().unwrap();
+    let file = |path: &str| files.iter().find(|f| f["path"] == path).unwrap();
+    for name in ["newline","split","join","side","mutable","untyped","asi"] {
+        assert_eq!(file(&format!("{name}.ts"))["status"], "native", "{name}");
+    }
+    let rules = &file("rules.ts")["symbols"];
+    assert_eq!(rules[2]["conversion"], "incompatible return type");
+    assert_eq!(rules[3]["conversion"], "implicit truthiness");
+    assert_eq!(rules[4]["conversion"], "conditional requires a return position");
+    assert_eq!(file("ui.ts")["symbols"][0]["calls"][0]["targetLine"], 2);
+    let source = report["source"].as_str().unwrap_or_else(|| panic!("{report}"));
+    assert!(source.contains("export fn grade") && !source.contains("export fn above"));
+    fs::write(dir.join("app.uc"), source.to_owned() + r#"fn main() {
+    print(title(11.0));
+    print(title(10.0));
+    print(title(0.0));
+    print(title(-1.0));
+}"#).unwrap();
+    let build = invoke(&dir, &["build","app.uc","-o","app.py"]);
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let run = Command::new(python).current_dir(&dir).args(["-I","-S","app.py"]).output().unwrap();
+    assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+    assert_eq!(String::from_utf8(run.stdout).unwrap().lines().collect::<Vec<_>>(),
+        ["[high]","[low]","[zero]","[negative]"]);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn migrate_typescript_calls_preserve_aliases_private_helpers_and_dependency_rejections() {
     let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
     let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();

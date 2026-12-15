@@ -1093,7 +1093,7 @@ def match_workspaces(files):
 TS_TYPES = {"string": "String", "boolean": "Bool", "number": "Float"}
 TS_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
 TS_PRECEDENCE = {"||": 1, "&&": 2, "===": 3, "!==": 3, "<": 4, ">": 4, "<=": 4, ">=": 4, "+": 5}
-TS_TOKEN = re.compile(r"""[ \t\n]+|//[^\n]*|/\*.*?\*/|[A-Za-z_][A-Za-z_0-9]*|"[^"\\\n]*"|'[^'\\\n]*'|(?:0|[1-9][0-9]*)(?:\.[0-9]+)?|===|!==|&&|\|\||<=|>=|[{}:;,=<>\[\]?().!+-]""", re.S)
+TS_TOKEN = re.compile(r"""[ \t\n]+|//[^\n]*|/\*.*?\*/|[A-Za-z_][A-Za-z_0-9]*|"[^"\\\n]*"|'[^'\\\n]*'|(?:0|[1-9][0-9]*)(?:\.[0-9]+)?|=>|===|!==|&&|\|\||<=|>=|[{}:;,=<>\[\]?().!+-]""", re.S)
 TS_RESERVED = set(("any unknown never object symbol bigint null undefined void Array ReadonlyArray "
                    "export import class extends interface type function default enum this new typeof "
                    "declare namespace module string boolean number true false return const var let if else this throw await yield").split())
@@ -1218,10 +1218,16 @@ class TypeScriptSchema:
             self.index += 1
             right = self.expression(TS_PRECEDENCE[op] + 1, depth + 1)
             left = (op, left, right)
+        if minimum == 0 and self.take("?"):
+            yes = self.expression(depth=depth + 1)
+            self.check(self.take(":"), "expected conditional alternative")
+            left = ("?", left, yes, self.expression(depth=depth + 1))
         return left
 
-    def function(self, line):
+    def function(self, line, arrow):
         name = identifier(self.name())
+        if arrow:
+            self.check(self.take("="), "expected arrow initializer")
         self.check(name not in TS_RESERVED and self.take("("), "expected named function")
         params = {}
         while not self.take(")"):
@@ -1233,17 +1239,22 @@ class TypeScriptSchema:
         self.check(self.take(":"), "expected explicit return type")
         result = self.name()
         self.check(result in TS_TYPES, "expected scalar return type")
-        self.check(self.take("{") and self.take("return"), "expected direct return")
-        self.check(self.tokens[self.index][1] == self.tokens[self.index - 1][1], "newline after return")
+        if arrow:
+            self.check(self.tokens[self.index][1] == self.tokens[self.index - 1][1] and self.take("=>"),
+                       "expected arrow after result type on the same line")
+        block = self.take("{")
+        if block:
+            self.check(self.take("return"), "expected direct return")
+            self.check(self.tokens[self.index][1] == self.tokens[self.index - 1][1], "newline after return")
+        else:
+            self.check(arrow, "expected direct return")
         self.nodes = 0
         value = self.expression()
-        if self.take("?"):
-            yes = self.expression()
-            self.check(self.take(":"), "expected conditional alternative")
-            value = ("?", value, yes, self.expression())
-        self.take(";")
-        self.check(self.take("}"), "unsupported function body")
-        self.take(";")
+        if block:
+            self.take(";")
+            self.check(self.take("}"), "unsupported function body")
+        self.check(self.take(";") or not arrow or not self.peek() or
+                   self.tokens[self.index][1] > self.tokens[self.index - 1][1], "missing arrow separator")
         return name, (line, params, TS_TYPES[result], value)
 
     def parse(self):
@@ -1254,8 +1265,9 @@ class TypeScriptSchema:
                 self.named_import(line, imports, records)
                 continue
             exported = self.take("export")
-            if self.take("function"):
-                name, signature = self.function(line)
+            arrow = self.take("const")
+            if arrow or self.take("function"):
+                name, signature = self.function(line, arrow)
                 self.check(name not in functions, "repeated function name")
                 functions[name] = (*signature, exported)
                 continue
@@ -1362,6 +1374,7 @@ def typescript_function(path, name, signature, modules, bindings, imported, outp
                 require(key in fields and not fields[key][1], "unknown or array-valued field " + key)
                 kind = resolve(owner, fields[key][0])
             return ".".join(chain), kind
+        require(op != "?", "conditional requires a return position")
         left, kind = render(expr[1])
         if op == "!":
             require(kind == "Bool", "implicit truthiness")
@@ -1379,18 +1392,20 @@ def typescript_function(path, name, signature, modules, bindings, imported, outp
             require(kind == "Float", "only numeric ordering is supported")
         return f"({left} {op} {right})", "Bool"
 
-    def returned(expr):
+    def returned(expr, indent="    "):
+        if expr[0] == "?":
+            test, kind = render(expr[1])
+            require(kind == "Bool", "implicit truthiness")
+            inner = indent + "    "
+            yes = returned(expr[2], inner)
+            no = returned(expr[3], indent)
+            return f"if ({test}) {{\n{inner}{yes}\n{indent}}}\n{indent}{no}"
         text, kind = render(expr)
         require(kind == result, "incompatible return type")
         return f"return {text};"
 
     args = ", ".join(key + ": " + (kind[1] if isinstance(kind, tuple) else kind) for key, kind in scope.items())
-    if value[0] == "?":
-        test, kind = render(value[1])
-        require(kind == "Bool", "implicit truthiness")
-        body = f"if ({test}) {{\n        {returned(value[2])}\n    }}\n    {returned(value[3])}"
-    else:
-        body = returned(value)
+    body = returned(value)
     prefix = "export " if exported else ""
     return f"{prefix}fn {output_names[path, name]}({args}) -> {result} {{\n    {body}\n}}", calls
 
