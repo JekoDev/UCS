@@ -1224,6 +1224,38 @@ class TypeScriptSchema:
             left = ("?", left, yes, self.expression(depth=depth + 1))
         return left
 
+    def statement(self, depth):
+        self.check(depth < 16, "statement nesting limit")
+        if self.take("if"):
+            self.check(self.take("("), "expected parenthesized condition")
+            condition = self.expression()
+            self.check(self.take(")"), "expected closing condition parenthesis")
+            yes = self.branch(depth + 1)
+            no = self.branch(depth + 1) if self.take("else") else []
+            return ("if", condition, yes, no)
+        if self.take("const"):
+            key = identifier(self.name())
+            self.check(key not in TS_RESERVED, "reserved local name")
+            annotation = self.name() if self.take(":") else None
+            self.check(self.take("="), "expected constant initializer")
+            statement = ("const", key, annotation, self.expression())
+        else:
+            self.check(self.take("return"), "expected const, if or return")
+            self.check(self.tokens[self.index][1] == self.tokens[self.index - 1][1], "newline after return")
+            statement = ("return", self.expression())
+        self.check(self.take(";") or self.peek() == "}" or
+                   self.tokens[self.index][1] > self.tokens[self.index - 1][1], "missing statement separator")
+        return statement
+
+    def branch(self, depth):
+        if not self.take("{"):
+            self.check(self.peek() in ("if", "return"), "expected return, if or block")
+            return [self.statement(depth)]
+        statements = []
+        while not self.take("}"):
+            statements.append(self.statement(depth))
+        return statements
+
     def function(self, line, arrow):
         name = identifier(self.name())
         if arrow:
@@ -1242,17 +1274,12 @@ class TypeScriptSchema:
         if arrow:
             self.check(self.tokens[self.index][1] == self.tokens[self.index - 1][1] and self.take("=>"),
                        "expected arrow after result type on the same line")
-        block = self.take("{")
-        if block:
-            self.check(self.take("return"), "expected direct return")
-            self.check(self.tokens[self.index][1] == self.tokens[self.index - 1][1], "newline after return")
-        else:
-            self.check(arrow, "expected direct return")
         self.nodes = 0
-        value = self.expression()
-        if block:
-            self.take(";")
-            self.check(self.take("}"), "unsupported function body")
+        if self.peek() == "{":
+            value = self.branch(0)
+        else:
+            self.check(arrow, "expected function body")
+            value = [("return", self.expression())]
         self.check(self.take(";") or not arrow or not self.peek() or
                    self.tokens[self.index][1] > self.tokens[self.index - 1][1], "missing arrow separator")
         return name, (line, params, TS_TYPES[result], value)
@@ -1331,7 +1358,7 @@ def typescript_target(path, specifier, inventory):
     return matches[0] if len(matches) == 1 else None
 
 
-def typescript_function(path, name, signature, modules, bindings, imported, output_names):
+def typescript_function(path, name, signature, modules, bindings, imported, output_names, function_names):
     _, params, result, value, exported = signature
     calls = []
 
@@ -1345,13 +1372,13 @@ def typescript_function(path, name, signature, modules, bindings, imported, outp
 
     scope = {key: resolve(path, kind) for key, kind in params.items()}
 
-    def render(expr):
+    def render(expr, scope):
         op = expr[0]
         if op == "literal":
             return expr[1], expr[2]
         if op == "call":
             _, line, local, args = expr
-            require(local not in scope, "parameter shadows call target " + local)
+            require(local not in scope, ("parameter" if local in params else "local") + " shadows call target " + local)
             owner, target = imported.get(local, (path, local))
             callee = modules[owner][3].get(target)
             require(callee, "unresolved function " + local)
@@ -1359,14 +1386,15 @@ def typescript_function(path, name, signature, modules, bindings, imported, outp
             calls.append(dict(line=line, local=local, name=target, path=owner, targetLine=callee[0]))
             arguments = []
             for arg, expected in zip(args, callee[1].values()):
-                text, kind = render(arg)
+                text, kind = render(arg, scope)
                 require(kind == resolve(owner, expected), "argument type mismatch for " + local)
                 arguments.append(text)
             return output_names[owner, target] + "(" + ", ".join(arguments) + ")", callee[2]
         if op == "read":
             chain = expr[1]
-            require(chain[0] in scope, "only parameter reads are supported")
+            require(chain[0] in scope, "unresolved local " + chain[0])
             kind = scope[chain[0]]
+            require(kind is not None, "read before initialization of " + chain[0])
             for key in chain[1:]:
                 require(isinstance(kind, tuple), "expected a model field")
                 owner, model = kind
@@ -1375,11 +1403,11 @@ def typescript_function(path, name, signature, modules, bindings, imported, outp
                 kind = resolve(owner, fields[key][0])
             return ".".join(chain), kind
         require(op != "?", "conditional requires a return position")
-        left, kind = render(expr[1])
+        left, kind = render(expr[1], scope)
         if op == "!":
             require(kind == "Bool", "implicit truthiness")
             return f"(!{left})", "Bool"
-        right, other = render(expr[2])
+        right, other = render(expr[2], scope)
         require(kind == other and isinstance(kind, str), "coercion or reference comparison")
         if op == "+":
             require(kind == "String", "only text concatenation is supported")
@@ -1392,22 +1420,63 @@ def typescript_function(path, name, signature, modules, bindings, imported, outp
             require(kind == "Float", "only numeric ordering is supported")
         return f"({left} {op} {right})", "Bool"
 
-    def returned(expr, indent="    "):
+    def returned(expr, indent, scope):
         if expr[0] == "?":
-            test, kind = render(expr[1])
+            test, kind = render(expr[1], scope)
             require(kind == "Bool", "implicit truthiness")
             inner = indent + "    "
-            yes = returned(expr[2], inner)
-            no = returned(expr[3], indent)
+            yes = returned(expr[2], inner, scope)
+            no = returned(expr[3], indent, scope)
             return f"if ({test}) {{\n{inner}{yes}\n{indent}}}\n{indent}{no}"
-        text, kind = render(expr)
+        text, kind = render(expr, scope)
         require(kind == result, "incompatible return type")
         return f"return {text};"
 
+    def block(statements, indent, outer, root=False):
+        scope = outer.copy()
+        local_names = set()
+        for statement in statements:
+            if statement[0] == "const":
+                key = statement[1]
+                require(key not in local_names and (not root or key not in params), "duplicate local " + key)
+                require(key not in function_names, "local conflicts with UC function " + key)
+                local_names.add(key)
+                # A later declaration hides the outer binding for the entire block.
+                scope[key] = None
+        lines = []
+        finished = False
+        for statement in statements:
+            require(not finished, "unreachable statement")
+            if statement[0] == "const":
+                _, key, annotation, expr = statement
+                text, kind = render(expr, scope)
+                require(not annotation or resolve(path, annotation) == kind, "local type mismatch for " + key)
+                scope[key] = kind
+                lines.append(f"{indent}let {key} = {text};")
+            elif statement[0] == "return":
+                lines.append(indent + returned(statement[1], indent, scope))
+                finished = True
+            else:
+                _, condition, yes, no = statement
+                test, kind = render(condition, scope)
+                require(kind == "Bool", "implicit truthiness")
+                lines.append(f"{indent}if ({test}) {{")
+                branch, left_returns = block(yes, indent + "    ", scope)
+                lines.extend(branch)
+                if no:
+                    lines.append(indent + "} else {")
+                    branch, right_returns = block(no, indent + "    ", scope)
+                    lines.extend(branch)
+                    finished = left_returns and right_returns
+                lines.append(indent + "}")
+        return lines, finished
+
     args = ", ".join(key + ": " + (kind[1] if isinstance(kind, tuple) else kind) for key, kind in scope.items())
-    body = returned(value)
+    lines, finished = block(value, "    ", scope, root=True)
+    require(finished, "missing return path")
+    body = "\n".join(lines)
     prefix = "export " if exported else ""
-    return f"{prefix}fn {output_names[path, name]}({args}) -> {result} {{\n    {body}\n}}", calls
+    return f"{prefix}fn {output_names[path, name]}({args}) -> {result} {{\n{body}\n}}", calls
 
 
 def typescript_models(modules, files):
@@ -1472,6 +1541,7 @@ def typescript_models(modules, files):
                 occupied.add(output)
             output_names[path, name] = output
 
+    function_names = set(output_names.values())
     models, candidates = [], {}
     for path, (item, records, imports, functions) in sorted(modules.items()):
         if path in rejected:
@@ -1493,7 +1563,7 @@ def typescript_models(modules, files):
             symbol = dict(kind="function", name=name, line=signature[0])
             symbols.append(symbol)
             try:
-                code, calls = typescript_function(path, name, signature, modules, bindings, imported[path], output_names)
+                code, calls = typescript_function(path, name, signature, modules, bindings, imported[path], output_names, function_names)
                 candidates[path, name] = (item, symbol, code, calls)
             except NativeOnly as exc:
                 symbol["conversion"] = str(exc)

@@ -104,7 +104,7 @@ export function eligible(n: number): boolean {
 }
 ```
 
-The importer also accepts named `const` arrow functions. Use a single expression or a block with one direct return.
+The importer also accepts named `const` arrow functions. Use a single expression or a [block with local constants and returns](#local-constants-and-early-returns).
 
 ```ts
 const above = (x: number): boolean => x > 0
@@ -114,11 +114,32 @@ export const grade = (n: number): string =>
 
 All parameters and the scalar return type must be explicit. Keep `=>` on the same line as the result type. Separate declarations with a semicolon or a line break. Mutable bindings, callbacks and inferred results stay native. Only direct calls after module initialization are covered.
 
-Each named function needs one result expression. Parameters may be scalars or records. A return can read nested fields, concatenate strings, use Boolean operators, compare numbers, use strict scalar equality or choose between results with nested conditionals. Each condition must be Boolean and each branch must return the declared scalar type. Conditional expressions inside arguments or operands stay native. The importer resolves aliases in the module that owns each field. It preserves grouping and short-circuit evaluation. Keep the expression on the same line as the return keyword or open a parenthesis there.
+Parameters may be scalars or records. A return can read nested fields, concatenate strings, use Boolean operators, compare numbers, use strict scalar equality or choose between results with nested conditionals. Each condition must be Boolean and each branch must return the declared scalar type. Conditional expressions inside arguments or operands stay native. The importer resolves aliases in the module that owns each field. It preserves grouping and short-circuit evaluation. Keep the expression on the same line as the return keyword or open a parenthesis there.
 
 Use plain data with immutable fields, finite numbers and well-formed Unicode. Getters, proxies and other observable property access are outside the mapping. The importer rejects implicit conversions, object identity, string ordering, numeric addition, array field reads and incompatible returns. These checks report a reason against the function. Unsupported syntax such as method calls, loops, default arguments, escaped string literals or an untyped function keeps the whole module native. The expression limit is 64 nodes per function, with a nesting limit of 32 and at most 16 names per field chain.
 
 Use the TypeScript compiler to check the original program separately. UC validates the combined draft for Python, JavaScript and Rust. Review the result before adopting it.
+
+### Local constants and early returns
+
+Both function declarations and named arrows can use a block. This example returns early for a hidden item and computes its label only when needed.
+
+```ts
+export function caption(name: string, score: number): string {
+  if (score <= 0) return "hidden"
+  const label = "[" + name + "]"
+  const featured: boolean = score > 10
+  if (featured) {
+    const prefix = "Top "
+    return prefix + label
+  }
+  return label
+}
+```
+
+Local `const` declarations become immutable UC `let` bindings. The importer can infer a scalar or record type from the initializer. An explicit annotation must match it. Inner blocks may reuse an outer local name. A read before initialization, even when an outer value has the same name, keeps the function native. Choose local names distinct from generated UC function names.
+
+Each `if` condition must be Boolean. Braces are optional around a single return or nested `if`. An `else if` chain and an early return followed by a fallback are both supported. All paths must return, with no statements after a guaranteed return. The 16-level statement limit includes the final return. A return inside 15 nested if statements fits. Assignments, mutable declarations and standalone calls keep the module native.
 
 ### Calls between TypeScript functions
 
