@@ -163,7 +163,7 @@ Do not advertise general bidirectionality based on import parsing, source maps, 
 
 **Quick open:** Ctrl/Cmd+P opens a searchable project-file picker for source and generated previews, with Up/Down selection and Enter to open. Results are capped at 200 rows for responsiveness.
 
-**Find in files:** Ctrl/Cmd+Shift+F searches included UC source files and uses unsaved open buffers in place of their disk contents. Literal search ignores ASCII letter case while matching non-ASCII characters exactly; results navigate to the match. The operation scans at most 128 MiB and displays at most 500 matches, with an explicit partial-results message when either cap is reached. The frontend build, root workspace suite, and Tauri suite pass; Tauri tests cover search match offsets and source navigation positions. Visual app behavior remains a manual test gate.
+**Find in files:** Ctrl/Cmd+Shift+F searches included UC source files and uses unsaved open buffers in place of their disk contents. Search supports case matching, whole words and line-based Rust regex. Discard stale responses on option changes and report partial results at scan, match, regex size or time limits.
 
 **Command palette:** Ctrl/Cmd+Shift+P opens a searchable keyboard command list backed by existing actions. Commands are filtered against the current editor/project state so unavailable operations are omitted.
 

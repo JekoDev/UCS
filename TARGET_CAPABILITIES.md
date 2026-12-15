@@ -1,5 +1,7 @@
 # Target capabilities
 
+Studio search options apply to included UC sources across all targets. Regex search uses the desktop Rust engine. Generated outputs remain outside project search.
+
 Project inspection reports four npm dependency groups, known declared frameworks and workspace name matches from package.json. It does not evaluate package scripts, install modules, resolve the workspace or convert JavaScript. Exported TypeScript interfaces and object type aliases in supported modules can generate immutable UC schema drafts for Python, JavaScript and Rust. The importer maps number to finite Float and resolves named relative type-only imports among scanned TypeScript modules. Typed function declarations and const arrows can return scalar results on all three targets. Function blocks support immutable scalar and record locals, early returns and Boolean branches. Supported expressions include nested conditionals, nested field reads, strict scalar equality, numeric comparisons, Boolean expressions and text concatenation. Local helpers and relative named function imports support nested calls with checked arguments. Recursion and dynamic dispatch remain native.
 
 Python project inspection reads common requirements files and uses the selected Python 3.11+ interpreter for standard TOML dependency tables. These declarations are report metadata only. Generated programs for Python, JavaScript and Rust do not install or reference the listed packages automatically.

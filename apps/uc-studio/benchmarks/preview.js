@@ -477,6 +477,47 @@ async function checkDiagnosticJump(view, openOrigin) {
   }
 }
 
+async function checkProjectSearch(view, initial, saved) {
+  const find = id => document.querySelector("#project-search-" + id);
+  const draft = initial + "\n// 🌿 Leaf2 Leaf20s _Leaf7 leaf3 Leaf42\n";
+  const editor = view();
+  editor.dispatch({changes:{from:0, to:editor.state.doc.length, insert:draft}});
+  window.dispatchEvent(new KeyboardEvent("keydown", {key:"f", ctrlKey:true, shiftKey:true, cancelable:true}));
+  await until("project search", () => find("dialog").open);
+  const query = find("query");
+  const search = async text => {
+    query.value = text;
+    query.dispatchEvent(new Event("input", {bubbles:true}));
+    find("submit").click();
+    await until("search response", () => !find("submit").disabled);
+  };
+  const count = () => find("results").querySelectorAll(".project-search-option").length;
+  await search("leaf");
+  if (count() !== 5) throw Error("Unsaved project search failed: " + find("summary").textContent);
+  find("regex").click();
+  if (count()) throw Error("Search options retained stale matches");
+  await search("(");
+  if (!find("summary").textContent.includes("Invalid regular expression")) throw Error("Missing pattern error");
+  find("word").click();
+  await search("Leaf[0-9]+");
+  if (count() !== 3) throw Error("Word boundary mismatch: " + find("summary").textContent);
+  find("case").click();
+  await search("Leaf[0-9]+");
+  if (count() !== 2) throw Error("Case mismatch: " + find("summary").textContent);
+  find("results").querySelector(".project-search-option").click();
+  await until("UTF-16 search selection", () => !find("dialog").open &&
+    view().state.selection.main.from === draft.indexOf("Leaf2") &&
+    view().state.sliceDoc(view().state.selection.main.from, view().state.selection.main.to) === "Leaf2");
+  if (await saved() !== initial) throw Error("Search wrote the draft to disk");
+  view().dispatch({changes:{from:0, to:view().state.doc.length, insert:initial}});
+  // Replacing the draft still marks the fixture dirty. Finish cleanup before opening the wizard.
+  const save = document.querySelector("#save-file");
+  await until("restored draft ready", () => !save.disabled);
+  save.click();
+  await until("clean search fixture", () => save.disabled && !document.querySelector("#new-project").disabled);
+  if (await saved() !== initial) throw Error("Unexpected search fixture contents");
+}
+
 export async function checkDesktop(id, view, lastBuild, report, openOrigin, chooseFixtureFolder) {
   const stage = localStorage.getItem(id) || (import.meta.env.UC_PREVIEW_CATALOG ? "flask-catalog" : "save");
   const close = () => getCurrentWindow().close();
@@ -648,6 +689,7 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
     await close();
     return;
   }
+  if (stage === "flask-catalog") await checkProjectSearch(view, initial, saved);
   if (stage === "flask-catalog" || stage === "fastapi-catalog") {
     const find = selector => document.querySelector(selector);
     find("#new-project").click();

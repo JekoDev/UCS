@@ -1705,18 +1705,67 @@ fn read_source(state: State<'_, StudioState>, relative_path: String) -> Result<S
     Ok(text)
 }
 
+#[derive(Default, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct ProjectSearchOptions {
+    match_case: bool,
+    whole_word: bool,
+    regex: bool,
+}
+
+struct ProjectMatcher<'a> {
+    query: &'a str,
+    options: ProjectSearchOptions,
+    pattern: Option<regex::Regex>,
+}
+
+impl<'a> ProjectMatcher<'a> {
+    fn new(query: &'a str, options: ProjectSearchOptions) -> Result<Self, String> {
+        if query.trim().is_empty() || query.len() > MAX_PROJECT_SEARCH_QUERY_BYTES {
+            return Err("Enter a search pattern of 1–1024 bytes containing non-space text.".to_owned());
+        }
+        let pattern = if options.regex {
+            Some(regex::RegexBuilder::new(query)
+                .case_insensitive(!options.match_case)
+                .size_limit(2 * 1024 * 1024)
+                .dfa_size_limit(2 * 1024 * 1024)
+                .nest_limit(64)
+                .build()
+                .map_err(|error| format!("Invalid regular expression: {error}"))?)
+        } else {
+            None
+        };
+        Ok(Self { query, options, pattern })
+    }
+
+    fn spans<'s>(&'s self, line: &'s str) -> impl Iterator<Item = (usize, usize)> + 's {
+        let literal = self.pattern.is_none().then_some(self.query).into_iter().flat_map(move |query| {
+            ascii_case_insensitive_match_spans(line, query)
+                .filter(move |&(start, end)| !self.options.match_case || &line[start..end] == query)
+        });
+        let regex = self.pattern.iter().flat_map(move |pattern| {
+            pattern.find_iter(line).map(|m| (m.start(), m.end()))
+        });
+        literal.chain(regex)
+    }
+
+    fn accepts(&self, line: &str, start: usize, end: usize) -> bool {
+        let word = |c: char| c == '_' || c.is_alphanumeric();
+        start < end && (!self.options.whole_word ||
+                (!line[..start].chars().next_back().is_some_and(word) &&
+                 !line[end..].chars().next().is_some_and(word)))
+    }
+}
+
 #[tauri::command(async)]
 fn search_project_sources(
     state: State<'_, StudioState>,
     query: String,
+    options: Option<ProjectSearchOptions>,
     overrides: Option<HashMap<String, String>>,
 ) -> Result<ProjectSearchResults, String> {
-    if query.trim().is_empty() {
-        return Err("enter text to search for".to_owned());
-    }
-    if query.len() > MAX_PROJECT_SEARCH_QUERY_BYTES {
-        return Err("search text must be 1024 bytes or fewer".to_owned());
-    }
+    let matcher = ProjectMatcher::new(&query, options.unwrap_or_default())?;
+    let started = std::time::Instant::now();
     let root = current_workspace(&state)?;
     let context = state.source_context.lock()
         .map_err(|_| "UC project source state is unavailable")?
@@ -1761,7 +1810,29 @@ fn search_project_sources(
 
         for (line_index, raw_line) in contents.split('\n').enumerate() {
             let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
-            for (start, end) in ascii_case_insensitive_match_spans(line, &query) {
+            if matcher.options.regex && line.len() > 64 * 1024 {
+                truncation_reason = Some("Regex search stopped at a line over 64 KiB. Try literal search.".to_owned());
+                break 'sources;
+            }
+            if matcher.options.regex && started.elapsed().as_secs() >= 3 {
+                truncation_reason = Some("Regex search reached its time limit. Narrow the pattern.".to_owned());
+                break 'sources;
+            }
+            let (mut previous, mut character) = (0, 0);
+            for (start, end) in matcher.spans(line) {
+                if matcher.options.regex && started.elapsed().as_secs() >= 3 {
+                    truncation_reason = Some("Regex search reached its time limit. Narrow the pattern.".to_owned());
+                    break 'sources;
+                }
+                if !matcher.accepts(line, start, end) {
+                    continue;
+                }
+                if end - start > 4096 {
+                    truncation_reason = Some("Regex match exceeds 4 KiB. Narrow the pattern.".to_owned());
+                    break 'sources;
+                }
+                character += line[previous..start].encode_utf16().count();
+                previous = start;
                 if matches.len() == MAX_PROJECT_SEARCH_MATCHES {
                     truncation_reason = Some("Search stopped after 500 matches.".to_owned());
                     break 'sources;
@@ -1769,8 +1840,8 @@ fn search_project_sources(
                 matches.push(ProjectSearchMatch {
                     path: source_path.clone(),
                     line: line_index,
-                    character: line[..start].encode_utf16().count(),
-                    end_character: line[..end].encode_utf16().count(),
+                    character,
+                    end_character: character + line[start..end].encode_utf16().count(),
                     match_text: line[start..end].to_owned(),
                     snippet: bounded_search_snippet(line, start, end),
                 });
@@ -6359,6 +6430,7 @@ mod tests {
     use super::{
         append_local_source_history_entry,
         append_studio_log_entries_to,
+        ProjectMatcher, ProjectSearchOptions,
         ascii_case_insensitive_match_spans, bounded_search_snippet, compiler_executable_name,
         create_source_file_on_disk, is_error_diagnostic, lsp_document_uri, lsp_workspace_uri,
         delete_source_file_on_disk, rename_file_no_replace, rename_single_source_file_on_disk, rename_source_file_on_disk,
@@ -6797,6 +6869,25 @@ mod tests {
         assert_eq!(values[1]["outputs"][0]["path"], "build/main.py");
         assert!(!is_error_diagnostic(&values[0][0]));
         assert!(is_error_diagnostic(&json!({"severity":"error"})));
+    }
+
+    #[test]
+    fn project_search_options_preserve_literal_overlap_and_word_boundaries() {
+        let spans = |query, text, match_case, whole_word, regex| {
+            let matcher = ProjectMatcher::new(query, ProjectSearchOptions { match_case, whole_word, regex })
+                .unwrap();
+            matcher.spans(text).filter(|&(start, end)| matcher.accepts(text, start, end)).collect::<Vec<_>>()
+        };
+        assert_eq!(spans("aa", "aAa", false, false, false), [(0, 2), (1, 3)]);
+        assert_eq!(spans("A.", "a. A. Ab", true, false, false), [(3, 5)]);
+        assert_eq!(spans("id", "id id2 _id id_ éid ID", false, true, false), [(0, 2), (20, 22)]);
+        assert_eq!(spans(r"id\d+", "😀ID23 id5b", false, true, true), [(4, 8)]);
+        assert_eq!(spans(r"id\d+", "😀ID23 id5b", true, false, true), [(9, 12)]);
+        assert_eq!(spans(r"^|$", "abc", false, false, true), Vec::<(usize, usize)>::new());
+        assert_eq!(spans("é", "É", false, false, true), [(0, 2)]);
+        for pattern in ["(", r"(?=a)", "a{99999999}"] {
+            assert!(ProjectMatcher::new(pattern, ProjectSearchOptions { regex: true, ..Default::default() }).is_err());
+        }
     }
 
     #[test]

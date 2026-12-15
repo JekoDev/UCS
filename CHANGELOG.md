@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Find in files now offers Match case, Whole word and Regex. Option changes invalidate stale results and incomplete scans report their limits.
+
 TypeScript imports now preserve local constants, early returns and nested if/else branches in declarations and arrow functions.
 
 Studio and the CLI import explicitly typed TypeScript const arrows and nested conditional returns.

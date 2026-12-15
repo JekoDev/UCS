@@ -1,5 +1,9 @@
 # UC / UC Studio: Technology Research
 
+## Project search engine
+
+The local registry manifest for regex 1.13.2 lists Rust 1.65 and MIT OR Apache-2.0. Studio uses Rust 1.85 and already ships the crate through its locked desktop dependency graph. Its RegexBuilder supports compilation and cache limits. Native matching keeps source scanning out of the WebView. The desktop notice inventory already lists this version.
+
 **Research snapshot:** 4 December 2026  
 **Scope:** compiler and IR design, parsers, reverse transformation, IDE protocols, desktop/editor stack, and reuse/licensing. This is a feasibility and architecture input, not a claim that UC or any target is implemented.
 

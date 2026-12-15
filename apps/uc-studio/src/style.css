@@ -554,6 +554,10 @@ button:disabled { opacity: .43; cursor: not-allowed !important; }
 .quick-open-modal { max-height: min(80vh, 620px); }
 .project-search-modal { width: min(760px, calc(100vw - 36px)); max-height: min(88vh, 760px); }
 .quick-open-results { max-height: min(44vh, 360px); overflow: auto; margin-top: 10px; border: 1px solid #334239; border-radius: 6px; background: #141b18; }
+.project-search-options { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0; color: #c3d1c7; font-size: 11px; }
+.project-search-options label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.project-search-options input[type=checkbox] { width: 14px; height: 14px; margin: 0; padding: 0; accent-color: var(--green); }
+#project-search-summary { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7em; overflow-y: auto; }
 .project-search-results { max-height: min(58vh, 500px); }
 .quick-open-option { display: flex; width: 100%; min-height: 34px; align-items: center; gap: 9px; border: 1px solid transparent; padding: 0 9px; background: transparent; color: #bac6bd; text-align: left; cursor: pointer; }
 .project-search-option { min-height: 47px; flex-direction: column; align-items: stretch; justify-content: center; gap: 4px; padding: 6px 9px; }

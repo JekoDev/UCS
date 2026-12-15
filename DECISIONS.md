@@ -1,5 +1,9 @@
 # Architecture decisions
 
+## UC-ADR-041 - Desktop project search
+
+Use the already locked regex 1.13.2 crate directly in Studio under MIT. Keep the existing literal matcher for overlapping matches and ASCII case handling. Compile a regular expression once per request with bounded program and DFA cache sizes. Process individual lines and report partial results at resource limits. The compiler and generated applications have no new dependencies.
+
 ## UC-ADR-040 - Scoped database writes
 
 Keep database scopes read-only by default. Require explicit permission for nested model writes and group the scope under one savepoint inside an existing transaction. Propagate write effects through the typed call graph to protect declared GET handlers and the implicit web root. Preserve the host's responsibility for row-level authorization and commit.

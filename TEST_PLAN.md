@@ -1,5 +1,7 @@
 # Test plan
 
+In Find in files, search an unsaved line with an emoji, mixed case and identifier suffixes. Switch modes, check invalid regex feedback and navigate to the exact UTF-16 range. Confirm the file on disk did not change. Check overlapping literals, Unicode word boundaries and empty matches.
+
 Compare TypeScript block scopes, typed record aliases, shadowed constants, early exits and nested branches across all three targets. Cover missing returns, unreachable code, non-Boolean tests, invalid annotations and reads before initialization or outside the declaring block.
 
 Exercise typed TypeScript const arrows across files with a private helper, an alias and all four leaves of a nested conditional. Reject mutable bindings, missing annotations, newline-sensitive returns, invalid separators, non-Boolean tests and mixed branch types. Compare the original with Python, JavaScript and Rust output.

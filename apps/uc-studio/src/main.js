@@ -389,7 +389,13 @@ root.innerHTML = `
     <form method="dialog" id="project-search-form">
       <div class="modal-heading"><div><span class="eyebrow">PROJECT SOURCES</span><h2 id="project-search-title">Find in files</h2></div><button class="close-button" value="cancel" aria-label="Close dialog">×</button></div>
       <label class="field-label" for="project-search-query">Search included UC source files</label>
-      <input id="project-search-query" name="query" type="search" autocomplete="off" spellcheck="false" />
+      <input id="project-search-query" aria-describedby="project-search-help" name="query" type="search" autocomplete="off" spellcheck="false" />
+      <div class="project-search-options" role="group" aria-label="Search options">
+        <label><input id="project-search-case" type="checkbox">Match case</label>
+        <label><input id="project-search-word" type="checkbox">Whole word</label>
+        <label><input id="project-search-regex" type="checkbox">Regex</label>
+      </div>
+      <p class="modal-note" id="project-search-help" hidden>Rust regex, one line at a time. Empty matches are skipped. Lookaround and backreferences are unavailable.</p>
       <div id="project-search-results" class="quick-open-results project-search-results" role="listbox" aria-label="Text matches"></div>
       <p id="project-search-summary" class="modal-note" role="status" aria-live="polite">Enter text, then press Enter to search. Open unsaved buffers are included.</p>
       <div class="modal-actions"><button id="project-search-submit" type="button" class="button button-primary">Search</button></div>
@@ -5863,7 +5869,12 @@ async function searchProjectSources() {
   projectSearchMatches = [];
   renderProjectSearchResults();
   try {
-    const result = await invoke("search_project_sources", { query, overrides });
+    const options = {
+      matchCase: $("#project-search-case").checked,
+      wholeWord: $("#project-search-word").checked,
+      regex: $("#project-search-regex").checked,
+    };
+    const result = await invoke("search_project_sources", { query, options, overrides });
     if (sequence !== projectSearchSequence || project?.root !== workspaceRoot) return;
     const changedBuffer = Object.entries(openSourceSnapshots).some(([path, text]) => documents.get(`source:${path}`)?.text !== text);
     if (changedBuffer) {
@@ -6516,7 +6527,8 @@ $("#quick-open-query").addEventListener("input", () => renderQuickOpenResults(tr
 $("#find-in-files").addEventListener("click", openFindInFiles);
 $("#find-in-editor").addEventListener("click", () => editorView && openSearchPanel(editorView));
 $("#project-search-submit").addEventListener("click", searchProjectSources);
-$("#project-search-query").addEventListener("input", () => {
+$("#project-search-form").addEventListener("input", () => {
+  $("#project-search-help").hidden = !$("#project-search-regex").checked;
   projectSearchSequence += 1;
   projectSearchMatches = [];
   projectSearchLastQuery = "";
@@ -6557,7 +6569,7 @@ $("#command-palette-dialog").addEventListener("keydown", (event) => {
 });
 $("#project-search-form").addEventListener("submit", (event) => event.preventDefault());
 $("#project-search-dialog").addEventListener("keydown", (event) => {
-  if (event.target !== $("#project-search-query") && !event.target?.closest?.(".project-search-option")) return;
+  if (!event.target?.matches?.("#project-search-query, .project-search-options input") && !event.target?.closest?.(".project-search-option")) return;
   if (event.key === "ArrowDown") {
     event.preventDefault();
     moveProjectSearchSelection(1);
