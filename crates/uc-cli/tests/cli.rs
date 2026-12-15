@@ -5763,7 +5763,7 @@ def cycle_a() -> int:
 def cycle_b() -> int:
     return cycle_a()
 def library() -> int:
-    return len("native")
+    return ord("x")
 def assigned_later() -> int:
     value = bound(1)
     bound = 2
@@ -5932,6 +5932,154 @@ print(capped(0));"#;
     let uc_calls = calls.replace("True","true").replace("False","false");
     fs::write(dir.join("locals.uc"),format!("{draft}\nfn main() {{\n{uc_calls}\n    assert(flag(true));\n    assert(!flag(false));\n}}\n")).unwrap();
     let build = invoke(&dir,&["build","locals.uc","-o","generated.py"]);
+    assert!(build.status.success(), "{}",String::from_utf8_lossy(&build.stderr));
+    let generated = Command::new(python).current_dir(&dir).args(["-I","-S","generated.py"]).output().unwrap();
+    assert!(generated.status.success(), "{}",String::from_utf8_lossy(&generated.stderr));
+    assert_eq!(reference.stdout,generated.stdout);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn migrate_list_and_string_loops_preserve_control_flow_and_initialization() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
+    let exe = String::from_utf8(exe.stdout).unwrap();
+    let dir = sandbox();
+    let original = r#"def positives(values: list[int]) -> int:
+    count = 0
+    for value in values:
+        if value <= 0:
+            continue
+        count += 1
+    return count
+
+def up_to(words: list[str], stop: str) -> str:
+    text = ""
+    for word in words:
+        if word == stop:
+            break
+        for char in word:
+            if char == "-":
+                continue
+            text += char
+    return text
+
+def last(values: list[int], fallback: int) -> int:
+    for fallback in values:
+        pass
+    return fallback
+
+def spin(n: int) -> int:
+    while n < 4:
+        n += 1
+        if n == 1:
+            continue
+        if n == 3:
+            break
+    return n
+
+def empty() -> list[str]:
+    words: list[str] = []
+    return words
+
+def tags(flag: bool) -> list[str]:
+    if flag:
+        return ["one", "two"]
+    return []
+
+def size(words: list[str]) -> int:
+    return len(words)
+
+def letters(text: str) -> int:
+    return len(text)
+
+def found(values: list[bool]) -> bool:
+    for value in values:
+        if value:
+            return True
+    return False
+
+def double_update(values: list[int]) -> int:
+    result = 0
+    for item in values:
+        item = 50
+        result = item
+    return result
+
+def leaked(values: list[int]) -> int:
+    for n in values:
+        pass
+    return n
+def partial(values: list[str]) -> str:
+    for word in values:
+        value = word
+    return value
+def stale(values: list[int]) -> int:
+    n = 0
+    for item in values:
+        n += 2
+    return n
+def nested(rows: list[str]) -> int:
+    n = 0
+    for row in rows:
+        for char in row:
+            n += 1
+    return n
+def mutation(values: list[int]) -> int:
+    values.append(1)
+    return 0
+def changed(values: list[int]) -> int:
+    values[0] = 3
+    return 0
+def shadow(len: int) -> int:
+    return len("x")
+def mixed() -> list[int]:
+    return [1, True]
+def bad_exit(values: list[int]) -> int:
+    for value in values:
+        break
+    else:
+        return 0
+    return 1
+def stale_while(n: int) -> int:
+    x = 0
+    while n > 0:
+        x += 2
+        n -= 1
+    return x
+"#;
+    fs::write(dir.join("loops.py"),original).unwrap();
+    let out = invoke(&dir,&["migrate",".","--python",exe.trim()]);
+    assert!(out.status.success(), "{}",String::from_utf8_lossy(&out.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["functionCount"],10,"{report}");
+    let symbols = report["files"][0]["symbols"].as_array().unwrap();
+    for (i,symbol) in symbols.iter().enumerate() {
+        assert_eq!(symbol["conversion"] == "function-candidate", i < 10, "{symbol}");
+    }
+    for i in [12,13,19] { assert_eq!(symbols[i]["conversion"],"possible signed 64-bit overflow"); }
+    let source = report["source"].as_str().unwrap_or_else(|| panic!("{report}"));
+    assert!(source.contains("for item_fallback in values"));
+    assert!(source.contains("return length(text);"));
+    let calls = r#"print(positives([]));
+print(positives([-1, 0, 3, 5]));
+print(up_to(["u-c", "st-udio", "stop", "ignored"], "stop"));
+print(last([], 44));
+print(last([1, 6, 9], 44));
+print(spin(0));
+print(spin(9));
+print(size(empty()));
+print(size(tags(true)));
+print(size(tags(false)));
+print(letters("🐾é"));
+print(double_update([]));
+print(double_update([3, 4]));"#;
+    let py_calls = calls.replace("true","True").replace("false","False");
+    fs::write(dir.join("reference.py"),format!("{original}\n{py_calls}")).unwrap();
+    let reference = Command::new(python).current_dir(&dir).args(["-I","-S","reference.py"]).output().unwrap();
+    assert!(reference.status.success(), "{}", String::from_utf8_lossy(&reference.stderr));
+    fs::write(dir.join("loops.uc"),format!("{source}\nfn main() {{\n{calls}\n    assert(found([false, true]));\n    assert(!found([]));\n}}\n")).unwrap();
+    let build = invoke(&dir,&["build","loops.uc","-o","generated.py"]);
     assert!(build.status.success(), "{}",String::from_utf8_lossy(&build.stderr));
     let generated = Command::new(python).current_dir(&dir).args(["-I","-S","generated.py"]).output().unwrap();
     assert!(generated.status.success(), "{}",String::from_utf8_lossy(&generated.stderr));

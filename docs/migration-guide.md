@@ -70,7 +70,7 @@ fn main() {
 
 The function prints `ok: Ada` when you run the generated program. The importer does not run the inspected Python code.
 
-The converter accepts plain synchronous functions with explicit scalar parameter and result annotations. Use positional UC arguments with the declared types, signed 64-bit integers, finite floats and Unicode scalar strings. Supported logic includes scalar locals, Boolean conditions and short-circuit operations, comparisons of matching types, string concatenation and explicit returns. Every path through the function must return a value.
+The converter accepts plain synchronous functions with explicit scalar or scalar-list parameter and result annotations. Use positional UC arguments with the declared types, signed 64-bit integers, finite floats and Unicode scalar strings. Supported logic includes scalar locals, Boolean conditions and short-circuit operations, comparisons of matching types, string concatenation and explicit returns. Every path through the function must return a value.
 
 Decorators, unresolved calls, external value bindings, defaults, object mutation, unchecked arithmetic, implicit truthiness, complex comparison chains and other unsupported constructs leave the whole function native. Python type annotations are treated as a contract. Check original call sites for coercions, subclasses and values outside the UC domain. The scanner extracts definitions from syntax and does not resolve runtime module rebinding, module initialization or runtime dispatch. Function candidates can come from mixed modules. Dataclass conversion retains its separate module restrictions.
 
@@ -95,7 +95,27 @@ UC parameters are immutable. When Python reassigns a parameter, the draft gives 
 
 A Python variable first assigned inside a conditional can remain visible after that conditional. The importer reserves a UC variable at function scope for it. UC requires an initializer, but the importer still checks every read against Python's assignments. A value set on only one branch cannot be used after the branch unless the other path returns first. The range after a conditional covers all paths that can reach the next statement. Assigning a new value replaces any earlier bounds.
 
-A conditional return such as `return price if sale else 0` becomes an explicit UC branch. Missing returns, type changes, tuple unpacking, field and index writes, loops, and changes to globals or nonlocals keep the function native.
+A conditional return such as `return price if sale else 0` becomes an explicit UC branch. Missing returns, type changes, tuple unpacking, field and index writes, and changes to globals or nonlocals keep the function native.
+
+### Lists and loops
+
+Use `list[int]`, `list[float]`, `list[str]` or `list[bool]` for parameters and results. The draft uses immutable UC arrays. A nonempty list literal must contain one scalar type. Empty lists require type context such as a return annotation, a declared local or a typed function argument. The unshadowed Python builtin `len` maps to UC `length` for strings and lists. The mapping assumes ordinary Python values, no subclasses with custom behavior, and lengths that fit signed 64-bit integers.
+
+```python
+def positives(values: list[int]) -> int:
+    count = 0
+    for value in values:
+        if value <= 0:
+            continue
+        count += 1
+    return count
+```
+
+The converter handles direct iteration over lists and Unicode strings, Boolean `while` conditions, nested loops, early returns, `break` and `continue`. It evaluates the iterable once. If a Python loop target already has a value, a temporary UC iterator updates the target on each iteration. An empty input preserves the old value. A variable first assigned inside a loop cannot be read after it without another assignment, because the loop might run zero times.
+
+Numeric locals updated by a loop generally start each iteration with the full range of their type. Guards can narrow this range. A zero-based integer counter with one possible `+= 1` per item is bounded by the input length. This exception excludes updates inside nested loops. The conversion does not prove termination.
+
+Loop `else` clauses, `range`, comprehensions, nested lists, indexing, list mutation and indirect calls remain native. A caller relying on Python list identity or aliasing needs manual review.
 
 ### Calls between Python functions
 

@@ -77,9 +77,10 @@ def require(condition, reason):
         raise NativeOnly(reason)
 
 
-def scalar(node):
-    require(isinstance(node, ast.Name) and node.id in TYPES, "expected a scalar annotation")
-    return TYPES[node.id]
+def value_type(node):
+    kind = annotation(node, set())
+    require(kind, "expected a scalar or list annotation")
+    return kind
 
 
 def identifier(name):
@@ -221,7 +222,7 @@ def arithmetic(op, lhs, left, rhs, right):
     raise NativeOnly("unsupported integer operator")
 
 
-def expression(node, scope, targets, depth=0):
+def expression(node, scope, targets, depth=0, expected=None):
     require(depth < 32, "expression nesting limit")
 
     def child(expr):
@@ -230,12 +231,26 @@ def expression(node, scope, targets, depth=0):
     if isinstance(node, ast.Name):
         require(node.id in scope, "external or unresolved binding")
         return node.id, *scope[node.id]
+    if isinstance(node, ast.List):
+        if not node.elts:
+            require(expected and expected.startswith("Array<"), "empty list needs type context")
+            return "[]", expected, None
+        values = [child(item) for item in node.elts]
+        item_kind = values[0][1]
+        require(item_kind in TYPES.values() and all(kind == item_kind for _, kind, _ in values),
+                "expected a homogeneous scalar list")
+        return "[" + ", ".join(item[0] for item in values) + "]", f"Array<{item_kind}>", None
     if isinstance(node, ast.Call):
+        if targets[node] is None:
+            require(len(node.args) == 1, "len expects one argument")
+            text, kind, _ = child(node.args[0])
+            require(kind == "String" or kind.startswith("Array<"), "len needs a string or list")
+            return f"length({text})", "Int", (0, INT_MAX)
         name, params, result, bounds = targets[node]
         require(len(params) == len(node.args), "argument count mismatch: " + name)
         args = []
         for arg, expected in zip(node.args, params):
-            text, kind, _ = child(arg)
+            text, kind, _ = expression(arg, scope, targets, depth + 1, expected)
             require(kind == expected, "argument type mismatch: " + name)
             args.append(text)
         return name + "(" + ", ".join(args) + ")", result, bounds
@@ -292,6 +307,7 @@ def expression(node, scope, targets, depth=0):
     raise NativeOnly("unsupported expression: " + type(node).__name__)
 
 
+NUMERIC_BOUNDS = {"Int": (INT_MIN, INT_MAX), "Float": (-FLOAT_MAX, FLOAT_MAX)}
 SCALAR_DEFAULTS = {"Int": "0", "Float": "0.0", "Bool": "false", "String": '""'}
 
 
@@ -309,13 +325,82 @@ def join_scopes(left, right):
 
 
 class FunctionDraft:
-    def __init__(self, node, calls, result):
+    def __init__(self, node, calls, result, function_names):
+        self.function_names = function_names
+        self.loop_depth = 0
         self.calls = calls
         self.result = result
         self.ranges = []
         self.hoisted = {}
         self.writes = Counter(n.id for n in ast.walk(node)
                               if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store))
+
+    def loop(self, stmt, scope, depth):
+        require(not stmt.orelse, "loop else requires manual review")
+        pad = "    " * depth
+        body = scope.copy()
+        # The next iteration may see any prior write, including one just
+        # before continue. Do not reuse stale bounds in or after a loop.
+        writes = Counter(n.id for part in stmt.body for n in ast.walk(part)
+                         if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store))
+        for name in writes.keys() & scope.keys():
+            kind, _ = scope[name]
+            body[name] = (kind, NUMERIC_BOUNDS.get(kind))
+        after = body.copy()
+        prefix = []
+        if isinstance(stmt, ast.For):
+            require(isinstance(stmt.target, ast.Name), "unsupported loop target")
+            name = identifier(stmt.target.id)
+            text, kind, _ = expression(stmt.iter, scope, self.calls)
+            require(kind == "String" or kind.startswith("Array<"), "expected a list or string")
+            element = "String" if kind == "String" else kind[6:-1]
+            slot = (element, NUMERIC_BOUNDS.get(element))
+            if name in scope:
+                require(scope[name][0] == element, "loop changes target type: " + name)
+                after[name] = slot
+            iterator = name
+            if name in scope or name in writes:
+                if name not in scope:
+                    require(self.hoisted.setdefault(name, element) == element, "loop target type mismatch")
+                iterator = self.fresh("item_" + name)
+                prefix.append(pad + f"    {name} = {iterator};")
+            body[name] = slot
+            # A zero-based counter incremented at most once per item is
+            # bounded by length. Check the update cannot be inside another loop.
+            for counter in self.counters(stmt.body):
+                if (counter != name and writes[counter] == 1 and
+                        scope.get(counter) == ("Int", (0, 0))):
+                    body[counter] = ("Int", (0, INT_MAX - 1))
+                    after[counter] = ("Int", (0, INT_MAX))
+            header = f"for {iterator} in {text}"
+        else:
+            text, kind, _ = expression(stmt.test, body, self.calls)
+            require(kind == "Bool", "Python truthiness")
+            refine(body, stmt.test, True)
+            header = f"while ({text})"
+        self.loop_depth += 1
+        lines, _ = self.block(stmt.body, body, depth + 1)
+        self.loop_depth -= 1
+        return [pad + header + " {", *prefix, *lines, pad + "}"], after
+
+    @staticmethod
+    def counters(body):
+        pending = list(body)
+        while pending:
+            stmt = pending.pop()
+            if isinstance(stmt, ast.If):
+                pending.extend(stmt.body)
+                pending.extend(stmt.orelse)
+            elif (isinstance(stmt, ast.AugAssign) and isinstance(stmt.target, ast.Name)
+                  and isinstance(stmt.op, ast.Add) and isinstance(stmt.value, ast.Constant)
+                  and type(stmt.value.value) is int and stmt.value.value == 1):
+                yield stmt.target.id
+
+    def fresh(self, name):
+        while name in self.occupied or name in self.function_names:
+            name += "_"
+        self.occupied.add(name)
+        return name
 
     def assignment(self, stmt, scope, depth):
         targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
@@ -325,9 +410,10 @@ class FunctionDraft:
         if isinstance(stmt, ast.AugAssign):
             require(name in scope, "update before initialization: " + name)
             value = ast.BinOp(left=stmt.target, op=stmt.op, right=value)
-        text, kind, bounds = expression(value, scope, self.calls)
+        expected = value_type(stmt.annotation) if isinstance(stmt, ast.AnnAssign) else scope.get(name, (None,))[0]
+        text, kind, bounds = expression(value, scope, self.calls, expected=expected)
         if isinstance(stmt, ast.AnnAssign):
-            require(scalar(stmt.annotation) == kind, "local type mismatch")
+            require(expected == kind, "local type mismatch")
         prefix = ""
         if name in scope:
             require(scope[name][0] == kind, "assignment changes type: " + name)
@@ -337,7 +423,8 @@ class FunctionDraft:
         else:
             prefix = "var " if self.writes[name] > 1 else "let "
         scope[name] = (kind, bounds)
-        return f"{prefix}{name} = {text};"
+        hint = ": " + kind if prefix and text == "[]" else ""
+        return f"{prefix}{name}{hint} = {text};"
 
     def block(self, body, scope, depth=1):
         require(depth <= 16, "branch nesting limit")
@@ -350,7 +437,7 @@ class FunctionDraft:
                 stmt = ast.If(test=expr.test, body=[ast.Return(value=expr.body)],
                               orelse=[ast.Return(value=expr.orelse)])
             if isinstance(stmt, ast.Return):
-                text, kind, bounds = expression(stmt.value, scope, self.calls)
+                text, kind, bounds = expression(stmt.value, scope, self.calls, expected=self.result)
                 require(kind == self.result, "return type mismatch")
                 if bounds is not None:
                     self.ranges.append(bounds)
@@ -373,6 +460,13 @@ class FunctionDraft:
                     scope = no if yes is None else yes
                 else:
                     scope = join_scopes(yes, no)
+            elif isinstance(stmt, (ast.For, ast.While)):
+                loop, scope = self.loop(stmt, scope, depth)
+                lines.extend(loop)
+            elif isinstance(stmt, (ast.Break, ast.Continue)):
+                require(self.loop_depth > 0, "loop control outside loop")
+                lines.append(pad + ("break;" if isinstance(stmt, ast.Break) else "continue;"))
+                scope = None
             elif isinstance(stmt, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
                 lines.append(pad + self.assignment(stmt, scope, depth))
             elif not isinstance(stmt, ast.Pass):
@@ -388,23 +482,19 @@ def function_source(node, calls, function_names):
             "defaults, keywords or variadic parameters")
     name = identifier(node.name)
     require(name != "main", "reserved entry point")
-    result = scalar(node.returns)
-    draft = FunctionDraft(node, calls, result)
+    result = value_type(node.returns)
+    draft = FunctionDraft(node, calls, result, function_names)
     scope, params, prelude = {}, [], []
     arguments = args.posonlyargs + args.args
-    occupied = set(draft.writes) | {arg.arg for arg in arguments}
-    bounds = {"Int": (INT_MIN, INT_MAX), "Float": (-FLOAT_MAX, FLOAT_MAX)}
+    draft.occupied = set(draft.writes) | {arg.arg for arg in arguments}
     for arg in arguments:
         key = identifier(arg.arg)
         require(key not in scope, "duplicate parameter")
-        kind = scalar(arg.annotation)
-        scope[key] = (kind, bounds.get(kind))
+        kind = value_type(arg.annotation)
+        scope[key] = (kind, NUMERIC_BOUNDS.get(kind))
         param = key
         if key in draft.writes:
-            param = "input_" + key
-            while param in occupied or param in function_names:
-                param += "_"
-            occupied.add(param)
+            param = draft.fresh("input_" + key)
             prelude.append(f"    var {key} = {param};")
         params.append(param + ": " + kind)
     body = node.body
@@ -414,7 +504,8 @@ def function_source(node, calls, function_names):
     lines, remaining = draft.block(body, scope)
     require(remaining is None, "missing return")
     for key, kind in draft.hoisted.items():
-        prelude.append(f"    var {key} = {SCALAR_DEFAULTS[kind]};")
+        prelude.append(f"    var {key}: {kind} = [];" if kind.startswith("Array<") else
+                       f"    var {key} = {SCALAR_DEFAULTS[kind]};")
     header = f"export fn {name}(" + ", ".join(params) + f") -> {result} {{"
     ranges = draft.ranges
     bounds = (min(a for a, _ in ranges), max(b for _, b in ranges)) if ranges else None
@@ -443,6 +534,7 @@ def module_bindings(body):
         elif not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
                   and isinstance(node.value.value, str)):
             return {}
+    names.setdefault("len", "builtin")
     return names
 
 
@@ -457,6 +549,8 @@ def call_target(node, path, modules, entries, locals_):
     name = callee.id
     require(name not in locals_, "local binding shadows call target: " + name)
     binding = modules[path].get(name)
+    if binding == "builtin" and member is None:
+        return path, None
     if isinstance(binding, FUNCTION) and member is None:
         return path, binding
     require(isinstance(binding, tuple), "unresolved or ambiguous call: " + name)
@@ -511,6 +605,9 @@ def convert_functions(records, modules, files):
                 targets = {}
                 links = []
                 for call, (path, target) in calls.items():
+                    if target is None:
+                        targets[call] = None
+                        continue
                     require(target in converted, "callee stays native: " + target.name)
                     targets[call] = (target.name, *converted[target][1:])
                     links.append(dict(line=call.lineno, path=path, name=target.name, targetLine=target.lineno))
