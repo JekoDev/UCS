@@ -1,5 +1,7 @@
 # UC progress
 
+Studio offers a searchable local list of recent projects. Each entry can restore the project's open tab paths and active file. Switching projects still requires resolving unsaved changes.
+
 Studio restores recent clean tabs after checking the saved source text. The command palette and Ctrl/Cmd+Shift+T reopen the latest available tab in the current workspace.
 
 Project renames share one undo and redo step in the initiating Studio tab. A conflict with an independently edited caller leaves the history entry available for retry.

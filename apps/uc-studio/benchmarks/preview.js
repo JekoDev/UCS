@@ -477,6 +477,42 @@ async function checkDiagnosticJump(view, openOrigin) {
   }
 }
 
+async function checkRecentProjects(view, id, original) {
+  const find = selector => document.querySelector(selector);
+  const recent = () => {
+    find("#recent-projects").click();
+    const input = find("#recent-dialog input");
+    input.value = id.toUpperCase();
+    input.dispatchEvent(new Event("input"));
+    return [...document.querySelectorAll("#recent-dialog .recent-open")];
+  };
+  const initial = () => recent().find(button => button.title.endsWith(id));
+  const root = initial();
+  if (!root || root.disabled || !root.textContent.includes("tabs")) throw Error("Missing recent workspace tabs");
+  root.nextElementSibling.click();
+  const pinned = find("#recent-dialog .recent-open");
+  if (pinned.title !== root.title || !pinned.textContent.includes("Pinned")) throw Error("Pin did not move project");
+  find("#recent-dialog .close-button").click();
+  view().dispatch({changes:{from:0,insert:"// recent guard\n"}});
+  initial().click();
+  await until("recent project guard", () => find("#unsaved-workspace-dialog").open);
+  find("#unsaved-workspace-cancel").click();
+  if (!view().state.doc.toString().startsWith("// recent guard") || !undo(view()) ||
+      view().state.doc.toString() !== original) throw Error("Cancelled project switch changed the draft");
+  initial().click();
+  await until("recent caller restored", () => !find("#recent-projects").disabled &&
+    view()?.state.doc.toString().includes("caller() { section(); }") &&
+    find('.file-tab[title="src/scroll.uc"]') && find('.file-tab[title="src/main.uc"]'));
+  const catalog = recent().find(button => button.title.endsWith("flask-catalog"));
+  if (!catalog || catalog.disabled) throw Error("Missing recent catalog");
+  catalog.click();
+  await until("catalog reopened", () => !find("#recent-projects").disabled && view()?.state.doc.toString() === original);
+  initial().parentElement.querySelector(".recent-remove").click();
+  if ([...document.querySelectorAll("#recent-dialog .recent-open")].some(el => el.title === root.title))
+    throw Error("Recent project was not removed");
+  find("#recent-dialog .close-button").click();
+}
+
 async function checkRenameRestoration(view) {
   const select = selector => document.querySelector(selector);
   select('.source-item[title="src/scroll.uc"]').click();
@@ -909,6 +945,7 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
         !undo(view()) || view().state.doc.toString() !== original) throw Error("Model history is not atomic");
     if (!find("#save-file").disabled) throw Error("Model undo retained a phantom draft");
     await until("clean model source", () => find("#save-file").disabled && !view().state.readOnly);
+    if (stage === "flask-catalog" && import.meta.env.UC_PREVIEW_CATALOG) await checkRecentProjects(view,id,original);
     if (stage === "flask-catalog") localStorage.setItem(id, "fastapi-catalog");
     else if (import.meta.env.UC_PREVIEW_PYTHON) localStorage.setItem(id, "migration");
     await report(stage);

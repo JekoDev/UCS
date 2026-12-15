@@ -1,5 +1,7 @@
 # Test plan
 
+Open a test project, create a catalog, search by folder and pin the original. Attempt to switch with edits, cancel, check the draft and undo it. Switch back through Recent and check that open tabs and the selected caller are restored. Reopen the catalog and remove the original from Recent. Test pin and list limits, malformed storage and exclusion of source text and generated contents.
+
 Close the caller and declaration after undoing a rename. Check that redo stays blocked until both tabs are open. Restore one with Ctrl/Cmd+Shift+T and the other through Commands. Verify the cursor and multi-file redo. Test exact text, changed line endings, conflicting tabs, discarded drafts, workspace resets, cache limits and current generated paths.
 
 Rename an exported function with a caller in a second file. Undo and redo from the initiating tab. Edit the caller independently, verify the next undo changes neither file, undo the caller edit and retry. Check reopened or missing tabs, disk conflicts, previously unsaved caller text, malformed ranges, CRLF and UTF-16 positions.

@@ -4,6 +4,7 @@ import { bracketMatching, defaultHighlightStyle, foldAll, foldGutter, foldKeymap
 import { Compartment, EditorSelection, EditorState, StateEffect, StateField } from "@codemirror/state";
 import { gotoLine, openSearchPanel } from "@codemirror/search";
 import { editorSearch, openReplace } from "./editor-search.js";
+import { recentProjects, recentDialog } from "./recent-projects.js";
 import { importWizard } from "./migration.js";
 import { describeBuild } from "./build-report.js";
 import { outputPoller } from "./output-watch.js";
@@ -191,6 +192,7 @@ root.innerHTML = `
       <div class="project-identity"><span class="status-dot"></span><span id="project-name">No project open</span><span id="project-root" class="muted"></span></div>
       <div class="top-actions">
         <button id="toolchains" class="button button-quiet" type="button">Toolchains</button>
+        <button type="button" id="recent-projects" class="button button-quiet" title="Recent projects" aria-haspopup="dialog">Recent</button>
         <button id="open-project" class="button button-quiet">Open project</button>
         <button id="new-project" class="button button-secondary">New project</button>
       </div>
@@ -385,6 +387,15 @@ root.innerHTML = `
       <input id="quick-open-query" name="query" type="search" autocomplete="off" spellcheck="false" />
       <div id="quick-open-results" class="quick-open-results" role="listbox" aria-label="Project files"></div>
       <p class="modal-note">Use ↑ and ↓ to choose a file and Enter to open it. Ctrl/Cmd+P opens this dialog.</p>
+    </form>
+  </dialog>
+  <dialog id="recent-dialog" class="modal recent-dialog" aria-labelledby="recent-title">
+    <form method="dialog">
+      <div class="modal-heading"><div><span class="eyebrow">WORKSPACE</span><h2 id="recent-title">Recent projects</h2></div><button class="close-button" value="cancel" aria-label="Close dialog">×</button></div>
+      <input type="search" aria-label="Filter recent projects" placeholder="Search by project, path or target" spellcheck="false" autocomplete="off">
+      <div class="recent-list"></div>
+      <p class="modal-note recent-note" role="status"></p>
+      <div class="modal-actions"><button type="button" class="button button-quiet recent-clear">Clear unpinned</button><button type="button" class="button button-primary recent-browse">Browse folders…</button></div>
     </form>
   </dialog>
   <dialog id="project-search-dialog" class="modal project-search-modal" aria-labelledby="project-search-title">
@@ -1572,6 +1583,7 @@ function persistWorkspaceSession(workspaceRoot, { discardChanges = false } = {})
       dirtySources,
       activeFile: activeFile && openFiles.some((file) => file.kind === activeFile.kind && file.path === activeFile.path) ? activeFile : null,
     });
+    recent.saveTabs(workspaceRoot, openFiles, activeFile);
   });
   workspaceSessionSaveChain = save;
   return save;
@@ -1908,6 +1920,7 @@ function updateActions() {
   document.querySelectorAll(".git-change-actions button").forEach((button) => { button.disabled = actionBusy; });
   document.querySelectorAll(".file-tab").forEach((tab) => { tab.disabled = actionBusy; });
   $("#open-project").disabled = actionBusy;
+  $("#recent-projects").disabled = actionBusy;
   $("#new-project").disabled = actionBusy;
   updateAgentReviewActions();
 }
@@ -5656,7 +5669,7 @@ async function chooseProject() {
   await loadProject(selected);
 }
 
-async function loadProject(path, savedSession = null) {
+async function loadProject(path, savedSession = null, startup = false) {
   if (!(await prepareWorkspaceTransition("Opening another project"))) return;
   setBusy(true, "Opening project…");
   let openedRoot = null;
@@ -5664,6 +5677,7 @@ async function loadProject(path, savedSession = null) {
     await flushWorkspaceSessionSave();
     const snapshot = await invoke("open_project", { path });
     openedRoot = snapshot.root;
+    recent.remember(snapshot, startup);
     const matchingSession = savedSession?.root === snapshot.root ? savedSession : null;
     const availableOutputs = new Map(snapshot.outputs.map((output) => [output.path, output]));
     const seenFiles = new Set();
@@ -5993,6 +6007,7 @@ function availableCommands() {
   const hasConflicts = hasOutputConflicts(project);
   return [
     { label: "Toolchains and versions…", category: "Build", enabled: !actionBusy, run: openToolchains },
+    { label: "Recent projects…", category: "Workspace", enabled: !actionBusy, run: showRecent },
     { label: "Open project…", category: "Workspace", enabled: !actionBusy, run: chooseProject },
     { label: "Create project…", category: "Workspace", enabled: !actionBusy, run: openCreateDialog },
     { label: "Reopen closed tab", category: "Navigation", enabled: !actionBusy && Boolean(lastClosedTab()), run: reopenClosedTab },
@@ -6121,6 +6136,7 @@ async function chooseCreateLocation() {
 async function createWorkspace(options) {
   await flushWorkspaceSessionSave();
   const snapshot = await invoke("create_project", options);
+  recent.remember(snapshot);
   resetOpenDocuments();
   collapsedTreeFolders.clear();
   renderProject(snapshot);
@@ -6429,6 +6445,9 @@ function resetOpenDocuments() {
   $("#welcome-open").addEventListener("click", chooseProject);
 }
 
+const recent = recentProjects();
+const showRecent = recentDialog($("#recent-dialog"), recent, () => project?.root, loadProject, chooseProject);
+$("#recent-projects").addEventListener("click", showRecent);
 $("#open-project").addEventListener("click", chooseProject);
 $("#welcome-open").addEventListener("click", chooseProject);
 $("#new-project").addEventListener("click", openCreateDialog);
@@ -6912,7 +6931,7 @@ try {
     });
   } else {
     const session = await invoke("get_workspace_session");
-    if (session?.root) await loadProject(session.root, session);
+    if (session?.root) await loadProject(session.root, session, true);
   }
   if (!$("#logs-panel").classList.contains("hidden")) renderLogs();
 } catch (error) {

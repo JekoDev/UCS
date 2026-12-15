@@ -164,6 +164,8 @@ UC Studio is the first local desktop shell for the Unified Code compiler. It cur
 
 ## Editor shortcuts
 
+Select **Recent** in the top bar or **Recent projects** in Commands. Filter by folder, name or target and press Enter to open the first matching project other than the current one. Pin up to five projects to keep them at the top. Studio keeps up to 20 entries locally. Choosing a project from this list restores available source and preview tabs and asks about unsaved edits before switching. **Remove** and **Clear unpinned** only change the list. The separate startup session, recovery data and files on disk are unaffected.
+
 Press **Ctrl/Cmd+Shift+T** or choose **Reopen closed tab** in Commands. Studio remembers up to ten clean tabs for the current workspace. A source must still match its saved text to recover its selection, folds and undo history. Studio limits how much closed source text it keeps, so large files may reopen without history. A generated tab shows the current preview. This command cannot recover discarded edits.
 
 To undo or redo a project rename, use the tab where you pressed **F2**. Keep the affected tabs open. If you edit a caller independently, undo that edit in its tab first, then retry the rename undo. Studio names the conflicting file and leaves the whole step pending. Reopen any clean closed tabs before retrying. If the file changed or its history expired, review your edits and use a new rename to reverse the change.

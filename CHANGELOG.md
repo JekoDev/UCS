@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Studio now lets you search, pin and reopen recent projects with their own source and generated tabs.
+
 Studio reopens recent clean tabs with Ctrl/Cmd+Shift+T. Unchanged source files can resume their history, including coordinated rename and model edits.
 
 Studio now undoes and redoes a function rename across files in one step. A conflicting tab blocks the whole step for renames and model constructor updates.
