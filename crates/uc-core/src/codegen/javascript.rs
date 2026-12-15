@@ -406,6 +406,14 @@ fn generate_expression(
             output.push(')');
         }
         TypedExpressionKind::Call { name, arguments } => {
+            if name == "arrayAppend" {
+                output.push_str("Object.freeze([... ");
+                generate_expression(&arguments[0], functions, output);
+                output.push_str(", ");
+                generate_expression(&arguments[1], functions, output);
+                output.push_str("])");
+                return;
+            }
             if name == "print" {
                 output.push_str("_uc_print");
             } else if name == "assert" {

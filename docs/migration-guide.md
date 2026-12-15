@@ -115,7 +115,20 @@ The converter handles direct iteration over lists and Unicode strings, Boolean `
 
 Numeric locals updated by a loop generally start each iteration with the full range of their type. Guards can narrow this range. A zero-based integer counter with one possible `+= 1` per item is bounded by the input length. This exception excludes updates inside nested loops. The conversion does not prove termination.
 
-Loop `else` clauses, comprehensions, nested lists, list mutation and indirect calls remain native. A caller relying on Python list identity or aliasing needs manual review.
+To collect results, initialize a local list once at function scope. Annotate an empty list so the importer knows the element type.
+
+```python
+def positive(values: list[int]) -> list[int]:
+    out: list[int] = []
+    for value in values:
+        if value > 0:
+            out.append(value)
+    return out
+```
+
+The draft uses `out = arrayAppend(out, value);`. The receiver must start as a fresh scalar list literal. Direct returns, indexing and built-in `len` reads are allowed. Passing the list to another function, assigning an alias or iterating over it prevents conversion. Repeated copies can make large loops slower.
+
+Loop `else` clauses, comprehensions, nested lists, other list mutation and indirect calls remain native. A caller relying on Python list identity or aliasing needs manual review.
 
 ### Ranges and indexing
 

@@ -86,7 +86,7 @@ def value_type(node):
 def identifier(name):
     require(name.isascii() and name not in {
         "fn", "let", "var", "return", "break", "continue", "if", "else", "while", "for",
-        "in", "import", "export", "true", "false", "Int", "Float", "Bool", "String", "Array", "Unit"
+        "arrayAppend", "in", "import", "export", "true", "false", "Int", "Float", "Bool", "String", "Array", "Unit"
     }, "unsupported UC identifier")
     return name
 
@@ -367,6 +367,7 @@ class FunctionDraft:
         self.hoisted = {}
         self.writes = Counter(n.id for n in ast.walk(node)
                               if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store))
+        self.writes.update(call.func.value.id for call, target in calls.items() if target == "append")
 
     def range_loop(self, call, scope, iterator, pad):
         require(1 <= len(call.args) <= 3, "range expects one to three arguments")
@@ -516,6 +517,13 @@ class FunctionDraft:
                     self.ranges.append(bounds)
                 lines.append(f"{pad}return {text};")
                 scope = None
+            elif isinstance(stmt, ast.Expr) and self.calls.get(stmt.value) == "append":
+                call = stmt.value
+                name = call.func.value.id
+                require(name in scope and scope[name][0].startswith("Array<"), "append before list initialization")
+                text, kind, _ = expression(call.args[0], scope, self.calls)
+                require(scope[name][0] == "Array<" + kind + ">", "append item type mismatch")
+                lines.append(f"{pad}{name} = arrayAppend({name}, {text});")
             elif isinstance(stmt, ast.If):
                 test, kind, _ = expression(stmt.test, scope, self.calls)
                 require(kind == "Bool", "Python truthiness")
@@ -648,6 +656,43 @@ def call_target(node, path, modules, entries, locals_):
     return target, definition
 
 
+def local_appends(node, builtin_len):
+    # Rebinding is equivalent to mutation only for fresh, unaliased scalar lists.
+    fresh = set()
+    for stmt in node.body:
+        if isinstance(stmt, ast.AnnAssign):
+            target = stmt.target
+        elif isinstance(stmt, ast.Assign) and len(stmt.targets) == 1:
+            target = stmt.targets[0]
+        else:
+            continue
+        if isinstance(target, ast.Name) and isinstance(stmt.value, ast.List):
+            fresh.add(target)
+    if not fresh:
+        return set()
+    allowed = set(fresh)
+    appends = set()
+    for part in ast.walk(node):
+        if isinstance(part, ast.Return):
+            allowed.add(part.value)
+        elif isinstance(part, ast.Subscript) and isinstance(part.ctx, ast.Load):
+            allowed.add(part.value)
+        elif (builtin_len and isinstance(part, ast.Call) and isinstance(part.func, ast.Name)
+              and part.func.id == "len" and len(part.args) == 1):
+            allowed.add(part.args[0])
+        elif isinstance(part, ast.Expr) and isinstance(part.value, ast.Call):
+            call = part.value
+            if (isinstance(call.func, ast.Attribute) and call.func.attr == "append"
+                    and isinstance(call.func.value, ast.Name) and len(call.args) == 1 and not call.keywords):
+                allowed.add(call.func.value)
+                appends.add(call)
+    counts = Counter(target.id for target in fresh)
+    unsafe = {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and n not in allowed}
+    unsafe.update(a.arg for a in node.args.posonlyargs + node.args.args)
+    return {call for call in appends
+            if counts[call.func.value.id] == 1 and call.func.value.id not in unsafe}
+
+
 def convert_functions(records, modules, files):
     function_names = {node.name for _, _, node in records}
     entries = {item["path"] for item in files}
@@ -661,9 +706,13 @@ def convert_functions(records, modules, files):
             local_names.update(a.arg for a in node.args.posonlyargs + node.args.args)
             occupied.update(local_names)
             calls = {}
+            appends = local_appends(node, modules[item["path"]].get("len") == "builtin")
             for stmt in node.body:
                 for call in ast.walk(stmt):
                     if isinstance(call, ast.Call):
+                        if call in appends:
+                            calls[call] = item["path"], "append"
+                            continue
                         calls[call] = call_target(call, item["path"], modules, entries, local_names)
             pending[node] = item, symbol, calls
         except NativeOnly as exc:

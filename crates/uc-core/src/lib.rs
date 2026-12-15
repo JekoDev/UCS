@@ -1101,6 +1101,41 @@ mod tests {
     }
 
     #[test]
+    fn array_append_preserves_values_and_evaluation_order() {
+        let source = r#"model Row { id: Int }
+fn first() -> Array<Int> { print("first"); return [1]; }
+fn second() -> Int { print("second"); return 2; }
+fn main() {
+    let a = arrayAppend(first(), second());
+    var b = a;
+    b = arrayAppend(b, b[0]);
+    assert(a == [1, 2]);
+    assert(b == [1, 2, 1]);
+    assert(arrayAppend(arrayAppend([], "a"), "b")[1] == "b");
+    assert(arrayAppend([], Row(3)) == [Row(3)]);
+}"#;
+        for target in [Target::Python, Target::JavaScript, Target::Rust] {
+            let result = compile_for(source, target);
+            assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+            let Some(output) = run_generated_program(target, &result.generated_source.unwrap()) else {
+                eprintln!("skipping {} append runtime: toolchain unavailable", target.name());
+                continue;
+            };
+            assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+            assert_eq!(String::from_utf8(output.stdout).unwrap().replace("\r\n", "\n"), "first\nsecond\n");
+        }
+    }
+
+    #[test]
+    fn array_append_rejects_invalid_calls_before_emission() {
+        for (args, code) in [("[1]", "UC2101"), ("1, 2", "UC2102"), ("[1], true", "UC2102"), ("[1], [2]", "UC2102")] {
+            let result = compile_for(&format!("fn main() {{ let a = arrayAppend({args}); }}"), Target::Python);
+            assert!(result.generated_source.is_none());
+            assert!(result.diagnostics.iter().any(|d| d.code == code), "{:?}", result.diagnostics);
+        }
+    }
+
+    #[test]
     fn array_equality_uses_ordered_values_and_evaluates_operands_once() {
         let source = include_str!("../../../examples/array_equality.uc");
         for target in [Target::Python, Target::JavaScript, Target::Rust] {

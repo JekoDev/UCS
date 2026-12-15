@@ -600,7 +600,7 @@ pub(crate) fn agent_symbol_rename(
         return Err(format!("symbol.rename newName exceeds the {MAX_AGENT_RENAME_NAME_CHARS}-character limit"));
     }
     if uc_core::semantic::is_builtin(new_name) || !agent_is_identifier(new_name) {
-        return Err("symbol.rename newName must be a non-keyword UC identifier other than the built-ins 'print', 'length', 'assert', 'dbGet', 'dbPage', 'dbKeys', 'dbInsert', 'dbUpdate' and 'dbDelete'".to_owned());
+        return Err("symbol.rename newName must be a non-keyword UC identifier other than the built-ins 'print', 'length', 'arrayAppend', 'assert', 'dbGet', 'dbPage', 'dbKeys', 'dbInsert', 'dbUpdate' and 'dbDelete'".to_owned());
     }
 
     let resolved = resolve_agent_project(manifest_path)?;

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+UC now reserves `arrayAppend` for immutable array extension. Rename existing functions with this name before upgrading. Python migration recognizes direct appends to fresh local scalar lists with no aliases.
+
 Rust generation removes redundant expression parentheses while preserving nested operand order. Reverse import restores required UC grouping. Resolve outstanding native edits with the originating compiler before refreshing Rust outputs.
 
 Inspect existing Python projects with uc migrate or the Studio import wizard. Review frozen dataclasses and typed decision functions, then create a separate project from the selected draft. Use --source for the combined CLI preview. Guarded integer calculations are converted when all intermediate results fit signed 64-bit integers. Float import preserves signed zero and checks that every intermediate result remains finite. Direct calls between checked Python functions retain source locations in the inventory, including calls through sibling import aliases. The importer now handles type-preserving local updates, conditional returns, scalar lists, Unicode iteration, length and loop control. Python range loops support both directions, and list and string reads preserve negative indices.

@@ -74,7 +74,7 @@ pub enum TypedExpressionKind {
 }
 
 pub fn is_builtin(name: &str) -> bool {
-    matches!(name, "print" | "length" | "assert" | "dbGet" | "dbPage" | "dbKeys" | "dbInsert" | "dbUpdate" | "dbDelete")
+    matches!(name, "print" | "arrayAppend" | "length" | "assert" | "dbGet" | "dbPage" | "dbKeys" | "dbInsert" | "dbUpdate" | "dbDelete")
 }
 
 pub fn check(program: &ast::Program) -> (TypedProgram, Vec<Diagnostic>) { Checker::new(program).run() }
@@ -771,6 +771,27 @@ impl FunctionChecker<'_, '_> {
                 }
             };
             return (TypedExpressionKind::Call { name: name.to_owned(), arguments: args }, result);
+        }
+        if name == "arrayAppend" {
+            let [values, item] = arguments else {
+                self.diagnostics.push(Diagnostic::error("UC2101", "arrayAppend expects an array and one item", span));
+                let arguments = arguments.iter().map(|arg| self.check_expression(arg)).collect();
+                return (TypedExpressionKind::Call { name: name.to_owned(), arguments }, Type::Error);
+            };
+            // Infer an empty literal from the item. Emit both operands in source order.
+            let item = self.check_expression(item);
+            let expected = ast::ArrayElementType::from_type(item.ty.clone()).map(Type::Array);
+            let values = self.check_expression_expected(values, expected.clone());
+            let result = if expected.as_ref() == Some(&values.ty) {
+                values.ty.clone()
+            } else {
+                if values.ty != Type::Error && item.ty != Type::Error {
+                    self.diagnostics.push(Diagnostic::error("UC2102",
+                        format!("arrayAppend expects Array<T> and T, found {} and {}", values.ty.name(), item.ty.name()), span));
+                }
+                Type::Error
+            };
+            return (TypedExpressionKind::Call { name: name.to_owned(), arguments: vec![values, item] }, result);
         }
         if name == "length" {
             let typed_args: Vec<_> = arguments.iter().map(|arg| self.check_expression(arg)).collect();

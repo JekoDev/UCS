@@ -329,6 +329,14 @@ fn generate_expression(
             output.push(')');
         }
         TypedExpressionKind::Call { name, arguments } => {
+            if name == "arrayAppend" {
+                output.push_str("{ let mut _uc_values = ");
+                generate_expression(&arguments[0], functions, output);
+                output.push_str("; _uc_values.push(");
+                generate_expression(&arguments[1], functions, output);
+                output.push_str("); _uc_values }");
+                return;
+            }
             if name == "length" {
                 if arguments.first().is_some_and(|argument| argument.ty == Type::String) {
                     output.push_str("_uc_string_length(&");

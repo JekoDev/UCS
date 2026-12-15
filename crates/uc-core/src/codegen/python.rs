@@ -301,6 +301,14 @@ fn generate_expression(expression: &TypedExpression, functions: &HashMap<&str, S
             output.push(')');
         }
         TypedExpressionKind::Call { name, arguments } => {
+            if name == "arrayAppend" {
+                output.push_str("(");
+                generate_expression(&arguments[0], functions, output);
+                output.push_str(" + (");
+                generate_expression(&arguments[1], functions, output);
+                output.push_str(",))");
+                return;
+            }
             if name == "print" { output.push_str("_uc_print"); }
             else if name == "assert" { output.push_str("_uc_assert"); }
             else if name == "length" { output.push_str("len"); }

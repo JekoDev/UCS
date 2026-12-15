@@ -6263,3 +6263,54 @@ fn reverse_rust_recovers_precedence_from_helper_calls_and_boolean_operands() {
     assert_eq!(fs::read_to_string(dir.join("app.uc")).unwrap(),source);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn migrate_appends_only_to_fresh_unaliased_local_lists() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
+    let exe = String::from_utf8(exe.stdout).unwrap();
+    let dir = sandbox();
+    let original = r#"def positive(values: list[int]) -> list[int]:
+    out: list[int] = []
+    for value in values:
+        if value > 0:
+            out.append(value)
+    return out
+def labels() -> list[str]:
+    words = ["a"]
+    words.append(words[0])
+    return words
+def alias() -> list[int]:
+    out = [1]
+    other = out
+    out.append(2)
+    return other
+def iterate() -> list[int]:
+    out = [1]
+    for v in out:
+        out.append(v)
+    return out
+def parameter(out: list[int]) -> list[int]:
+    out.append(1)
+    return out
+def mismatch() -> list[int]:
+    out = [1]
+    out.append(False)
+    return out
+def escape() -> list[int]:
+    out = [1]
+    other = positive(out)
+    out.append(2)
+    return out
+"#;
+    fs::write(dir.join("lists.py"), original).unwrap();
+    let out = invoke(&dir, &["migrate",".","--python",exe.trim()]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["functionCount"], 2, "{report}");
+    let source = report["source"].as_str().unwrap();
+    assert!(source.contains("out = arrayAppend(out, value);"), "{source}");
+    assert!(source.contains("words = arrayAppend(words,"), "{source}");
+    assert_eq!(fs::read_to_string(dir.join("lists.py")).unwrap(), original);
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -396,7 +396,7 @@ impl Session {
                 }));
             }
         }
-        for label in ["print", "length", "assert", "dbGet", "dbPage", "dbKeys", "dbInsert", "dbUpdate", "dbDelete", "model", "fn", "let", "var", "return", "break", "continue", "if", "else", "while", "for", "in", "true", "false"] {
+        for label in ["print", "length", "arrayAppend", "assert", "dbGet", "dbPage", "dbKeys", "dbInsert", "dbUpdate", "dbDelete", "model", "fn", "let", "var", "return", "break", "continue", "if", "else", "while", "for", "in", "true", "false"] {
             items.push(json!({"label": label, "kind": 14}));
         }
         items
@@ -509,6 +509,7 @@ impl Session {
             "dbGet" => return Some(signature_result("dbGet", &["model: String literal".into(), "key: Int".into()], "Model", active)),
             "dbPage" => return Some(signature_result("dbPage", &["model: String literal".into(), "limit: Int".into(), "after: Int (optional)".into()], "Array<Model>", active)),
             "dbKeys" => return Some(signature_result("dbKeys", &["model: String literal".into(), "limit: Int".into(), "after: Int (optional)".into()], "Array<Int>", active)),
+            "arrayAppend" => return Some(signature_result("arrayAppend", &["values: Array<T>".into(), "item: T".into()], "Array<T>", active)),
             "length" => return Some(signature_result("length", &["value: String | Array<T>".into()], "Int", active)),
             _ => {}
         }
@@ -1623,6 +1624,7 @@ mod tests {
         assert!(items.iter().any(|item| item["label"] == "helper"));
         assert!(items.iter().any(|item| item["label"] == "print"));
         assert!(items.iter().any(|item| item["label"] == "length"));
+        assert!(items.iter().any(|item| item["label"] == "arrayAppend"));
         assert!(items.iter().any(|item| item["label"] == "assert"));
 
         let symbols = session.handle(json!({

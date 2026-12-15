@@ -1,5 +1,7 @@
 # Test plan
 
+Check `arrayAppend` for source preservation, model elements, empty literals, evaluation order and rejection before emission (UC2101 and UC2102). Compare migrated filters and Unicode builders with Python. Parameter writes, aliases, iteration over the receiver, argument escapes and mismatched items must stay native.
+
 Compile the Rust runtime fixture with -Dunused-parens. Cover grouped conditions, short-circuiting, assignments, assertions, comparisons, negation and returns. For reverse import, edit nested arithmetic and Boolean expressions, check proposal precedence, refuse ambiguous edits, regenerate identical Rust bytes and undo.
 
 With UC_TEST_PYTHON set to an absolute interpreter path on PATH, the Windows WebView test also opens the import wizard, reviews a route hint and a typed array, switches from models to the combined draft, checks decorator exclusion, rejects the source directory as destination, creates a separate project and checks generated Python. Native unit tests cover review IDs and existing file preservation.
