@@ -220,15 +220,24 @@ def arithmetic(op, lhs, left, rhs, right):
     raise NativeOnly("unsupported integer operator")
 
 
-def expression(node, scope, depth=0):
+def expression(node, scope, targets, depth=0):
     require(depth < 32, "expression nesting limit")
 
     def child(expr):
-        return expression(expr, scope, depth + 1)
+        return expression(expr, scope, targets, depth + 1)
 
     if isinstance(node, ast.Name):
         require(node.id in scope, "external or unresolved binding")
         return node.id, *scope[node.id]
+    if isinstance(node, ast.Call):
+        name, params, result, bounds = targets[node]
+        require(len(params) == len(node.args), "argument count mismatch: " + name)
+        args = []
+        for arg, expected in zip(node.args, params):
+            text, kind, _ = child(arg)
+            require(kind == expected, "argument type mismatch: " + name)
+            args.append(text)
+        return name + "(" + ", ".join(args) + ")", result, bounds
     number = literal_number(node)
     if type(number) is float:
         return float_literal(number)
@@ -258,7 +267,7 @@ def expression(node, scope, depth=0):
         current = scope.copy()
         parts = []
         for term in node.values:
-            text, kind, _ = expression(term, current, depth + 1)
+            text, kind, _ = expression(term, current, targets, depth + 1)
             require(kind == "Bool", "Python truthiness")
             parts.append(text)
             refine(current, term, conjunction)
@@ -282,7 +291,7 @@ def expression(node, scope, depth=0):
     raise NativeOnly("unsupported expression: " + type(node).__name__)
 
 
-def block(body, scope, result, depth=1):
+def block(body, scope, result, calls, ranges, depth=1):
     require(depth <= 16, "branch nesting limit")
     pad = "    " * depth
     lines = []
@@ -290,21 +299,23 @@ def block(body, scope, result, depth=1):
     for stmt in body:
         require(not returned, "unreachable statements")
         if isinstance(stmt, ast.Return):
-            text, kind, bounds = expression(stmt.value, scope)
+            text, kind, bounds = expression(stmt.value, scope, calls)
             require(kind == result, "return type mismatch")
+            if bounds is not None:
+                ranges.append(bounds)
             lines.append(f"{pad}return {text};")
             returned = True
         elif isinstance(stmt, ast.If):
-            test, kind, _ = expression(stmt.test, scope)
+            test, kind, _ = expression(stmt.test, scope, calls)
             require(kind == "Bool", "Python truthiness")
             branch = scope.copy()
             refine(branch, stmt.test, True)
-            then, done = block(stmt.body, branch, result, depth + 1)
+            then, done = block(stmt.body, branch, result, calls, ranges, depth + 1)
             require(done, "branch needs an explicit return")
             lines.extend([f"{pad}if ({test}) {{", *then])
             refine(scope, stmt.test, False)
             if stmt.orelse:
-                other, returned = block(stmt.orelse, scope.copy(), result, depth + 1)
+                other, returned = block(stmt.orelse, scope.copy(), result, calls, ranges, depth + 1)
                 require(returned, "branch needs an explicit return")
                 lines.extend([pad + "} else {", *other])
             lines.append(pad + "}")
@@ -313,7 +324,7 @@ def block(body, scope, result, depth=1):
             require(len(targets) == 1 and isinstance(targets[0], ast.Name), "unsupported assignment")
             name = identifier(targets[0].id)
             require(name not in scope, "reassignment")
-            text, kind, bounds = expression(stmt.value, scope)
+            text, kind, bounds = expression(stmt.value, scope, calls)
             if isinstance(stmt, ast.AnnAssign):
                 require(scalar(stmt.annotation) == kind, "local type mismatch")
             scope[name] = (kind, bounds)
@@ -323,7 +334,7 @@ def block(body, scope, result, depth=1):
     return lines, returned
 
 
-def function_source(node):
+def function_source(node, calls):
     args = node.args
     require(isinstance(node, ast.FunctionDef) and not node.decorator_list
             and not getattr(node, "type_params", []), "async, generic or decorated function")
@@ -344,10 +355,115 @@ def function_source(node):
     body = node.body
     if isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) and isinstance(body[0].value.value, str):
         body = body[1:]
-    lines, returned = block(body, scope, result)
+    parameter_types = [kind for kind, _ in scope.values()]
+    ranges = []
+    lines, returned = block(body, scope, result, calls, ranges)
     require(returned, "missing return")
     header = f"export fn {name}(" + ", ".join(params) + f") -> {result} {{"
-    return "\n".join([header, *lines, "}"])
+    bounds = (min(a for a, _ in ranges), max(b for _, b in ranges)) if ranges else None
+    return "\n".join([header, *lines, "}"]), parameter_types, result, bounds
+
+
+def module_bindings(body):
+    # A binding table is usable only for a declarative module. Executable
+    # module statements can replace any imported or locally defined name.
+    names = {}
+
+    def bind(name, value):
+        names[name] = value if name not in names else None
+
+    for node in body:
+        if isinstance(node, FUNCTION):
+            bind(node.name, node)
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                if alias.name == "*":
+                    return {}
+                bind(alias.asname or alias.name, (node.level, node.module, alias.name))
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                bind(alias.asname or alias.name.split(".")[0], (0, alias.name, None))
+        elif not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+                  and isinstance(node.value.value, str)):
+            return {}
+    return names
+
+
+def call_target(node, path, modules, entries, locals_):
+    callee = node.func
+    require(not node.keywords, "keyword arguments require manual review")
+    member = None
+    if isinstance(callee, ast.Attribute):
+        member = callee.attr
+        callee = callee.value
+    require(isinstance(callee, ast.Name), "dynamic call")
+    name = callee.id
+    require(name not in locals_, "local binding shadows call target: " + name)
+    binding = modules[path].get(name)
+    if isinstance(binding, FUNCTION) and member is None:
+        return path, binding
+    require(isinstance(binding, tuple), "unresolved or ambiguous call: " + name)
+    level, module, imported = binding
+    require(module and "." not in module and (member is None) != (imported is None),
+            "unsupported module binding: " + name)
+    parent = path.rpartition("/")[0]
+    if level == 1 and parent:
+        prefix = parent + "/"
+    else:
+        require(level == 0 and not parent and module not in getattr(sys, "stdlib_module_names", ())
+                and module not in sys.builtin_module_names, "unresolved module: " + module)
+        prefix = ""
+    base = prefix + module
+    target = base + ".py"
+    require(target in modules and base not in entries and target != path,
+            "missing or ambiguous project module: " + module)
+    definition = modules[target].get(member or imported)
+    require(isinstance(definition, FUNCTION), "unresolved imported function: " + (member or imported))
+    require(definition.name not in locals_, "local binding conflicts with imported function")
+    return target, definition
+
+
+def convert_functions(records, modules, files):
+    entries = {item["path"] for item in files}
+    pending = {}
+    converted = {}
+    for item, symbol, node in records:
+        try:
+            local_names = {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+            local_names.update(a.arg for a in node.args.posonlyargs + node.args.args)
+            calls = {}
+            for stmt in node.body:
+                for call in ast.walk(stmt):
+                    if isinstance(call, ast.Call):
+                        calls[call] = call_target(call, item["path"], modules, entries, local_names)
+            pending[node] = item, symbol, calls
+        except NativeOnly as exc:
+            symbol["conversion"] = str(exc)
+
+    # Convert leaves first. Cycles, missing definitions and rejected callees
+    # must never produce a dangling call in an otherwise valid UC draft.
+    for _ in range(32):
+        ready = [n for n, (_, _, calls) in pending.items()
+                 if all(target not in pending for _, target in calls.values())]
+        if not ready:
+            break
+        for node in ready:
+            item, symbol, calls = pending.pop(node)
+            try:
+                targets = {}
+                links = []
+                for call, (path, target) in calls.items():
+                    require(target in converted, "callee stays native: " + target.name)
+                    targets[call] = (target.name, *converted[target][1:])
+                    links.append(dict(line=call.lineno, path=path, name=target.name, targetLine=target.lineno))
+                converted[node] = function_source(node, targets)
+                symbol.update(conversion="function-candidate", calls=links)
+                item["status"] = "function-candidate"
+            except NativeOnly as exc:
+                symbol["conversion"] = str(exc)
+    for _, symbol, _ in pending.values():
+        symbol["conversion"] = "recursive or deep call chain"
+    return [result[0] for result in converted.values()]
 
 
 def inspect_module(source, item, duplicates, frameworks):
@@ -370,11 +486,7 @@ def inspect_module(source, item, duplicates, frameworks):
                                 fields=[n.target.id for n in node.body if isinstance(n, ast.AnnAssign) and n.simple]))
         elif isinstance(node, FUNCTION):
             symbols.append(dict(kind="function", name=node.name, line=node.lineno))
-            try:
-                functions.append(function_source(node))
-                symbols[-1]["conversion"] = "function-candidate"
-            except NativeOnly as exc:
-                symbols[-1]["conversion"] = str(exc)
+            functions.append((item, symbols[-1], node))
             digest = hashlib.sha256(ast.dump(node).encode()).hexdigest()
             duplicates.setdefault(digest, []).append(dict(path=item["path"], name=node.name, line=node.lineno))
             for dec in node.decorator_list:
@@ -387,13 +499,13 @@ def inspect_module(source, item, duplicates, frameworks):
                                        handler=node.name, line=dec.lineno))
     models = declarations(tree.body)
     item.update(imports=sorted(imports), symbols=symbols, routeHints=routes,
-                status="schema-candidate" if models else "function-candidate" if functions else "native")
-    return models, functions
+                status="schema-candidate" if models else "native")
+    return models, functions, module_bindings(tree.body)
 
 
 def scan(root):
     files, models, duplicates, frameworks = [], [], {}, set()
-    functions = []
+    records, modules = [], {}
     remaining = 16 * 1024 * 1024
     pending = [(root, 0)]
     while pending:
@@ -429,11 +541,13 @@ def scan(root):
                     remaining -= len(data)
                     if remaining < 0 or len(data) != meta.st_size:
                         raise ValueError("size limit or source changed")
-                    schemas, logic = inspect_module(data.decode("utf-8-sig"), item, duplicates, frameworks)
+                    schemas, logic, bindings = inspect_module(data.decode("utf-8-sig"), item, duplicates, frameworks)
                     models.extend(schemas)
-                    functions.extend(logic)
+                    records.extend(logic)
+                    modules[item["path"]] = bindings
             except (UnicodeError, SyntaxError, RecursionError, OSError) as exc:
                 item.update(status="skipped", reason=type(exc).__name__)
+    functions = convert_functions(records, modules, files)
     return dict(version=1, files=sorted(files, key=lambda x: x["path"]),
                 frameworkHints=sorted(frameworks), models=sorted(models), functions=sorted(functions),
                 matchingFunctions=[sorted(group, key=lambda x: (x["path"], x["line"]))

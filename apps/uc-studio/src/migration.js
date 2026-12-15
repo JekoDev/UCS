@@ -4,6 +4,9 @@ export function describeFile(file) {
   for (const symbol of file.symbols ?? []) {
     lines.push("", symbol.kind+" "+symbol.name+" · L"+symbol.line);
     if (symbol.conversion) lines.push(symbol.conversion === "function-candidate" ? "UC function candidate" : "Native · "+symbol.conversion);
+    for (const call of symbol.calls ?? []) {
+      lines.push("L"+call.line+" → "+call.name+" · "+call.path+":"+call.targetLine);
+    }
     if (symbol.fields?.length) lines.push("Fields  "+symbol.fields.join(", "));
     if (symbol.methods?.length) lines.push("Methods  "+symbol.methods.join(", "));
   }

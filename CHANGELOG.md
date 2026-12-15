@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Inspect existing Python projects with uc migrate or the Studio import wizard. Review frozen dataclasses and typed decision functions, then create a separate project from the selected draft. Use --source for the combined CLI preview. Guarded integer calculations are converted when all intermediate results fit signed 64-bit integers. Float import preserves signed zero and checks that every intermediate result remains finite.
+Inspect existing Python projects with uc migrate or the Studio import wizard. Review frozen dataclasses and typed decision functions, then create a separate project from the selected draft. Use --source for the combined CLI preview. Guarded integer calculations are converted when all intermediate results fit signed 64-bit integers. Float import preserves signed zero and checks that every intermediate result remains finite. Direct calls between checked Python functions retain source locations in the inventory, including calls through sibling import aliases.
 
 Add a model or append a field directly from Data models. Review affected constructor calls and optionally provide a JSON initial value. Studio validates all affected sources across targets before applying the edit.
 

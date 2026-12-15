@@ -592,11 +592,13 @@ export async function checkDesktop(id, view, lastBuild, report, openOrigin, choo
     await until("migration preview", () => { check(); return !find("mig-results").hidden; });
     if (!find("mig-code").textContent.includes("tags: Array<String>") ||
         !find("mig-overview").textContent.includes("fastapi") ||
+        !find("mig-details").textContent.includes("positive · rules.py:1") ||
         !find("mig-details").textContent.includes("/items")) throw Error("Missing migration details");
     if (find("mig-code").textContent.includes("export fn")) throw Error("Unexpected functions in models mode");
     find("mig-mode").value = "source";
     find("mig-mode").dispatchEvent(new Event("change"));
     if (!find("mig-code").textContent.includes("export fn ready") ||
+        !find("mig-code").textContent.includes("return positive(count);") ||
         find("mig-code").textContent.includes("fn items")) throw Error("Wrong function selection");
     find("mig-parent").value = source;
     find("mig-create").click();

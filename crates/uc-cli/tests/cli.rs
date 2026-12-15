@@ -5718,3 +5718,93 @@ print(signed_zero());"#;
     assert_eq!(bits(generated),expected);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn migrate_resolves_only_checked_static_calls_and_preserves_return_bounds() {
+    let Some(python) = test_python::python_command() else { eprintln!("skipped migration: missing Python"); return };
+    let exe = Command::new(python).args(["-I","-S","-c","import sys; print(sys.executable)"]).output().unwrap();
+    let exe = String::from_utf8(exe.stdout).unwrap();
+    let dir = sandbox();
+    fs::write(dir.join("limits.py"),r#"def clamp(n: int) -> int:
+    if n < 0:
+        return 0
+    if n > 100:
+        return 100
+    return n
+
+def enabled(n: int) -> bool:
+    return clamp(n) > 0
+"#).unwrap();
+    fs::write(dir.join("billing.py"),r#"from limits import clamp as bound
+import limits as rules
+
+def charge(n: int) -> int:
+    if rules.enabled(n):
+        return twice(bound(n))
+    return 0
+
+def twice(n: int) -> int:
+    return bound(n) * 2
+
+def wrong(n: str) -> int:
+    return bound(n)
+def missing() -> int:
+    return bound()
+def shadow(bound: int) -> int:
+    return bound(5)
+def keyword() -> int:
+    return bound(n=1)
+def unsafe(n: int) -> int:
+    return n + 1
+def depends(n: int) -> int:
+    return unsafe(n)
+def cycle_a() -> int:
+    return cycle_b()
+def cycle_b() -> int:
+    return cycle_a()
+def library() -> int:
+    return len("native")
+def assigned_later() -> int:
+    value = bound(1)
+    bound = 2
+    return value
+"#).unwrap();
+    fs::create_dir(dir.join("pkg")).unwrap();
+    fs::write(dir.join("pkg/__init__.py"),"").unwrap();
+    fs::write(dir.join("pkg/a.py"),"from .b import title\ndef greeting(s: str) -> str:\n    return title(s) + \"!\"\n").unwrap();
+    fs::write(dir.join("pkg/b.py"),"def title(s: str) -> str:\n    return \"Hello \" + s\n").unwrap();
+    fs::write(dir.join("alias.py"),"from limits import clamp as f\nfrom limits import enabled as f\ndef ambiguous() -> int:\n    return f(1)\n").unwrap();
+    fs::write(dir.join("effects.py"),"from limits import clamp\nopen('EXECUTED', 'w')\ndef changed() -> int:\n    return clamp(1)\n").unwrap();
+    let out = invoke(&dir,&["migrate",".","--python",exe.trim()]);
+    assert!(out.status.success(), "{}",String::from_utf8_lossy(&out.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["functionCount"],6,"{report}");
+    let file = |path:&str| report["files"].as_array().unwrap().iter().find(|f| f["path"] == path).unwrap();
+    let symbols = file("billing.py")["symbols"].as_array().unwrap();
+    assert_eq!(symbols[0]["calls"][0]["path"],"limits.py");
+    assert_eq!(symbols[0]["calls"][0]["name"],"enabled");
+    assert_eq!(symbols[1]["calls"][0]["targetLine"],1);
+    assert_eq!(symbols[2]["conversion"],"argument type mismatch: clamp");
+    assert_eq!(symbols[3]["conversion"],"argument count mismatch: clamp");
+    assert_eq!(symbols[7]["conversion"],"callee stays native: unsafe");
+    assert_eq!(symbols[8]["conversion"],"recursive or deep call chain");
+    for symbol in &symbols[2..] { assert_ne!(symbol["conversion"],"function-candidate","{symbol}"); }
+    assert_eq!(file("alias.py")["status"],"native");
+    assert_eq!(file("effects.py")["status"],"native");
+    assert!(!dir.join("EXECUTED").exists());
+    let source = report["source"].as_str().unwrap_or_else(|| panic!("{report}"));
+    assert!(source.contains("twice(clamp(n))"));
+    assert!(source.contains("enabled(n)"));
+    let calls = "print(charge(-1)); print(charge(21)); print(charge(700)); print(greeting(\"Ada\"));";
+    let reference = Command::new(python).current_dir(&dir).args(["-I","-S","-B","-c",
+        &format!("import sys; sys.path.insert(0, '.'); from billing import charge; from pkg.a import greeting; {calls}")])
+        .output().unwrap();
+    assert!(reference.status.success(), "{}", String::from_utf8_lossy(&reference.stderr));
+    fs::write(dir.join("billing.uc"),format!("{source}\nfn main() {{ {calls} }}\n")).unwrap();
+    let build = invoke(&dir,&["build","billing.uc","-o","generated.py"]);
+    assert!(build.status.success(), "{}",String::from_utf8_lossy(&build.stderr));
+    let generated = Command::new(python).current_dir(&dir).args(["-I","-S","generated.py"]).output().unwrap();
+    assert!(generated.status.success(), "{}",String::from_utf8_lossy(&generated.stderr));
+    assert_eq!(reference.stdout,generated.stdout);
+    fs::remove_dir_all(dir).unwrap();
+}

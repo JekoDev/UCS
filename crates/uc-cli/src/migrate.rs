@@ -1,5 +1,5 @@
 use serde_json::{json, Value};
-use std::{ffi::OsString, path::Path, process::{Command, Stdio}};
+use std::{ffi::OsString, io::Write, path::Path, process::{Command, Stdio}};
 use uc_core::{compile_for, Target};
 
 pub fn run(args: &[OsString]) -> Result<i32, String> {
@@ -15,12 +15,18 @@ pub fn run(args: &[OsString]) -> Result<i32, String> {
     if !root.is_dir() {
         return Err("expected a project directory".into());
     }
-    let output = Command::new(python)
-        .args(["-I", "-S", "-B", "-c", include_str!("migrate.py")])
+    // Feed the embedded analyzer over stdin to keep large scripts and long
+    // project paths below Windows' command line length limit.
+    let mut child = Command::new(python)
+        .args(["-I", "-S", "-B", "-"])
         .arg(root)
-        .stdin(Stdio::null())
-        .output()
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
+        .spawn()
         .map_err(|e| format!("cannot start Python: {e}"))?;
+    let sent = child.stdin.take().ok_or("missing analyzer input")?
+        .write_all(include_bytes!("migrate.py"));
+    let output = child.wait_with_output().map_err(|e| format!("cannot read Python report: {e}"))?;
+    sent.map_err(|e| format!("cannot send project analyzer: {e}"))?;
     if !output.status.success() {
         return Err("analysis failed; check Python 3.9+, directory access and scan limits".into());
     }

@@ -4,7 +4,7 @@
 
 1. Open **New project → Import Python project…** and select an existing folder. Use a stable copy of your project.
 2. Choose a trusted Python installation on PATH outside that folder. Select **Analyze project** to start the interpreter with the compiler's isolated scanner. Studio reads Python syntax without running your application.
-3. Review the inventory and the UC draft side by side. Select a file to see imports, classes, methods, route hints or the reason it was skipped. **Copy JSON report** copies the full report including project-relative paths and route names to the clipboard.
+3. Review the inventory and the UC draft side by side. Select a file to see imports, classes, methods, route hints or the reason it was skipped. Converted calls show the original call line and the destination file, name and line. See [supported imports](../../docs/migration-guide.md#calls-between-python-functions). **Copy JSON report** copies the full report including project-relative paths and route names to the clipboard.
 4. Select the checked draft. Models alone go to `src/models.uc`. A draft with functions goes to `src/imported.uc`. When both are available, Studio starts with models only.
 5. Choose a target, a new project name and a parent folder outside the original. **Create project from draft** opens the selected source. To call an exported function, put `import "src/imported.uc";` above the starter main in `src/main.uc`. See the [function example](../../docs/migration-guide.md#import-typed-functions).
 

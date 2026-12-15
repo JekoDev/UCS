@@ -27,3 +27,9 @@ test("source details retain route, class, method, fields and skip reasons", () =
   assert.match(describeFile({path:"logic.py",symbols:[{kind:"function",name:"bad",line:2,conversion:"Python truthiness"}]}),/Native · Python truthiness/);
   assert.match(describeFile({path:"bad.py",status:"skipped",reason:"SyntaxError"}),/skipped · SyntaxError/);
 });
+
+test("function details link call lines to the original native definition", () => {
+  const details = describeFile({path:"fees.py",symbols:[{name:"charge",kind:"function",line:2,
+    conversion:"function-candidate",calls:[{line:3,name:"clamp",path:"limits.py",targetLine:7}]}]});
+  assert.ok(details.includes("L3 → clamp · limits.py:7"));
+});

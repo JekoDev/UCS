@@ -72,7 +72,35 @@ The function prints `ok: Ada` when you run the generated program. The importer d
 
 The converter accepts plain synchronous functions with explicit scalar parameter and result annotations. Use positional UC arguments with the declared types, signed 64-bit integers, finite floats and Unicode scalar strings. Supported logic includes immutable locals, Boolean conditions and short-circuit operations, comparisons of matching types, string concatenation and explicit returns. Every branch entered by an if must return. A final return can cover the fallthrough path.
 
-Decorators, calls, external bindings, defaults, mutations, unchecked arithmetic, implicit truthiness, complex comparison chains and other unsupported constructs leave the whole function native. Python type annotations are treated as a contract. Check original call sites for coercions, subclasses and values outside the UC domain. The scanner extracts definitions from syntax and does not resolve rebinding, module initialization or runtime dispatch. Function candidates can come from mixed modules. Dataclass conversion retains its separate module restrictions.
+Decorators, unresolved calls, external value bindings, defaults, mutations, unchecked arithmetic, implicit truthiness, complex comparison chains and other unsupported constructs leave the whole function native. Python type annotations are treated as a contract. Check original call sites for coercions, subclasses and values outside the UC domain. The scanner extracts definitions from syntax and does not resolve rebinding, module initialization or runtime dispatch. Function candidates can come from mixed modules. Dataclass conversion retains its separate module restrictions.
+
+### Calls between Python functions
+
+The scanner can keep direct calls between checked functions, including forward references. For example, put the following helper in `limits.py` at the root of the folder you inspect.
+
+```python
+def clamp(n: int) -> int:
+    if n < 0:
+        return 0
+    if n > 100:
+        return 100
+    return n
+```
+
+In a sibling file, `billing.py`, use an explicit import.
+
+```python
+from limits import clamp as bound
+
+def charge(n: int) -> int:
+    return bound(n) * 2
+```
+
+The draft calls `clamp(n)` using the definition's name. Every return path of `clamp` produces a value between 0 and 100. The multiplication therefore fits in UC Int. In Studio, select `billing.py` in the inventory to see the original call line and the definition in `limits.py`. The JSON report includes the same information under `symbols[].calls`.
+
+The resolver accepts direct calls in the same file, named imports and module-qualified calls such as `import limits as rules` followed by `rules.clamp(n)`. For absolute imports, both files must be at the scan root. Inside a package, use a single-level sibling import such as `from .limits import clamp`. Only top-level functions with matching positional arguments and convertible bodies are eligible. Dependencies are checked before callers, for up to 32 levels. All converted declarations share one UC namespace. Duplicate output names stop the combined export.
+
+Use a stable source tree where the scanned sibling really is the module selected by Python. The scanner never loads project modules and cannot inspect runtime import hooks, monkey patches or the active environment's module search order. It discards the binding table for files with wildcard imports or top-level statements other than imports, function definitions and string literals. Ambiguous bindings, locally shadowed callees, dynamic calls, recursive chains, keyword arguments, re-exports and calls to unchecked dependencies keep the caller native. Independent functions can still be imported.
 
 ### Checked integer calculations
 
